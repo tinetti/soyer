@@ -21,6 +21,8 @@ export interface EffortView {
   current: LegView | null;
   legs: LegView[];
   pr: PullRequest | "none" | "unknown";
+  /** Where its branch is checked out, which may be the main checkout. */
+  worktree: Worktree | null;
 }
 
 export interface ProjectView {
@@ -62,6 +64,13 @@ export async function deriveState(
   };
 }
 
+export function findEffort(view: ProjectView, id: string): EffortView {
+  const found = view.efforts.find((item) => item.effort.id === id);
+  if (found) return found;
+  const known = view.efforts.map((item) => item.effort.id).join(", ");
+  throw new Error(`there is no effort ${id}; the contract has ${known || "none yet"}`);
+}
+
 function githubWarning(contract: Contract, lookups: PrLookup[]): string[] {
   const reason = lookups.flatMap((lookup) => ("reason" in lookup ? [lookup.reason] : []))[0];
   if (reason === undefined) return [];
@@ -72,18 +81,19 @@ function githubWarning(contract: Contract, lookups: PrLookup[]): string[] {
   ];
 }
 
-function findWorktree(root: string, effort: Effort, trees: Worktree[]): string | null {
+function findWorktree(root: string, effort: Effort, trees: Worktree[]): Worktree | null {
   const path = join(root, ".worktrees", effort.id);
-  const found =
+  return (
     trees.find((tree) => tree.branch === effort.branch) ??
-    trees.find((tree) => tree.branch === null && tree.path === path);
-  return found?.path ?? null;
+    trees.find((tree) => tree.branch === null && tree.path === path) ??
+    null
+  );
 }
 
 interface Facts {
   pr: EffortView["pr"];
   hasBranch: boolean;
-  worktree: string | null;
+  worktree: Worktree | null;
   panes: Pane[];
   deadline: number;
 }
@@ -102,6 +112,7 @@ async function deriveEffort(
     current,
     legs,
     pr,
+    worktree,
   });
 
   if (typeof pr === "object" && pr.state === "MERGED")
@@ -117,7 +128,7 @@ async function deriveEffort(
 
   for (const current of legs) {
     if (current.pane?.state !== "working")
-      current.result = (await runCheck(current.leg, worktree, deadline - Date.now())).kind;
+      current.result = (await runCheck(current.leg, worktree.path, deadline - Date.now())).kind;
     if (current.result !== "pass")
       return { view: view("active", current), warnings: laterWorkers(effort, current, legs) };
   }

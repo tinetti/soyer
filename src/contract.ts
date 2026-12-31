@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { mainCheckout, trackedDotPaths } from "./git.ts";
+import { effortId } from "./names.ts";
 
 export interface Leg {
   id: string;
@@ -193,7 +194,7 @@ function effortAt(value: unknown, index: number): Effort {
   const fields = object(value, path, ["id", "branch", "goal", "files", "legs"]);
   const branch = text(fields.branch, `${path}.branch`);
   if (!isBranchName(branch)) throw new Error(`${path}.branch is not a valid branch name`);
-  const id = branch.replaceAll("/", "-");
+  const id = effortId(branch);
   if (fields.id !== id) throw new Error(`${path}.id must be "${id}" to match its branch`);
   const legs = list(fields.legs, `${path}.legs`).map((leg, at) =>
     legAt(leg, `${path}.legs[${at}]`),

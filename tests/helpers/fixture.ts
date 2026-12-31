@@ -3,6 +3,7 @@ import {
   chmodSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -40,7 +41,14 @@ case "$1 $2" in
 esac
 `;
 
+// Records where and how it was started, separated by NULs because briefs have several lines.
 const CLAUDE_STUB = `#!/bin/sh
+stub="$(dirname "$0")/../stub"
+record="$stub/worker-\${TMUX_PANE#%}-$$"
+printf '%s\\0' "$PWD" "$TMUX_PANE" "\${CLAUDECODE-unset}\${CLAUDE_CODE_CHILD_SESSION-unset}" \\
+  "$SOYER_ROOT" "$SOYER_EFFORT" "$SOYER_LEG" "$@" > "$record.tmp"
+mv "$record.tmp" "$record"
+[ -f "$stub/claude-exits" ] && { echo "stub claude: exiting"; exit 3; }
 exec sleep 3600
 `;
 
@@ -48,6 +56,27 @@ export interface Output {
   code: number;
   stdout: string;
   stderr: string;
+}
+
+/** One start of the claude stub. */
+export interface WorkerRecord {
+  cwd: string;
+  pane: string;
+  /** "unsetunset" when both of Claude Code's nesting variables were removed. */
+  nesting: string;
+  root: string;
+  effort: string;
+  leg: string;
+  args: string[];
+}
+
+export interface PaneGeometry {
+  id: string;
+  left: number;
+  top: number;
+  width: number;
+  active: boolean;
+  dead: boolean;
 }
 
 interface HookEntry {
@@ -65,7 +94,7 @@ export interface Fixture {
   tmux(...args: string[]): string;
   newWindow(name: string): string;
   tag(pane: string, tags: Record<string, string>): void;
-  /** Creates `.worktrees/<id>` on the effort's branch, as phase 2 will. */
+  /** Creates `.worktrees/<id>` on the effort's branch, without launching anything. */
   addWorktree(effort: Effort): string;
   writeContract(contract: Partial<Contract>): void;
   setPr(branch: string, state: "OPEN" | "MERGED" | "CLOSED"): void;
@@ -76,6 +105,15 @@ export interface Fixture {
   cli(args: string[], options?: ExecOptions): Output;
   /** Runs what hooks.json registers for the event, as Claude Code would. */
   hook(event: string, input: Record<string, unknown>, options?: ExecOptions): Output;
+  /** Waits until claude has been started this many times. The order is not meaningful. */
+  workers(count: number): Promise<WorkerRecord[]>;
+  /** Makes claude exit as soon as it starts, or not. */
+  claudeExits(exits: boolean): void;
+  /** The panes of a window, in tmux's order. */
+  geometry(target: string): PaneGeometry[];
+  option(pane: string, name: string): string;
+  /** Gives the repo an `origin` that holds its main branch. Returns the bare repo's path. */
+  addOrigin(): string;
   close(): void;
 }
 
@@ -263,6 +301,49 @@ export function createFixture(name = "demo"): Fixture {
           ...input,
         }),
       });
+    },
+    async workers(count) {
+      const records = () =>
+        readdirSync(stub).filter((file) => file.startsWith("worker-") && !file.endsWith(".tmp"));
+      for (let i = 0; i < 200 && records().length < count; i++) await Bun.sleep(25);
+      if (records().length !== count)
+        throw new Error(`expected ${count} workers, found ${records().length}`);
+      return records().map((file) => {
+        const fields = readFileSync(join(stub, file), "utf8").split("\0").slice(0, -1);
+        const [cwd = "", own = "", nesting = "", project = "", id = "", legId = "", ...args] =
+          fields;
+        return { cwd, pane: own, nesting, root: project, effort: id, leg: legId, args };
+      });
+    },
+    claudeExits(exits) {
+      const file = join(stub, "claude-exits");
+      if (exits) writeFileSync(file, "");
+      else rmSync(file, { force: true });
+    },
+    geometry(target) {
+      const format =
+        "#{pane_id} #{pane_left} #{pane_top} #{pane_width} #{pane_active} #{pane_dead}";
+      return fixture
+        .tmux("list-panes", "-t", target, "-F", format)
+        .split("\n")
+        .map((line) => {
+          const [id = "", left, top, width, active, dead] = line.split(" ");
+          return {
+            id,
+            left: Number(left),
+            top: Number(top),
+            width: Number(width),
+            active: active === "1",
+            dead: dead === "1",
+          };
+        });
+    },
+    option: (target, name) => fixture.tmux("show-options", "-p", "-q", "-v", "-t", target, name),
+    addOrigin() {
+      const origin = join(root, "origin.git");
+      fixture.git(["clone", "-q", "--bare", repo, origin]);
+      fixture.git(["remote", "add", "origin", origin]);
+      return origin;
     },
     close() {
       try {

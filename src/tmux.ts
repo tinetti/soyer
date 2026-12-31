@@ -10,6 +10,11 @@ export interface Pane {
   effort: string;
   leg: string;
   state: string;
+  attempt: string;
+  windowId: string;
+  /** The project and effort that Soyer opened this pane's window for. */
+  windowRoot: string;
+  windowEffort: string;
 }
 
 const FIELDS = [
@@ -22,6 +27,10 @@ const FIELDS = [
   "#{@soyer_effort}",
   "#{@soyer_leg}",
   "#{@soyer_state}",
+  "#{@soyer_attempt}",
+  "#{window_id}",
+  "#{@soyer_window_root}",
+  "#{@soyer_window_effort}",
 ];
 
 /** The pane this process runs in, or null outside tmux. */
@@ -54,20 +63,31 @@ export async function listPanes(): Promise<Pane[]> {
     .split("\n")
     .filter(Boolean)
     .map((line) => {
-      const [id, session, window, dead, role, root, effort, leg, state] = line.split("\t");
+      const fields = line.split("\t");
+      const next = () => fields.shift() ?? "";
       return {
-        id: id ?? "",
-        session: session ?? "",
-        window: window ?? "",
-        dead: dead === "1",
-        role: role ?? "",
-        root: root ?? "",
-        effort: effort ?? "",
-        leg: leg ?? "",
-        state: state ?? "",
+        id: next(),
+        session: next(),
+        window: next(),
+        dead: next() === "1",
+        role: next(),
+        root: next(),
+        effort: next(),
+        leg: next(),
+        state: next(),
+        attempt: next(),
+        windowId: next(),
+        windowRoot: next(),
+        windowEffort: next(),
       };
     });
 }
+
+export const isOrchestrator = (pane: Pane, root: string) =>
+  !pane.dead && pane.role === "orchestrator" && pane.root === root;
+
+/** Keeps tmux from expanding formats in a window name or a starting folder. */
+export const literal = (text: string) => text.replaceAll("#", "#{l:##}");
 
 /** Sets `@soyer_<name>` on a pane for each tag. */
 export async function tagPane(pane: string, tags: Record<string, string>): Promise<void> {

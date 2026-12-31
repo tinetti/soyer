@@ -4,7 +4,7 @@ import { load, locate, refuseTracked, save } from "./contract.ts";
 import { checkPrereqs } from "./prereqs.ts";
 import { orchestratorTitle, renderRebrief } from "./render.ts";
 import { deriveState } from "./state.ts";
-import { listPanes, ownPane, tagPane, tmux } from "./tmux.ts";
+import { isOrchestrator, listPanes, ownPane, tagPane, tmux } from "./tmux.ts";
 
 /** Makes this pane the project's orchestrator and returns the text to show. */
 export async function promote(cwd: string, checkBudgetMs: number): Promise<string> {
@@ -19,13 +19,7 @@ export async function promote(cwd: string, checkBudgetMs: number): Promise<strin
   const panes = await listPanes();
   if (!panes.some((candidate) => candidate.id === pane))
     throw new Error(`tmux has no pane ${pane}, so this session cannot be promoted`);
-  const other = panes.find(
-    (candidate) =>
-      candidate.id !== pane &&
-      !candidate.dead &&
-      candidate.role === "orchestrator" &&
-      candidate.root === root,
-  );
+  const other = panes.find((candidate) => candidate.id !== pane && isOrchestrator(candidate, root));
   if (other)
     throw new Error(
       `this project already has an orchestrator: pane ${other.id} in window ${other.window} of ` +

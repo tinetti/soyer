@@ -21,6 +21,11 @@ export function renderRole(): string {
 - Record every decision, and extend the plan, by sending JSON to:
   ${COMMAND} apply
   The JSON is {"goal"?, "efforts"?, "decisions"?}. An effort is {"id", "branch", "goal", "files", "legs"}: its id is the branch with slashes turned into dashes, files are the paths it plans to touch (a trailing slash means a whole directory), and an effort with an existing id is replaced. A leg is {"id", "title", "prompt", "check"}: its id is kebab-case and prompt is the brief its worker receives. A decision is {"decision", "why", "effort"?}.
+- Act on an effort only with these commands. Claude Code asks the user to approve each one, so if the user says no, do not try another way:
+  ${COMMAND} start <effort>   creates its worktree and window, and launches its current leg
+  ${COMMAND} launch <effort>  launches the current leg of a started effort, or relaunches it if its worker exited
+  ${COMMAND} finish <effort>  removes its worktree and closes its panes; the branch is kept
+- Never merge a PR or delete a worktree unless the user asks for it.
 - Give every leg a check: a shell command, run in the effort's worktree, that exits 0 once the leg is done. It must stay true once passed, such as a commit, a file or a PR. The current leg is the first one whose check does not pass.`;
 }
 
@@ -86,10 +91,14 @@ const paneText = {
   exited: "exited",
 };
 
-function nextStep({ effort, phase, current, legs, pr }: EffortView): string {
-  if (phase === "finished") return "nothing; its PR is merged";
+function nextStep({ effort, phase, current, legs, pr, worktree }: EffortView): string {
+  const id = quote(effort.id);
+  if (phase === "finished")
+    return worktree || legs.some((leg) => leg.pane)
+      ? `its PR is merged; propose cleaning up with finish ${id}`
+      : "nothing; its PR is merged";
   if (phase === "worktree-missing")
-    return `ask the user whether to recreate the worktree for ${effort.branch}`;
+    return `ask the user whether to recreate the worktree for ${effort.branch}, with start ${id}`;
   if (phase === "legs-done" || !current) {
     if (pr === "none") return "every leg is done; propose opening a PR";
     if (pr === "unknown") return "every leg is done; ask the user about its PR";
@@ -98,7 +107,7 @@ function nextStep({ effort, phase, current, legs, pr }: EffortView): string {
       : `PR #${pr.number} was closed without merging; ask the user what to do`;
   }
   const leg = `leg ${current.number} (${current.leg.id})`;
-  if (phase === "not-started") return `propose starting this effort with ${leg}`;
+  if (phase === "not-started") return `propose starting this effort with ${leg}, with start ${id}`;
   const later = laterWorker(current, legs);
   if (later?.pane && (!current.pane || current.pane.state === "exited"))
     return (
@@ -114,10 +123,10 @@ function nextStep({ effort, phase, current, legs, pr }: EffortView): string {
     case "done":
       return `look at pane ${current.pane.id}; the worker on ${leg} has stopped, but its check has not passed`;
     case "exited":
-      return `propose relaunching ${leg}; its worker exited`;
+      return `propose relaunching ${leg}, with launch ${id}; its worker exited`;
     case undefined:
       return current.result === "timeout"
         ? `run the check of ${leg} by hand; it timed out, so the leg may be done`
-        : `propose launching ${leg}`;
+        : `propose launching ${leg}, with launch ${id}`;
   }
 }
