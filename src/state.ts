@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type CheckResult, runCheck } from "./checks.ts";
+import { type CheckResult, isOverdue, runCheck } from "./checks.ts";
 import { type Contract, type Effort, type Leg, load } from "./contract.ts";
 import { branches, type Worktree, worktrees } from "./git.ts";
 import { findPr, type PrLookup, type PullRequest } from "./github.ts";
@@ -139,6 +139,7 @@ function paneView(panes: Pane[]): LegView["pane"] {
   const pane = panes.find((candidate) => !candidate.dead) ?? panes[0];
   if (!pane) return undefined;
   if (pane.dead) return { id: pane.id, state: "exited" };
+  if (isOverdue(pane)) return { id: pane.id, state: "attention" };
   return { id: pane.id, state: PANE_STATES.find((state) => state === pane.state) ?? "starting" };
 }
 

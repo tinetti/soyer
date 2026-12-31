@@ -29,8 +29,12 @@ await answer(event, async (input) => {
     case "PreToolUse":
     case "PermissionRequest":
     case "Notification": {
-      // One prompt can fire several of these.
-      const when = "#{!=:#{@soyer_state},attention}";
+      // One prompt can fire several of these, and only the first is news. The state alone can't tell
+      // them from a new prompt, because nothing may fire when the user denies one.
+      const repeats =
+        input.notification_type === "permission_prompt" ||
+        (event === "PermissionRequest" && input.tool_name === "AskUserQuestion");
+      const when = repeats ? "#{!=:#{@soyer_state},attention}" : "1";
       if ((await changeState(pane.id, "attention", { when })) !== null)
         writeEvent(root, { kind: "waiting", effort, leg, pane: pane.id, ...question(input) });
       break;

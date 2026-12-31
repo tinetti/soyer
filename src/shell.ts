@@ -17,8 +17,11 @@ export function parseCommands(script: string): Command[] {
   const heredocs: { command: Command; end: string; quoted: boolean; tabs: boolean }[] = [];
   let at = 0;
 
-  /** Reads commands up to an unquoted closing character, or to the end. */
-  function readList(closing?: ")"): void {
+  /**
+   * Reads commands up to an unquoted closing character, or to the end. Arithmetic is read in the
+   * same way, for the substitutions in it, but its `<<` and `>` are not redirects.
+   */
+  function readList(closing?: ")", arithmetic = false): void {
     let command: Command = { words: [] };
     let word: string | null = null;
     let quoted = false;
@@ -53,6 +56,9 @@ export function parseCommands(script: string): Command[] {
         at++;
       } else if (char === "#" && word === null) {
         while (at < script.length && script[at] !== "\n") at++;
+      } else if (arithmetic && (char === "<" || char === ">")) {
+        endWord();
+        at++;
       } else if (char === "<" || char === ">") {
         const operator = /^(<<<|<<-|<<|<&|<>|>>|>&|>\||[<>])/.exec(script.slice(at, at + 3))![0];
         // The number in `2>file` is not a word.
@@ -72,8 +78,9 @@ export function parseCommands(script: string): Command[] {
         at++;
       } else if (char === "(") {
         endCommand();
+        const inner = arithmetic || startsArithmetic();
         at++;
-        readList(")");
+        readList(")", inner);
       } else if (char === ")") {
         endCommand();
         at++;
@@ -86,6 +93,19 @@ export function parseCommands(script: string): Command[] {
       }
     }
     endCommand();
+  }
+
+  /** Whether a `((` starts here that a `))` closes. Otherwise it is one subshell inside another. */
+  function startsArithmetic(): boolean {
+    if (!script.startsWith("((", at)) return false;
+    let depth = 0;
+    for (const { 0: token, index } of script
+      .slice(at)
+      .matchAll(/\\.|'[^']*'|"(?:\\.|[^"\\])*"|[()]/gs)) {
+      if (token === "(") depth++;
+      else if (token === ")" && --depth === 1) return script[at + index + 1] === ")";
+    }
+    return false;
   }
 
   /** Reads one character, quoted string or substitution of a word. */
@@ -115,8 +135,9 @@ export function parseCommands(script: string): Command[] {
   function readSubstitution(char: "$" | "`"): string {
     if (char === "$") {
       if (script[at] !== "(") return char;
+      const arithmetic = startsArithmetic();
       at++;
-      readList(")");
+      readList(")", arithmetic);
       return UNKNOWN;
     }
     let inner = "";

@@ -112,6 +112,13 @@ describe("recognise", () => {
     "2>/dev/null gh pr merge 3",
     "gh api repos/o/r/pulls/$N/merge -X PUT",
     'gh api "/repos/o/r/pulls/3/merge" --method PUT',
+    "echo $((1 << 2))\ngh pr merge 3",
+    'echo "$((1<<2))"\ngh pr merge 3',
+    "((x = 1 << 2))\ngh pr merge 3",
+    "((x = (1 << 2) + 1))\ngh pr merge 3",
+    "((x <<= 2)) && gh pr merge 3",
+    "echo $(( $(gh pr merge 3) << 2 ))",
+    "((cat <<'EOF'\nit's\nEOF\n) && gh pr merge 3)",
   ])
     test(`merge: ${JSON.stringify(command)}`, () => expect(kinds(command)).toEqual(["merge"]));
 
@@ -140,6 +147,8 @@ describe("recognise", () => {
     "git commit -m \"$(cat <<'EOF'\nStop gh pr merge\n\ngh pr merge 3 isn't run\nEOF\n)\"",
     "cat > notes <<'EOF'\ngh pr merge 3\n$(gh pr merge 3)\nEOF",
     "# gh pr merge 3",
+    "echo $((1 << 2)); cat <<'EOF'\ngh pr merge 3\nEOF",
+    "((cat <<'EOF'\ngh pr merge 3\nEOF\n) | wc -l)",
     "gh pr view merge",
     "gh pr list --search merge",
     "gh api repos/o/r/pulls/3/merge-status",

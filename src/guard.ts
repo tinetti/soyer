@@ -85,7 +85,8 @@ export function recognise(input: PreToolUseInput): Action[] {
 
 const SHELLS = ["sh", "bash", "zsh", "dash", "ksh"];
 
-function inScript(script: string, from: string): Action[] {
+/** `named` says whether a script around this one has already named Soyer's CLI. */
+function inScript(script: string, from: string, named = false): Action[] {
   const actions: Action[] = [];
   let dir = from;
   for (const command of parseCommands(script)) {
@@ -94,25 +95,34 @@ function inScript(script: string, from: string): Action[] {
       const to = words.slice(1).find((word) => !word.startsWith("-"));
       if (to && !to.includes("$")) dir = locate(to, dir);
     }
+    named ||= words.some((word) => namesSoyer(word, dir));
     // Anywhere in the command, so that env, sudo, xargs and the like need no special care.
     for (const [index, word] of words.entries())
-      actions.push(...inWords(basename(word), words.slice(index + 1), command, dir));
+      actions.push(...inWords(basename(word), words.slice(index + 1), command, dir, named));
     for (const [index, word] of words.entries()) {
       const next = words[index + 1];
-      if ((next === "start" || next === "launch" || next === "finish") && isSoyer(word, dir))
+      if (next !== "start" && next !== "launch" && next !== "finish") continue;
+      // What a variable holds is not worked out: if the script names Soyer's CLI, assume it is that.
+      if (isSoyer(word, dir) || (named && /^\$[^/]*$/.test(word)))
         actions.push({ kind: next, effort: words[index + 2] ?? "an effort", dir });
     }
   }
   return actions;
 }
 
-function inWords(program: string, args: string[], { stdin }: Command, dir: string): Action[] {
-  if (program === "eval") return inScript(args.join(" "), dir);
+function inWords(
+  program: string,
+  args: string[],
+  { stdin }: Command,
+  dir: string,
+  named: boolean,
+): Action[] {
+  if (program === "eval") return inScript(args.join(" "), dir, named);
   if (SHELLS.includes(program)) {
     const option = args.findIndex((arg) => /^-[a-z]*c[a-z]*$/i.test(arg));
     const script = args.slice(option + 1).find((arg) => !arg.startsWith("-"));
-    if (option !== -1 && script !== undefined) return inScript(script, dir);
-    return stdin === undefined ? [] : inScript(stdin, dir);
+    if (option !== -1 && script !== undefined) return inScript(script, dir, named);
+    return stdin === undefined ? [] : inScript(stdin, dir, named);
   }
   if (program === "gh") {
     const [group, action] = operands(args, ["-R", "--repo", "--hostname"]);
@@ -151,6 +161,10 @@ function isInWorktrees(path: string, dir: string): boolean {
   const target = locate(path, dir);
   return basename(target) === ".worktrees" || basename(dirname(target)) === ".worktrees";
 }
+
+/** Whether a word is or contains the path of Soyer's CLI, as in `CLI="bun /path/src/cli.ts"`. */
+const namesSoyer = (word: string, dir: string) =>
+  [word, ...word.split(/\s+/)].some((part) => isSoyer(part.replace(/^\w+=/, ""), dir));
 
 /** Whether a path is a copy of Soyer's CLI. If the shell would have to work it out, assume so. */
 function isSoyer(path: string, dir: string): boolean {

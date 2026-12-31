@@ -98,11 +98,33 @@ test("finds the command inside others, and by other spellings of its path", () =
     expect([command, decide(fx, command)?.permissionDecision]).toEqual([command, "ask"]);
 });
 
+test("finds the command when a variable holds the path", () => {
+  const fx = project();
+  const cli = `${PLUGIN_ROOT}/src/cli.ts`;
+  for (const command of [
+    `CLI=${cli}; bun "$CLI" start feat-a`,
+    `export CLI='${cli}' && bun \${CLI} start feat-a`,
+    `soyer="bun ${cli}"\n$soyer start feat-a`,
+    `soyer=(bun ${cli}); "\${soyer[@]}" start feat-a`,
+    `for cli in ${cli}; do bun $cli start feat-a; done`,
+    `CLI=$(ls ${cli}); bun $CLI start feat-a`,
+    `cd ${PLUGIN_ROOT}; CLI=src/cli.ts; bun $CLI start feat-a`,
+    `CLI=${cli} sh -c 'bun "$CLI" start feat-a'`,
+  ]) {
+    const verdict = decide(fx, command);
+    expect([command, verdict?.permissionDecision]).toEqual([command, "ask"]);
+    expect(verdict.permissionDecisionReason).toContain("Start feat-a?");
+  }
+  for (const command of [`CLI=${cli}; bun "$CLI" status`, `ls ${cli}; "$DIR/server" start`])
+    expect([command, decide(fx, command)]).toEqual([command, null]);
+});
+
 test("another project's own src/cli.ts is not Soyer", () => {
   const fx = project();
   mkdirSync(join(fx.repo, "src"));
   writeFileSync(join(fx.repo, "src", "cli.ts"), "");
   expect(decide(fx, "bun src/cli.ts start feat-a")).toBeNull();
+  expect(decide(fx, "CLI=src/cli.ts; bun $CLI start feat-a")).toBeNull();
 });
 
 test("asks from any folder of the project, outside tmux, and from outside the project", () => {

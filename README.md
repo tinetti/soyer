@@ -45,6 +45,7 @@ When a worker stops, Soyer runs its leg's check, for up to 10 minutes. The orche
 
 - finishes its leg, or stops without passing the check
 - asks a question or for a permission
+- has stopped, but the result of its check never came
 - exits, or has not started after 20 seconds
 - has stopped, and its check is still running after 20 seconds
 

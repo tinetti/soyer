@@ -253,6 +253,24 @@ test("one permission prompt is one report, however many events it fires", async 
   expect(lines.filter((line) => line.includes("needs") || line.includes("you"))).toHaveLength(1);
 });
 
+test("a prompt after a denied one is reported too", async () => {
+  const { fx, panes } = await working(effort("feat/a"));
+  const pane = panes["feat-a"]!;
+  // Nothing fires between the prompts.
+  await fx.fire(pane, "PermissionRequest", { tool_name: "WebFetch" });
+  await fx.fire(pane, "PermissionRequest", { tool_name: "Bash" });
+  await fx.fire(pane, "Notification", { notification_type: "permission_prompt", message: "x" });
+  await fx.fire(pane, "PreToolUse", { tool_name: "AskUserQuestion" });
+  await fx.fire(pane, "PermissionRequest", { tool_name: "AskUserQuestion" });
+  await fx.fire(pane, "Notification", { notification_type: "elicitation_dialog", message: "y" });
+  expect(readEvents(fx.repo).map(({ event }) => event.detail)).toEqual([
+    "it wants to use WebFetch",
+    "it wants to use Bash",
+    "it asked a question",
+    "y",
+  ]);
+});
+
 test("a slow check and a worker that never starts are both reported in time", async () => {
   const slow = effort("feat/slow", [leg("plan", "sleep 25"), leg("build")]);
   const { fx, panes } = await launched(slow, effort("feat/stuck"));
@@ -297,6 +315,64 @@ test("a check that cannot run, or does not end, needs attention", async () => {
   expect(events()[2]!.detail).toContain("not valid JSON");
   expect(fx.cli(["wait"])).toMatchObject({ code: 1 });
   expect(events()).toHaveLength(3);
+});
+
+/** Makes tmux refuse to change a worker's state this many times. */
+function refuseChanges(fx: Fixture, times: number) {
+  const real = Bun.which("tmux", { PATH: process.env.PATH! })!;
+  const count = join(fx.root, "refusals");
+  writeFileSync(count, "x".repeat(times));
+  const script = `#!/bin/sh
+left=$(cat "${count}")
+case "$*" in *if-shell*)
+  if [ -n "$left" ]; then printf %s "\${left#x}" > "${count}"; echo busy >&2; exit 1; fi ;;
+esac
+exec "${real}" "$@"
+`;
+  writeFileSync(join(fx.root, "bin", "tmux"), script, { mode: 0o755 });
+}
+
+test("a result survives a tmux that fails for a moment", async () => {
+  const { fx, panes } = await working(effort("feat/a"));
+  const pane = panes["feat-a"]!;
+  pass(fx, "feat-a");
+  const turn = fx.option(pane, "@soyer_turn");
+  refuseChanges(fx, 1);
+  await settle({ root: fx.repo, effort: "feat-a", leg: "plan", pane, attempt: "1", turn });
+  expect(fx.option(pane, "@soyer_state")).toBe("done");
+  expect(readEvents(fx.repo).map(({ event }) => event.kind)).toEqual(["done"]);
+});
+
+test("a result that tmux never takes still gets an event, but not that it is done", async () => {
+  const { fx, panes } = await working(effort("feat/a"));
+  const pane = panes["feat-a"]!;
+  pass(fx, "feat-a");
+  const turn = fx.option(pane, "@soyer_turn");
+  refuseChanges(fx, 100);
+  await settle({ root: fx.repo, effort: "feat-a", leg: "plan", pane, attempt: "1", turn });
+  const events = readEvents(fx.repo).map(({ event }) => event);
+  expect(events).toMatchObject([{ kind: "needs-attention", effort: "feat-a", leg: "plan" }]);
+  expect(events[0]!.detail).toContain("busy");
+});
+
+test("a check whose process died needs attention once it is overdue", async () => {
+  const { fx, panes } = await working(effort("feat/a"), effort("feat/b"));
+  const now = Math.floor(Date.now() / 1000);
+  fx.tag(panes["feat-a"]!, { settling: String(now - 3600) });
+  fx.tag(panes["feat-b"]!, { settling: String(now - 60) });
+  const { stdout } = fx.cli(["status"]);
+  expect(stdout).toContain(`worker ${panes["feat-a"]} is waiting for attention`);
+  expect(stdout).toContain(`worker ${panes["feat-b"]} is working`);
+  const news = fx.cli(["wait"]).stdout;
+  expect(news).toContain("feat-a/1-plan needs attention");
+  expect(news).not.toContain("feat-b");
+  expect(fx.option(panes["feat-a"]!, "@soyer_state")).toBe("attention");
+  expect(fx.option(panes["feat-b"]!, "@soyer_state")).toBe("working");
+  // It is reported once.
+  const next = fx.background(["wait"]);
+  await waiting(fx, next.pid);
+  await Bun.sleep(2500);
+  expect(existsSync(pidFile(fx))).toBe(true);
 });
 
 test("a check does not count as part of the worker", async () => {

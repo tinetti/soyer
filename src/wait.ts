@@ -1,11 +1,11 @@
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isOverdue, isSettling } from "./checks.ts";
 import { type Contract, load } from "./contract.ts";
 import { readEvents, removeEvents, writeEvent } from "./events.ts";
 import { renderEvent } from "./render.ts";
 import { run } from "./run.ts";
-import { CHECK_LIMIT_MS } from "./settle.ts";
-import { isOrchestrator, listPanes, type Pane, tagPane } from "./tmux.ts";
+import { changeState, isOrchestrator, listPanes, type Pane, tagPane } from "./tmux.ts";
 
 const INTERVAL_MS = 1000;
 /** A worker that has fired no hook by now is stuck before its first prompt. */
@@ -91,13 +91,13 @@ async function panesNow(): Promise<Pane[] | null> {
   }
 }
 
-/** Notices what no hook can report: a worker that has exited, or that never started. */
+/** Notices what no hook can report: a worker that exited or never started, or a check that died. */
 async function inspect(root: string, pane: Pane): Promise<void> {
+  if (isOverdue(pane)) return reportOverdue(root, pane);
   const now = Date.now() / 1000;
-  // The check of a worker that stopped and then exited will still report on it.
-  const settling = now - Number(pane.settling) < CHECK_LIMIT_MS / 1000 + 30;
   let kind: "exited" | "never-started";
-  if (pane.dead && pane.state !== "done" && !settling) kind = "exited";
+  // The check of a worker that stopped and then exited will still report on it.
+  if (pane.dead && pane.state !== "done" && !isSettling(pane)) kind = "exited";
   else if (!pane.dead && pane.state === "starting" && now - Number(pane.startedAt) > START_LIMIT_S)
     kind = "never-started";
   else return;
@@ -105,4 +105,13 @@ async function inspect(root: string, pane: Pane): Promise<void> {
   writeEvent(root, { kind, effort: pane.effort, leg: pane.leg, pane: pane.id });
   // If the pane has just been closed, there is nothing left to mark.
   await tagPane(pane.id, { reported: kind }).catch(() => {});
+}
+
+async function reportOverdue(root: string, { id, effort, leg, settling }: Pane): Promise<void> {
+  // Only if the worker has not gone on since. If tmux is too busy to say, the next look will tell.
+  const when = `#{&&:#{==:#{@soyer_state},working},#{==:#{@soyer_settling},${settling}}}`;
+  const turn = await changeState(id, "attention", { when, sameTurn: true }).catch(() => null);
+  if (turn === null) return;
+  const detail = "the result of its check never came";
+  writeEvent(root, { kind: "needs-attention", effort, leg, pane: id, detail });
 }
