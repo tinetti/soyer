@@ -1,0 +1,151 @@
+import { join } from "node:path";
+import { type CheckResult, runCheck } from "./checks.ts";
+import { type Contract, type Effort, type Leg, load } from "./contract.ts";
+import { branches, type Worktree, worktrees } from "./git.ts";
+import { findPr, type PrLookup, type PullRequest } from "./github.ts";
+import { listPanes, type Pane } from "./tmux.ts";
+
+const PANE_STATES = ["starting", "working", "attention", "done"] as const;
+export type PaneState = (typeof PANE_STATES)[number] | "exited";
+
+export interface LegView {
+  leg: Leg;
+  number: number;
+  result: CheckResult["kind"] | "not-run";
+  pane?: { id: string; state: PaneState };
+}
+
+export interface EffortView {
+  effort: Effort;
+  phase: "not-started" | "active" | "legs-done" | "finished" | "worktree-missing";
+  current: LegView | null;
+  legs: LegView[];
+  pr: PullRequest | "none" | "unknown";
+}
+
+export interface ProjectView {
+  contract: Contract;
+  efforts: EffortView[];
+  warnings: string[];
+}
+
+/** The only place progress is worked out: from git, GitHub, tmux and the legs' checks. */
+export async function deriveState(
+  root: string,
+  options: { checkBudgetMs: number },
+): Promise<ProjectView> {
+  const contract = await load(join(root, ".soyer", "contract.json"));
+  const [panes, known, trees, lookups] = await Promise.all([
+    listPanes(),
+    branches(root),
+    worktrees(root),
+    Promise.all(contract.efforts.map((effort) => findPr(root, effort.branch))),
+  ]);
+  const own = panes.filter((pane) => pane.root === root);
+  const deadline = Date.now() + options.checkBudgetMs;
+
+  const derived = await Promise.all(
+    contract.efforts.map((effort, index) =>
+      deriveEffort(effort, {
+        pr: lookups[index]!.pr,
+        hasBranch: known.has(effort.branch),
+        worktree: findWorktree(root, effort, trees),
+        panes: own.filter((pane) => pane.effort === effort.id),
+        deadline,
+      }),
+    ),
+  );
+  return {
+    contract,
+    efforts: derived.map((item) => item.view),
+    warnings: [...githubWarning(contract, lookups), ...derived.flatMap((item) => item.warnings)],
+  };
+}
+
+function githubWarning(contract: Contract, lookups: PrLookup[]): string[] {
+  const reason = lookups.flatMap((lookup) => ("reason" in lookup ? [lookup.reason] : []))[0];
+  if (reason === undefined) return [];
+  const ids = contract.efforts.filter((_, index) => lookups[index]!.pr === "unknown");
+  return [
+    `GitHub could not be reached (${reason}). PRs are unknown for ${ids.map((effort) => effort.id).join(", ")}, ` +
+      `so an effort that was merged may look active or not started`,
+  ];
+}
+
+function findWorktree(root: string, effort: Effort, trees: Worktree[]): string | null {
+  const path = join(root, ".worktrees", effort.id);
+  const found =
+    trees.find((tree) => tree.branch === effort.branch) ??
+    trees.find((tree) => tree.branch === null && tree.path === path);
+  return found?.path ?? null;
+}
+
+interface Facts {
+  pr: EffortView["pr"];
+  hasBranch: boolean;
+  worktree: string | null;
+  panes: Pane[];
+  deadline: number;
+}
+
+async function deriveEffort(
+  effort: Effort,
+  { pr, hasBranch, worktree, panes, deadline }: Facts,
+): Promise<{ view: EffortView; warnings: string[] }> {
+  const legs = effort.legs.map((leg, index): LegView => {
+    const pane = paneView(panes.filter((candidate) => candidate.leg === leg.id));
+    return { leg, number: index + 1, result: "not-run", ...(pane && { pane }) };
+  });
+  const view = (phase: EffortView["phase"], current: LegView | null = null): EffortView => ({
+    effort,
+    phase,
+    current,
+    legs,
+    pr,
+  });
+
+  if (typeof pr === "object" && pr.state === "MERGED")
+    return { view: view("finished"), warnings: [] };
+  if (!worktree && !hasBranch) return { view: view("not-started", legs[0]), warnings: [] };
+  if (!worktree)
+    return {
+      view: view("worktree-missing"),
+      warnings: [
+        `${effort.id}: branch ${effort.branch} exists, but no worktree has it checked out`,
+      ],
+    };
+
+  for (const current of legs) {
+    if (current.pane?.state !== "working")
+      current.result = (await runCheck(current.leg, worktree, deadline - Date.now())).kind;
+    if (current.result !== "pass")
+      return { view: view("active", current), warnings: laterWorkers(effort, current, legs) };
+  }
+  return { view: view("legs-done"), warnings: [] };
+}
+
+function paneView(panes: Pane[]): LegView["pane"] {
+  const pane = panes.find((candidate) => !candidate.dead) ?? panes[0];
+  if (!pane) return undefined;
+  if (pane.dead) return { id: pane.id, state: "exited" };
+  return { id: pane.id, state: PANE_STATES.find((state) => state === pane.state) ?? "starting" };
+}
+
+/** The first leg after the current one that still has a live worker. */
+export function laterWorker(current: LegView, legs: LegView[]): LegView | undefined {
+  return legs
+    .slice(current.number)
+    .find((candidate) => candidate.pane && candidate.pane.state !== "exited");
+}
+
+function laterWorkers(effort: Effort, current: LegView, legs: LegView[]): string[] {
+  const later = laterWorker(current, legs);
+  if (!later) return [];
+  const problem = {
+    fail: `leg ${current.number}'s check no longer passes`,
+    timeout: `leg ${current.number}'s check did not finish in time`,
+    "not-run": `leg ${current.number} is being worked on`,
+    pass: "",
+  }[current.result];
+  return [`${effort.id}: ${problem}, but leg ${later.number} has a live worker`];
+}

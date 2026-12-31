@@ -1,0 +1,34 @@
+import { run } from "./run.ts";
+
+export interface PullRequest {
+  number: number;
+  state: "OPEN" | "MERGED" | "CLOSED";
+  url: string;
+}
+
+export type PrLookup = { pr: PullRequest | "none" } | { pr: "unknown"; reason: string };
+
+export async function findPr(root: string, branch: string): Promise<PrLookup> {
+  const args = ["--head", branch, "--state", "all", "--limit", "1", "--json", "number,state,url"];
+  const result = await run(["gh", "pr", "list", ...args], { cwd: root });
+  if (result.timedOut) return { pr: "unknown", reason: "gh timed out" };
+  if (result.code !== 0)
+    return { pr: "unknown", reason: result.stderr.trim().split("\n")[0] || "gh failed" };
+  try {
+    const found: unknown = JSON.parse(result.stdout);
+    if (Array.isArray(found) && found.length === 0) return { pr: "none" };
+    if (Array.isArray(found) && isPullRequest(found[0])) return { pr: found[0] };
+  } catch {
+    // Reported below.
+  }
+  return { pr: "unknown", reason: "gh gave an unexpected answer" };
+}
+
+function isPullRequest(value: unknown): value is PullRequest {
+  const pr = value as Partial<PullRequest> | null;
+  return (
+    typeof pr?.number === "number" &&
+    typeof pr.url === "string" &&
+    ["OPEN", "MERGED", "CLOSED"].includes(pr.state ?? "")
+  );
+}

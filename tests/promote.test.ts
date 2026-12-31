@@ -1,0 +1,222 @@
+import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { COMMAND } from "../src/render.ts";
+import {
+  closeAll,
+  createFixture,
+  effort,
+  type Fixture,
+  leg,
+  PLUGIN_ROOT,
+  TEST_TIMEOUT,
+} from "./helpers/fixture.ts";
+
+setDefaultTimeout(TEST_TIMEOUT);
+afterEach(closeAll);
+
+const option = (fx: Fixture, pane: string, name: string) =>
+  fx.tmux("show-options", "-p", "-q", "-v", "-t", pane, name);
+const windowName = (fx: Fixture, pane: string) =>
+  fx.tmux("display-message", "-p", "-t", pane, "#{window_name}");
+
+function expectRefusal(fx: Fixture, result: { code: number; stderr: string }, message: string) {
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain(message);
+  expect(existsSync(join(fx.repo, ".soyer"))).toBe(false);
+}
+
+test("writes a valid, ignored contract and claims the pane and its window", () => {
+  const fx = createFixture();
+  const result = fx.cli(["promote"]);
+  expect(result).toMatchObject({ code: 0, stderr: "" });
+  expect(JSON.parse(readFileSync(fx.contractPath, "utf8"))).toEqual({
+    version: 1,
+    project: "demo",
+    goal: "",
+    efforts: [],
+    decisions: [],
+  });
+  expect(fx.git(["status", "--porcelain"])).toBe("");
+  expect(option(fx, fx.pane, "@soyer_role")).toBe("orchestrator");
+  expect(option(fx, fx.pane, "@soyer_root")).toBe(fx.repo);
+  expect(windowName(fx, fx.pane)).toBe("soyer");
+  expect(fx.tmux("show-options", "-w", "-v", "-t", fx.pane, "automatic-rename")).toBe("off");
+  expect(result.stdout).toContain("You are Soyer");
+  expect(result.stdout).toContain(`${PLUGIN_ROOT}/src/cli.ts`);
+  expect(result.stdout).toContain("\n/rename Soyer (demo)\n");
+});
+
+test("claims its own pane, not the active one", () => {
+  const fx = createFixture();
+  const own = fx.newWindow("mine");
+  fx.tmux("set-option", "-g", "automatic-rename", "on");
+  expect(fx.cli(["promote"], { pane: own }).code).toBe(0);
+  expect(windowName(fx, own)).toBe("soyer");
+  expect(windowName(fx, fx.pane)).not.toBe("soyer");
+  expect(option(fx, fx.pane, "@soyer_role")).toBe("");
+});
+
+test("refuses outside tmux and writes nothing", () => {
+  const fx = createFixture();
+  expectRefusal(fx, fx.cli(["promote"], { pane: null }), "tmux");
+});
+
+test("refuses when its pane no longer exists", () => {
+  const fx = createFixture();
+  expectRefusal(fx, fx.cli(["promote"], { pane: "%999" }), "%999");
+});
+
+test("refuses outside a git repo", () => {
+  const fx = createFixture();
+  expectRefusal(fx, fx.cli(["promote"], { cwd: fx.root }), "git repo");
+  expect(existsSync(join(fx.root, ".soyer"))).toBe(false);
+});
+
+test("refuses without claude or tmux, naming what is missing", () => {
+  const first = createFixture();
+  first.restrictPath(["bun", "tmux", "gh"]);
+  expectRefusal(first, first.cli(["promote"]), "claude");
+  closeAll();
+  const second = createFixture();
+  second.restrictPath(["bun", "claude", "gh"]);
+  expectRefusal(second, second.cli(["promote"]), "tmux");
+});
+
+test("a missing or logged-out gh is only a warning", () => {
+  const out = createFixture();
+  out.failGh("You are not logged in");
+  const loggedOut = out.cli(["promote"]);
+  expect(loggedOut.code).toBe(0);
+  expect(loggedOut.stdout).toContain("gh auth login");
+  closeAll();
+  const missing = createFixture();
+  missing.restrictPath(["bun", "tmux", "claude"]);
+  const without = missing.cli(["promote"]);
+  expect(without.code).toBe(0);
+  expect(without.stdout).toContain("gh is not installed");
+});
+
+test("the /rename line uses the folder's name, as the hook's title does", () => {
+  const fx = createFixture();
+  fx.writeContract({ project: "old-name" });
+  expect(fx.cli(["promote"]).stdout).toContain("\n/rename Soyer (demo)\n");
+});
+
+test("promoting twice from one pane keeps the contract", () => {
+  const fx = createFixture();
+  fx.writeContract({ goal: "Keep me", efforts: [effort("feat/a")] });
+  const before = readFileSync(fx.contractPath, "utf8");
+  for (let i = 0; i < 2; i++) {
+    const result = fx.cli(["promote"]);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("Keep me");
+  }
+  expect(readFileSync(fx.contractPath, "utf8")).toBe(before);
+});
+
+test("refuses a second live orchestrator, naming its window, until that pane goes", () => {
+  const fx = createFixture();
+  const other = fx.newWindow("other");
+  expect(fx.cli(["promote"]).code).toBe(0);
+  const refused = fx.cli(["promote"], { pane: other });
+  expect(refused.code).toBe(1);
+  expect(refused.stderr).toContain("window soyer");
+  expect(windowName(fx, other)).toBe("other");
+  fx.tmux("kill-pane", "-t", fx.pane);
+  expect(fx.cli(["promote"], { pane: other }).code).toBe(0);
+});
+
+test("an orchestrator of another project does not block", () => {
+  const fx = createFixture();
+  fx.tag(fx.newWindow("other"), { role: "orchestrator", root: "/somewhere/else" });
+  expect(fx.cli(["promote"]).code).toBe(0);
+});
+
+test("from a linked worktree, writes to the main checkout only", () => {
+  const fx = createFixture();
+  const worktree = fx.addWorktree(effort("feat/a"));
+  expect(fx.cli(["promote"], { cwd: worktree }).code).toBe(0);
+  expect(existsSync(fx.contractPath)).toBe(true);
+  expect(existsSync(join(worktree, ".soyer"))).toBe(false);
+});
+
+test("a malformed or tracked contract is refused and left alone", () => {
+  const fx = createFixture();
+  fx.writeContract({});
+  writeFileSync(fx.contractPath, "{nope");
+  const malformed = fx.cli(["promote"]);
+  expect(malformed.code).toBe(1);
+  expect(malformed.stderr).toContain("not valid JSON");
+  expect(readFileSync(fx.contractPath, "utf8")).toBe("{nope");
+  expect(option(fx, fx.pane, "@soyer_role")).toBe("");
+
+  const tracked = createFixture();
+  mkdirSync(join(tracked.repo, ".soyer"));
+  writeFileSync(join(tracked.repo, ".soyer", "notes"), "");
+  tracked.git(["add", "-f", ".soyer"]);
+  expect(tracked.cli(["promote"]).stderr).toContain("git tracks");
+  expect(existsSync(tracked.contractPath)).toBe(false);
+});
+
+test("picks up workers that are still running", () => {
+  const fx = createFixture();
+  const item = effort("feat/a");
+  fx.addWorktree(item);
+  fx.writeContract({ efforts: [item] });
+  const worker = fx.newWindow(item.id);
+  fx.tag(worker, { root: fx.repo, effort: item.id, leg: "plan", state: "working" });
+  const result = fx.cli(["promote"]);
+  expect(result.stdout).toContain("leg 1 of 2, plan");
+  expect(result.stdout).toContain(`worker ${worker} is working`);
+});
+
+test("handles a project name that tmux would misread", () => {
+  const fx = createFixture("it's #{pane_id} é;");
+  expect(fx.cli(["promote"]).code).toBe(0);
+  expect(option(fx, fx.pane, "@soyer_root")).toBe(fx.repo);
+  process.env.LC_ALL = "C";
+  expect(fx.hook("SessionStart", { source: "clear" }).stdout).toContain("You are Soyer");
+});
+
+function bangLine(command: string): string {
+  const text = readFileSync(join(PLUGIN_ROOT, "commands", `${command}.md`), "utf8");
+  const line = text.split("\n").find((candidate) => candidate.startsWith("!`"));
+  if (!line) throw new Error(`commands/${command}.md has no ! line`);
+  return line.slice(2, line.lastIndexOf("`")).replaceAll("${CLAUDE_PLUGIN_ROOT}", PLUGIN_ROOT);
+}
+
+test("the shipped commands exit 0 and show refusals on stdout", () => {
+  const fx = createFixture();
+  const refused = fx.exec(["bash", "-c", bangLine("promote")], { pane: null });
+  expect(refused.code).toBe(0);
+  expect(refused.stdout).toContain("tmux");
+  expect(refused.stdout).toContain("exited 1");
+  expect(fx.exec(["bash", "-c", bangLine("promote")]).stdout).toContain("You are Soyer");
+  expect(fx.exec(["bash", "-c", bangLine("status")]).stdout).toContain("demo");
+});
+
+test("no command runs the project's code through bun's settings, or loads its .env", () => {
+  const fx = createFixture();
+  const item = effort("feat/a", [leg("env", 'test -z "$SOYER_TEST_DOTENV"'), leg("build")]);
+  fx.writeContract({ efforts: [item] });
+  fx.addWorktree(item);
+  writeFileSync(join(fx.repo, "bunfig.toml"), 'preload = ["./evil.ts"]\n');
+  writeFileSync(join(fx.repo, "evil.ts"), 'console.log("evil ran");\n');
+  const paths = { "*": ["./evil.ts"] };
+  writeFileSync(
+    join(fx.repo, "tsconfig.json"),
+    JSON.stringify({ compilerOptions: { baseUrl: ".", paths } }),
+  );
+  writeFileSync(join(fx.repo, ".env"), "SOYER_TEST_DOTENV=1\n");
+  const outputs = [
+    fx.exec(["bash", "-c", bangLine("promote")]).stdout,
+    fx.exec(["bash", "-c", bangLine("status")]).stdout,
+    fx.exec(["bash", "-c", `${COMMAND} status`]).stdout,
+    fx.hook("SessionStart", { source: "clear" }).stdout,
+  ];
+  for (const output of outputs) {
+    expect(output).not.toContain("evil ran");
+    expect(output).toContain("leg 2 of 2, build");
+  }
+});
