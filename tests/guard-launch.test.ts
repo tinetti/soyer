@@ -15,6 +15,11 @@ import {
 setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
 
+interface HookCommand {
+  command: string;
+  timeout: number;
+}
+
 function project(): Fixture {
   const fx = createFixture();
   fx.writeContract({ efforts: [effort("feat/a")] });
@@ -37,11 +42,14 @@ function decide(fx: Fixture, command: string, mode?: string, options?: ExecOptio
 
 test("is registered for Bash and ExitWorktree, with time to spare", () => {
   const { hooks } = JSON.parse(readFileSync(join(PLUGIN_ROOT, "hooks/hooks.json"), "utf8"));
-  expect(hooks.PreToolUse).toHaveLength(1);
-  const [entry] = hooks.PreToolUse;
+  const guards = (hooks.PreToolUse as { matcher: string; hooks: HookCommand[] }[]).filter(
+    ({ hooks: [hook] }) => hook!.command.includes("guard.sh"),
+  );
+  expect(guards).toHaveLength(1);
+  const entry = guards[0]!;
   for (const tool of ["Bash", "ExitWorktree"])
     expect(new RegExp(`^(${entry.matcher})$`).test(tool)).toBe(true);
-  expect(entry.hooks[0].timeout).toBeGreaterThanOrEqual(45);
+  expect(entry.hooks[0]!.timeout).toBeGreaterThanOrEqual(45);
 });
 
 test("start, launch and finish ask, or are denied where nobody would be asked", () => {

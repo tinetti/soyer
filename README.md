@@ -2,7 +2,7 @@
 
 A Claude Code plugin that turns one session into the orchestrator of a tmux session. The orchestrator holds the plan for a project, launches workers for it, and always knows where each piece of work stands, even after `/clear`.
 
-Soyer launches a worker only after you approve it. It does not notice yet when a worker stops: ask for the status to find out.
+Soyer launches a worker only after you approve it. When a worker stops, Soyer checks its work and tells the orchestrator within 30 seconds.
 
 ## How it works
 
@@ -25,7 +25,33 @@ The orchestrator proposes each step, and runs one of these when you agree:
 - If a worker stays at `starting`, look at its pane. Claude Code may be asking whether you trust the new folder.
 - `start` warns when the effort plans to touch the same files as an unfinished one.
 - `finish` stops if there are uncommitted changes or untracked files. Files that git ignores, such as `.env.local`, are deleted with the worktree.
-- For now a worker counts as busy for as long as its Claude session is open, so quit it before `finish`.
+- `finish` also stops while a worker is still open, unless its leg is done.
+
+## Watching workers
+
+The border of each worker's pane says how it is doing:
+
+| Label                                 | Meaning                                                                                        |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `leg 3 build · starting`              | Launched, but Claude Code has not started its session yet                                      |
+| `leg 3 build · working`               | Busy, or stopped a moment ago and its check is running                                         |
+| `! leg 3 build · needs attention`     | Waiting for your answer, or stopped without passing its check                                  |
+| `✓ leg 3 build · done, safe to close` | Its check passed and it is idle. Closing the pane loses nothing but the conversation on screen |
+| `✗ leg 3 build · exited`              | Its session ended before the leg was done. The pane stays, so that you can read what happened  |
+
+If you type into a worker that is done, its label goes back to `working` at once.
+
+When a worker stops, Soyer runs its leg's check, for up to 10 minutes. The orchestrator keeps `soyer wait` running in the background. It exits, which wakes the orchestrator, when a worker:
+
+- finishes its leg, or stops without passing the check
+- asks a question or for a permission
+- exits, or has not started after 20 seconds
+- has stopped, and its check is still running after 20 seconds
+
+The orchestrator then tells you what happened, proposes the next step and starts another wait. Nothing is lost while no wait is running: the news is kept in `.soyer/events/`, and the next wait or status shows it.
+
+- If Claude Code asks before each wait, allow the command it shows, but only when it ends in `wait`. Launches still ask.
+- If you interrupt a worker with Esc, Claude Code tells nobody, so its label does not change until its next prompt.
 
 ## Approvals
 

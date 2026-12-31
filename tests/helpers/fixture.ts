@@ -1,11 +1,13 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -42,6 +44,7 @@ esac
 `;
 
 // Records where and how it was started, separated by NULs because briefs have several lines.
+// Then it runs, in its own pane, whatever fire() and quit() tell it to.
 const CLAUDE_STUB = `#!/bin/sh
 stub="$(dirname "$0")/../stub"
 record="$stub/worker-\${TMUX_PANE#%}-$$"
@@ -49,7 +52,11 @@ printf '%s\\0' "$PWD" "$TMUX_PANE" "\${CLAUDECODE-unset}\${CLAUDE_CODE_CHILD_SES
   "$SOYER_ROOT" "$SOYER_EFFORT" "$SOYER_LEG" "$@" > "$record.tmp"
 mv "$record.tmp" "$record"
 [ -f "$stub/claude-exits" ] && { echo "stub claude: exiting"; exit 3; }
-exec sleep 3600
+orders="$stub/orders-\${TMUX_PANE#%}"
+while :; do
+  if [ -f "$orders" ]; then mv "$orders" "$orders.taken"; . "$orders.taken"; fi
+  sleep 0.05
+done
 `;
 
 export interface Output {
@@ -84,6 +91,13 @@ interface HookEntry {
   hooks: { type: string; command: string; timeout?: number }[];
 }
 
+/** A CLI command that is still running. */
+export interface Background {
+  pid: number;
+  /** Settles when it exits. */
+  done: Promise<Output & { at: number }>;
+}
+
 export interface Fixture {
   root: string;
   repo: string;
@@ -103,8 +117,14 @@ export interface Fixture {
   restrictPath(tools: string[]): void;
   exec(argv: string[], options?: ExecOptions): Output;
   cli(args: string[], options?: ExecOptions): Output;
+  /** Starts a CLI command without waiting for it. */
+  background(args: string[]): Background;
   /** Runs what hooks.json registers for the event, as Claude Code would. */
   hook(event: string, input: Record<string, unknown>, options?: ExecOptions): Output;
+  /** The same, but run by the claude in a worker's pane. */
+  fire(pane: string, event: string, input?: Record<string, unknown>): Promise<Output>;
+  /** Makes the claude in a worker's pane exit, and waits until it has. */
+  quit(pane: string): Promise<void>;
   /** Waits until claude has been started this many times. The order is not meaningful. */
   workers(count: number): Promise<WorkerRecord[]>;
   /** Makes claude exit as soon as it starts, or not. */
@@ -122,6 +142,7 @@ export interface ExecOptions {
   input?: string;
   /** The pane to run as, or null for outside tmux. Defaults to the fixture's pane. */
   pane?: string | null;
+  env?: Record<string, string>;
 }
 
 export function leg(id: string, check = `test -f ${id}.done`): Leg {
@@ -140,6 +161,21 @@ export function alive(pid: number): boolean {
     return false;
   }
 }
+
+/** Checks a condition until it holds. */
+export async function until(
+  what: string,
+  condition: () => boolean,
+  timeoutMs = 10_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error(`gave up waiting until ${what}`);
+    await Bun.sleep(25);
+  }
+}
+
+const shellQuote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
 
 const BASIC_TOOLS = ["sh", "bash", "git", "cat", "dirname", "tr", "rm", "sleep", "touch"];
 
@@ -194,6 +230,7 @@ export function createFixture(name = "demo"): Fixture {
   // Fixed now, so that another fixture or a restricted PATH can't point these at another server.
   const tmuxPath = Bun.which("tmux", { PATH: process.env.PATH! });
   if (!tmuxPath) throw new Error("these tests need tmux");
+  const pkill = Bun.which("pkill", { PATH: `${process.env.PATH}:/usr/bin` });
   const server = [tmuxPath, "-u", "-L", "s", "-f", "/dev/null"];
   const serverEnv = { ...process.env };
   const started = must(
@@ -213,7 +250,11 @@ export function createFixture(name = "demo"): Fixture {
   must(["git", "commit", "-q", "--allow-empty", "-m", "initial"], repo);
 
   const exec = (argv: string[], options: ExecOptions = {}): Output => {
-    const env: NodeJS.ProcessEnv = { ...process.env, CLAUDE_PLUGIN_ROOT: PLUGIN_ROOT };
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      CLAUDE_PLUGIN_ROOT: PLUGIN_ROOT,
+      ...options.env,
+    };
     if (options.pane === null) {
       delete env.TMUX;
       delete env.TMUX_PANE;
@@ -226,6 +267,31 @@ export function createFixture(name = "demo"): Fixture {
     });
     if (result.error) throw result.error;
     return { code: result.status ?? -1, stdout: result.stdout, stderr: result.stderr };
+  };
+
+  /** The commands that hooks.json registers for an event, and what they get on stdin. */
+  const registered = (event: string, input: Record<string, unknown>, cwd: string) => {
+    const { hooks } = JSON.parse(readFileSync(join(PLUGIN_ROOT, "hooks/hooks.json"), "utf8")) as {
+      hooks: Record<string, HookEntry[]>;
+    };
+    const subject = String(input.source ?? input.tool_name ?? input.notification_type ?? "");
+    const commands = (hooks[event] ?? [])
+      .filter((entry) => !entry.matcher || new RegExp(`^(${entry.matcher})$`).test(subject))
+      .flatMap((entry) => entry.hooks.map((hook) => hook.command));
+    if (commands.length === 0) throw new Error(`no ${event} hook is registered for "${subject}"`);
+    const stdin = JSON.stringify({ hook_event_name: event, session_id: "test", cwd, ...input });
+    return { commands, stdin };
+  };
+
+  const background: number[] = [];
+  let fired = 0;
+
+  /** Hands a script to the claude stub in a pane, which runs it in its own shell. */
+  const order = async (target: string, script: string) => {
+    const file = join(stub, `orders-${target.slice(1)}`);
+    await until(`${target} has taken its last orders`, () => !existsSync(file));
+    writeFileSync(`${file}.tmp`, script);
+    renameSync(`${file}.tmp`, file);
   };
 
   const fixture: Fixture = {
@@ -280,27 +346,61 @@ export function createFixture(name = "demo"): Fixture {
     },
     exec,
     cli: (args, options) => exec([...CLI, ...args], options),
-    hook(event, input, options) {
-      const registered = JSON.parse(
-        readFileSync(join(PLUGIN_ROOT, "hooks/hooks.json"), "utf8"),
-      ) as {
-        hooks: Record<string, HookEntry[]>;
-      };
-      const subject = String(input.source ?? input.tool_name ?? "");
-      const commands = (registered.hooks[event] ?? [])
-        .filter((entry) => !entry.matcher || new RegExp(`^(${entry.matcher})$`).test(subject))
-        .flatMap((entry) => entry.hooks.map((hook) => hook.command));
-      if (commands.length !== 1)
-        throw new Error(`expected one ${event} hook for "${subject}", found ${commands.length}`);
-      return exec(["sh", "-c", commands[0]!], {
-        ...options,
-        input: JSON.stringify({
-          hook_event_name: event,
-          session_id: "test",
-          cwd: options?.cwd ?? repo,
-          ...input,
-        }),
+    background(args) {
+      const [command, ...rest] = [...CLI, ...args];
+      const child = spawn(command!, rest, {
+        cwd: repo,
+        env: process.env,
+        stdio: ["ignore", "pipe", "pipe"],
       });
+      const output = { stdout: "", stderr: "" };
+      child.stdout.on("data", (data) => (output.stdout += data));
+      child.stderr.on("data", (data) => (output.stderr += data));
+      background.push(child.pid!);
+      const done = new Promise<Output & { at: number }>((resolve, reject) => {
+        child.on("error", reject);
+        child.on("close", (code) => resolve({ code: code ?? -1, ...output, at: Date.now() }));
+      });
+      return { pid: child.pid!, done };
+    },
+    hook(event, input, options) {
+      const { commands, stdin } = registered(event, input, options?.cwd ?? repo);
+      const outputs = commands.map((command) =>
+        exec(["sh", "-c", command], { ...options, input: stdin }),
+      );
+      return {
+        code: Math.max(...outputs.map((output) => output.code)),
+        stdout: outputs.map((output) => output.stdout).join(""),
+        stderr: outputs.map((output) => output.stderr).join(""),
+      };
+    },
+    async fire(target, event, input = {}) {
+      const { commands, stdin } = registered(event, input, repo);
+      const file = join(stub, `fired-${++fired}`);
+      writeFileSync(`${file}.in`, stdin);
+      const run = commands.map(
+        (command) =>
+          `sh -c ${shellQuote(command)} < ${shellQuote(`${file}.in`)} ` +
+          `>> ${shellQuote(`${file}.out`)} 2>> ${shellQuote(`${file}.err`)} || code=$?`,
+      );
+      await order(
+        target,
+        [
+          `export CLAUDE_PLUGIN_ROOT=${shellQuote(PLUGIN_ROOT)}`,
+          "code=0",
+          ...run,
+          `echo $code > ${shellQuote(`${file}.tmp`)}`,
+          `mv ${shellQuote(`${file}.tmp`)} ${shellQuote(`${file}.code`)}`,
+        ].join("\n"),
+      );
+      await until(`${event} has run in ${target}`, () => existsSync(`${file}.code`));
+      const read = (part: string) => readFileSync(`${file}.${part}`, "utf8");
+      return { code: Number(read("code")), stdout: read("out"), stderr: read("err") };
+    },
+    async quit(target) {
+      await order(target, "exit 0");
+      const dead = () => fixture.tmux("display-message", "-p", "-t", target, "#{pane_dead}");
+      await until(`${target} is dead`, () => dead() === "1");
     },
     async workers(count) {
       const records = () =>
@@ -349,6 +449,9 @@ export function createFixture(name = "demo"): Fixture {
       try {
         must([...server, "kill-server"], root, serverEnv);
       } finally {
+        for (const pid of background) if (alive(pid)) process.kill(pid, "SIGKILL");
+        // Checks started by a worker's hooks are not tmux's children. Their arguments name the repo.
+        if (pkill) spawnSync(pkill, ["-9", "-f", root]);
         for (const key of Object.keys(process.env)) if (!(key in savedEnv)) delete process.env[key];
         Object.assign(process.env, savedEnv);
         rmSync(root, { recursive: true, force: true });

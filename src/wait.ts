@@ -1,0 +1,108 @@
+import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { type Contract, load } from "./contract.ts";
+import { readEvents, removeEvents, writeEvent } from "./events.ts";
+import { renderEvent } from "./render.ts";
+import { run } from "./run.ts";
+import { CHECK_LIMIT_MS } from "./settle.ts";
+import { isOrchestrator, listPanes, type Pane, tagPane } from "./tmux.ts";
+
+const INTERVAL_MS = 1000;
+/** A worker that has fired no hook by now is stuck before its first prompt. */
+const START_LIMIT_S = 20;
+
+const pidFile = (root: string) => join(root, ".soyer", "wait.pid");
+
+function holder(root: string): number | null {
+  try {
+    return Number(readFileSync(pidFile(root), "utf8")) || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether a wait is running for this project. The pid may since belong to another program. */
+export async function isWaiting(root: string): Promise<boolean> {
+  const pid = holder(root);
+  if (pid === null) return false;
+  const { stdout } = await run(["ps", "-ww", "-o", "command=", "-p", String(pid)]);
+  return /src\/cli\.ts wait\s*$/.test(stdout);
+}
+
+/** Ends a wait that belongs to an earlier session, because it can't wake this one. */
+export function releaseWait(root: string): void {
+  rmSync(pidFile(root), { force: true });
+}
+
+/** Waits for news about workers and prints it. Claude Code then wakes the session that ran it. */
+export async function wait(root: string, print: (text: string) => Promise<unknown>): Promise<void> {
+  const contractPath = join(root, ".soyer", "contract.json");
+  await load(contractPath);
+  const orchestrator = (await listPanes()).find((pane) => isOrchestrator(pane, root));
+  if (!orchestrator)
+    throw new Error("this project has no orchestrator to wake. Run /soyer:promote in one first");
+  if (await isWaiting(root)) {
+    await print("Soyer is already waiting for this project, so there is no need for another wait.");
+    return;
+  }
+  const temporary = `${pidFile(root)}.${process.pid}.tmp`;
+  writeFileSync(temporary, `${process.pid}\n`);
+  renameSync(temporary, pidFile(root));
+
+  try {
+    for (;;) {
+      const panes = await panesNow();
+      // Whoever wrote the file last is the one that waits.
+      if (holder(root) !== process.pid) {
+        await print("This wait has ended, because a newer wait or session took over from it.");
+        return;
+      }
+      if (panes) {
+        if (!panes.some((pane) => pane.id === orchestrator.id && isOrchestrator(pane, root))) {
+          await print("This wait has ended, because the orchestrator's pane is gone.");
+          return;
+        }
+        for (const pane of panes) if (pane.root === root && pane.effort) await inspect(root, pane);
+      }
+      if (readEvents(root).length > 0) {
+        // Workers often stop together.
+        await Bun.sleep(INTERVAL_MS);
+        const events = readEvents(root);
+        const contract = await load(contractPath).catch((): Contract | null => null);
+        const lines = events.map(({ event }) => renderEvent(event, contract));
+        await print([...lines, "Then start another wait."].join("\n"));
+        // Only now, because a repeated event is better than a lost one.
+        removeEvents(events);
+        return;
+      }
+      await Bun.sleep(INTERVAL_MS);
+    }
+  } finally {
+    if (holder(root) === process.pid) releaseWait(root);
+  }
+}
+
+/** The panes, or null if tmux is too busy to say. */
+async function panesNow(): Promise<Pane[] | null> {
+  try {
+    return await listPanes();
+  } catch {
+    return null;
+  }
+}
+
+/** Notices what no hook can report: a worker that has exited, or that never started. */
+async function inspect(root: string, pane: Pane): Promise<void> {
+  const now = Date.now() / 1000;
+  // The check of a worker that stopped and then exited will still report on it.
+  const settling = now - Number(pane.settling) < CHECK_LIMIT_MS / 1000 + 30;
+  let kind: "exited" | "never-started";
+  if (pane.dead && pane.state !== "done" && !settling) kind = "exited";
+  else if (!pane.dead && pane.state === "starting" && now - Number(pane.startedAt) > START_LIMIT_S)
+    kind = "never-started";
+  else return;
+  if (pane.reported === kind) return;
+  writeEvent(root, { kind, effort: pane.effort, leg: pane.leg, pane: pane.id });
+  // If the pane has just been closed, there is nothing left to mark.
+  await tagPane(pane.id, { reported: kind }).catch(() => {});
+}

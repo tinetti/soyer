@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { COMMAND } from "../src/render.ts";
 import {
@@ -10,6 +10,7 @@ import {
   type Fixture,
   PLUGIN_ROOT,
   TEST_TIMEOUT,
+  until,
 } from "./helpers/fixture.ts";
 
 setDefaultTimeout(TEST_TIMEOUT);
@@ -54,6 +55,35 @@ describe("SessionStart", () => {
     const change = { decisions: [{ decision: "Skip the cache", why: "Too early" }] };
     expect(fx.cli(["apply"], { input: JSON.stringify(change) }).code).toBe(0);
     expect(rebrief(fx)).toContain("Skip the cache");
+  });
+
+  test("says whether a wait is running, and when to start one", async () => {
+    const { fx } = promoted();
+    const running = "a wait is already running";
+    const start = "start a wait now";
+    const promoting = fx.cli(["promote"]).stdout;
+    for (const text of [promoting, rebrief(fx)]) {
+      expect(text).toContain(start);
+      expect(text).not.toContain(running);
+      expect(text).toContain(`${COMMAND} wait`);
+      expect(text).toContain("run_in_background");
+    }
+    const wait = fx.background(["wait"]);
+    const pidFile = join(fx.repo, ".soyer", "wait.pid");
+    await until("the wait has started", () => existsSync(pidFile));
+    for (const text of [rebrief(fx), rebrief(fx, "compact"), fx.cli(["promote"]).stdout]) {
+      expect(text).toContain(running);
+      expect(text).not.toContain(start);
+    }
+    const contract = readFileSync(fx.contractPath, "utf8");
+    writeFileSync(fx.contractPath, "{nope");
+    expect(rebrief(fx)).toContain(running);
+    writeFileSync(fx.contractPath, contract);
+    // A wait that outlived its session could not wake the new one.
+    expect(rebrief(fx, "resume")).toContain(start);
+    expect((await wait.done).code).toBe(0);
+    writeFileSync(pidFile, "999999\n");
+    expect(rebrief(fx)).toContain(start);
   });
 
   test("works from a linked worktree", () => {

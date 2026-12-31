@@ -15,6 +15,14 @@ export interface Pane {
   /** The project and effort that Soyer opened this pane's window for. */
   windowRoot: string;
   windowEffort: string;
+  /** Goes up whenever the worker starts or stops, and never starts again from 0. */
+  turn: string;
+  /** When it was launched, in seconds since 1970. */
+  startedAt: string;
+  /** When its leg's check started, in the same form, or empty when none is running. */
+  settling: string;
+  /** The last kind of event that a wait has raised about it. */
+  reported: string;
 }
 
 const FIELDS = [
@@ -31,6 +39,10 @@ const FIELDS = [
   "#{window_id}",
   "#{@soyer_window_root}",
   "#{@soyer_window_effort}",
+  "#{@soyer_turn}",
+  "#{@soyer_started_at}",
+  "#{@soyer_settling}",
+  "#{@soyer_reported}",
 ];
 
 /** The pane this process runs in, or null outside tmux. */
@@ -38,17 +50,24 @@ export function ownPane(): string | null {
   return (process.env.TMUX && process.env.TMUX_PANE) || null;
 }
 
-function call(args: string[]): Promise<RunResult> {
-  // -u: in a C locale tmux would otherwise replace tabs and non-ASCII characters.
+function call(...commands: string[][]): Promise<RunResult> {
   // A trailing semicolon would end the tmux command.
-  return run(["tmux", "-u", ...args.map((arg) => arg.replace(/;$/, "\\;"))], { timeoutMs: 5000 });
+  const args = commands.flatMap((command, index) => [
+    ...(index > 0 ? [";"] : []),
+    ...command.map((arg) => arg.replace(/;$/, "\\;")),
+  ]);
+  // -u: in a C locale tmux would otherwise replace tabs and non-ASCII characters.
+  return run(["tmux", "-u", ...args], { timeoutMs: 5000 });
 }
 
-export async function tmux(...args: string[]): Promise<string> {
-  const result = await call(args);
+export const tmux = (...args: string[]): Promise<string> => tmuxAll(args);
+
+/** Runs several commands as one, so that nobody sees the state in between. */
+export async function tmuxAll(...commands: string[][]): Promise<string> {
+  const result = await call(...commands);
   if (result.code === 0) return result.stdout;
   throw new Error(
-    `tmux ${args[0]} failed: ${result.timedOut ? "timed out" : result.stderr.trim()}`,
+    `tmux ${commands.at(-1)![0]} failed: ${result.timedOut ? "timed out" : result.stderr.trim()}`,
   );
 }
 
@@ -79,6 +98,10 @@ export async function listPanes(): Promise<Pane[]> {
         windowId: next(),
         windowRoot: next(),
         windowEffort: next(),
+        turn: next(),
+        startedAt: next(),
+        settling: next(),
+        reported: next(),
       };
     });
 }
@@ -89,8 +112,43 @@ export const isOrchestrator = (pane: Pane, root: string) =>
 /** Keeps tmux from expanding formats in a window name or a starting folder. */
 export const literal = (text: string) => text.replaceAll("#", "#{l:##}");
 
-/** Sets `@soyer_<name>` on a pane for each tag. */
+/** The commands that set `@soyer_<name>` on a pane for each tag. */
+export const tagCommands = (pane: string, tags: Record<string, string>): string[][] =>
+  Object.entries(tags).map(([name, value]) => [
+    ...["set-option", "-p", "-t", pane, `@soyer_${name}`, value],
+  ]);
+
 export async function tagPane(pane: string, tags: Record<string, string>): Promise<void> {
-  for (const [name, value] of Object.entries(tags))
-    await tmux("set-option", "-p", "-t", pane, `@soyer_${name}`, value);
+  await tmuxAll(...tagCommands(pane, tags));
+}
+
+interface StateChange {
+  /** A tmux format. The state changes only if it is true. */
+  when?: string;
+  /** Keep the turn's number: the worker itself has done nothing. */
+  sameTurn?: boolean;
+  settling?: string;
+}
+
+/**
+ * Changes the state of a worker's pane and returns the number of its turn, or null if `when` was
+ * false or the pane is gone. tmux does it in one step, because hooks and checks run at any time.
+ */
+export async function changeState(
+  pane: string,
+  state: string,
+  { when = "1", sameTurn = false, settling = "" }: StateChange = {},
+): Promise<string | null> {
+  const set = (name: string, value: string) =>
+    `set-option -p -F -t '${pane}' '@soyer_${name}' '${value}'`;
+  const commands = [
+    ...(sameTurn ? [] : [set("turn", "#{e|+|:0#{@soyer_turn},1}")]),
+    set("state", state),
+    set("settling", settling),
+    `display-message -p -t '${pane}' '#{@soyer_turn}'`,
+  ];
+  // Without a target pane, tmux would still evaluate the condition.
+  const condition = `#{&&:#{==:#{pane_id},${pane}},${when}}`;
+  const turn = await tmux("if-shell", "-F", "-t", pane, condition, commands.join(" ; "));
+  return turn.trim() || null;
 }

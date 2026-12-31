@@ -1,4 +1,7 @@
 import { join } from "node:path";
+import type { Contract } from "./contract.ts";
+import type { StoredEvent, WorkerEvent } from "./events.ts";
+import { sessionName } from "./names.ts";
 import { type EffortView, laterWorker, type LegView, type ProjectView } from "./state.ts";
 
 const quote = (path: string) =>
@@ -25,15 +28,24 @@ export function renderRole(): string {
   ${COMMAND} start <effort>   creates its worktree and window, and launches its current leg
   ${COMMAND} launch <effort>  launches the current leg of a started effort, or relaunches it if its worker exited
   ${COMMAND} finish <effort>  removes its worktree and closes its panes; the branch is kept
+- After every launch, run this with the Bash tool's run_in_background. You need not ask the user first, and one at a time is enough:
+  ${COMMAND} wait
+  It exits when a worker finishes its leg, stops without finishing it, exits or needs an answer, and that wakes you. Tell the user what happened, propose the next step, and start another wait.
 - Never merge a PR or delete a worktree unless the user asks for it.
 - Give every leg a check: a shell command, run in the effort's worktree, that exits 0 once the leg is done. It must stay true once passed, such as a commit, a file or a PR. The current leg is the first one whose check does not pass.`;
 }
 
-export function renderRebrief(view: ProjectView): string {
-  return `${renderRole()}\n\n${renderStatus(view)}`;
+export const renderWait = (waiting: boolean): string =>
+  waiting
+    ? "Workers: a wait is already running, and will wake you. Do not start another."
+    : `Workers: nothing would wake you yet, so start a wait now, with run_in_background: ${COMMAND} wait`;
+
+export function renderRebrief(view: ProjectView, events: StoredEvent[], waiting: boolean): string {
+  return [renderRole(), renderStatus(view, events), renderWait(waiting)].join("\n\n");
 }
 
-export function renderStatus(view: ProjectView): string {
+/** Events that a wait has not reported yet are shown, but left for it. */
+export function renderStatus(view: ProjectView, events: StoredEvent[]): string {
   const { contract, efforts, warnings } = view;
   const sections = [
     `Project: ${contract.project}\nGoal: ${contract.goal || "not set yet"}`,
@@ -41,6 +53,10 @@ export function renderStatus(view: ProjectView): string {
       ? "Efforts: none yet\n  Next: agree on a goal, efforts and legs with the user, then save them with apply"
       : `Efforts:\n${efforts.map(renderEffort).join("\n")}`,
   ];
+  if (events.length > 0) {
+    const lines = events.map(({ event }) => `- ${renderEvent(event, contract)}`);
+    sections.push(`Not reported by a wait yet, so possibly out of date:\n${lines.join("\n")}`);
+  }
   if (contract.decisions.length > 0) {
     const lines = contract.decisions.map(
       ({ at, effort, decision, why }) =>
@@ -51,6 +67,48 @@ export function renderStatus(view: ProjectView): string {
   if (warnings.length > 0)
     sections.push(`Warnings:\n${warnings.map((warning) => `- ${warning}`).join("\n")}`);
   return sections.join("\n\n");
+}
+
+/** What happened and what to do about it, on one line. */
+export function renderEvent(event: WorkerEvent, contract: Contract | null): string {
+  const { kind, pane, detail } = event;
+  const effort = contract?.efforts.find((candidate) => candidate.id === event.effort);
+  const index = effort?.legs.findIndex((leg) => leg.id === event.leg) ?? -1;
+  const worker =
+    effort && index !== -1 ? sessionName(effort, index + 1, 1) : `${event.effort}/${event.leg}`;
+  const following = effort?.legs[index + 1];
+  const launch = `with launch ${quote(event.effort)}`;
+  const why = detail ? ` (${oneLine(detail)})` : "";
+  switch (kind) {
+    case "done":
+      if (!effort || index === -1) return `${worker} is done. Next: run status`;
+      return following
+        ? `${worker} is done. Next: propose leg ${index + 2} (${following.id}), ${launch}`
+        : `${worker} is done. Next: it was the last leg, so run status and propose what is left`;
+    case "needs-attention":
+      return `${worker} needs attention${detail ? `: it stopped, but ${oneLine(detail)}` : ""}. Next: look at pane ${pane}`;
+    case "waiting":
+      return `${worker} is waiting for an answer${why}. Next: ask the user to answer in pane ${pane}`;
+    case "still-checking":
+      return `${worker} has stopped, and its check is still running. Next: wait for the result`;
+    case "exited":
+      return `${worker} exited before its leg was done. Next: look at pane ${pane}, then propose relaunching it, ${launch}`;
+    case "never-started":
+      return (
+        `${worker} has not started. Next: look at pane ${pane}; Claude Code may be asking whether ` +
+        `to trust the folder, or the Soyer plugin may not be installed for this user`
+      );
+  }
+}
+
+/** The end of a text matters most, because a check's output is cut from the start. */
+function oneLine(text: string): string {
+  const line = text
+    .split("\n")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(" | ");
+  return line.length > 600 ? `…${line.slice(-600)}` : line;
 }
 
 function renderEffort(view: EffortView): string {
@@ -121,7 +179,7 @@ function nextStep({ effort, phase, current, legs, pr, worktree }: EffortView): s
       return `wait for the worker on ${leg}`;
     case "attention":
     case "done":
-      return `look at pane ${current.pane.id}; the worker on ${leg} has stopped, but its check has not passed`;
+      return `look at pane ${current.pane.id}; the worker on ${leg} is waiting for an answer, or has stopped without passing its check`;
     case "exited":
       return `propose relaunching ${leg}, with launch ${id}; its worker exited`;
     case undefined:

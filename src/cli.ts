@@ -1,9 +1,12 @@
 import { locate, parseJson, update } from "./contract.ts";
+import { readEvents } from "./events.ts";
 import { finish } from "./finish.ts";
 import { launch, start } from "./launch.ts";
 import { promote } from "./promote.ts";
 import { renderStatus } from "./render.ts";
+import { settle } from "./settle.ts";
 import { deriveState } from "./state.ts";
+import { wait } from "./wait.ts";
 
 const CHECK_BUDGET_MS = 60_000;
 
@@ -22,7 +25,7 @@ const onEffort =
     return act((await place()).root, id);
   };
 
-const commands: Record<string, (...args: string[]) => Promise<string>> = {
+const commands: Record<string, (...args: string[]) => Promise<string | void>> = {
   promote: () => promote(process.cwd(), CHECK_BUDGET_MS),
   async apply() {
     const { path } = await place();
@@ -31,20 +34,31 @@ const commands: Record<string, (...args: string[]) => Promise<string>> = {
   },
   async status() {
     const { root } = await place();
-    return renderStatus(await deriveState(root, { checkBudgetMs: CHECK_BUDGET_MS }));
+    const view = await deriveState(root, { checkBudgetMs: CHECK_BUDGET_MS });
+    return renderStatus(view, readEvents(root));
   },
   start: onEffort("start", (root, id) => start(root, id, CHECK_BUDGET_MS)),
   launch: onEffort("launch", (root, id) => launch(root, id, CHECK_BUDGET_MS)),
   finish: onEffort("finish", finish),
+  // Prints by itself, because it may only forget an event once that has been printed.
+  wait: async () => wait((await place()).root, (text) => Bun.write(Bun.stdout, `${text}\n`)),
+};
+
+/** Started by the worker hooks, never by people. */
+const internal: typeof commands = {
+  settle: (root = "", effort = "", leg = "", pane = "", attempt = "", turn = "") =>
+    settle({ root, effort, leg, pane, attempt, turn }),
 };
 
 const name = process.argv[2] ?? "";
-if (!Object.hasOwn(commands, name)) {
+const command = [commands, internal].find((group) => Object.hasOwn(group, name))?.[name];
+if (!command) {
   console.error(`usage: soyer ${Object.keys(commands).join(" | ")}`);
   process.exitCode = 2;
 } else {
   try {
-    console.log(await commands[name]!(...process.argv.slice(3)));
+    const output = await command(...process.argv.slice(3));
+    if (output !== undefined) console.log(output);
   } catch (error) {
     console.error(`soyer: ${error instanceof Error ? error.message : error}`);
     process.exitCode = 1;

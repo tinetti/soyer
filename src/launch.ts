@@ -118,6 +118,9 @@ async function launchLeg(
       attempt: String(attempt),
       state: "starting",
       started_at: String(Math.floor(Date.now() / 1000)),
+      // What an earlier worker in this pane left behind.
+      settling: "",
+      reported: "",
     },
   };
   const window = panes.find((pane) => pane.windowRoot === root && pane.windowEffort === effort.id);

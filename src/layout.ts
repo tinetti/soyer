@@ -1,4 +1,4 @@
-import { literal, tagPane, tmux } from "./tmux.ts";
+import { literal, tagCommands, tagPane, tmux, tmuxAll } from "./tmux.ts";
 
 export interface Worker {
   cwd: string;
@@ -7,20 +7,27 @@ export interface Worker {
   tags: Record<string, string>;
 }
 
+const label = (text: string, mark = "", colour = "") =>
+  // A comma would end a branch of the format.
+  `${colour && `#[fg=${colour}]`}${mark}leg #{@soyer_number} #{@soyer_leg} · ` +
+  `${text.replaceAll(",", "#,")}${colour && "#[default]"}`;
+
 const LABELS = {
-  starting: "starting",
-  working: "working",
-  attention: "needs attention",
-  done: "done",
+  starting: label("starting"),
+  working: label("working"),
+  attention: label("needs attention", "! ", "yellow"),
+  done: label("done, safe to close", "✓ ", "green"),
 };
 
-const label = Object.entries(LABELS).reduce(
+const live = Object.entries(LABELS).reduce(
   (otherwise, [state, text]) => `#{?#{==:#{@soyer_state},${state}},${text},${otherwise}}`,
-  "#{@soyer_state}",
+  label("#{@soyer_state}"),
 );
+// Worked out by tmux itself, so that it is right even when nothing of Soyer's is running.
+const exited = "#{&&:#{pane_dead},#{!=:#{@soyer_state},done}}";
 // Panes that are not Soyer's get tmux's default title.
 const BORDER =
-  `#{?@soyer_leg, leg #{@soyer_number} #{@soyer_leg} · #{?pane_dead,exited,${label}} ,` +
+  `#{?@soyer_leg, #{?${exited},${label("exited", "✗ ", "red")},${live}} ,` +
   `#{?pane_active,#[reverse],}#{pane_index}#[default] "#{pane_title}"}`;
 
 const start = ({ cwd, env }: Worker) => [
@@ -64,9 +71,12 @@ export function addPane(window: string, worker: Worker): Promise<string> {
 
 /** Starts a worker in a pane whose process has exited. */
 export async function reusePane(window: string, pane: string, worker: Worker): Promise<void> {
-  // Before it starts, so that nothing it reports can be overwritten.
-  await tagPane(pane, worker.tags);
-  await tmux("respawn-pane", "-t", pane, ...start(worker), "--", ...worker.command);
+  // The tags come first, so that nothing the worker reports can be overwritten. It is all one step,
+  // because a dead pane with a new worker's tags looks as if that worker had exited.
+  await tmuxAll(...tagCommands(pane, worker.tags), [
+    ...["respawn-pane", "-t", pane, ...start(worker), "--"],
+    ...worker.command,
+  ]);
   await keepingZoom(window, () => makeMain(window, pane));
 }
 

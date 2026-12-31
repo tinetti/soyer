@@ -1,10 +1,12 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { load, locate, refuseTracked, save } from "./contract.ts";
+import { readEvents } from "./events.ts";
 import { checkPrereqs } from "./prereqs.ts";
 import { orchestratorTitle, renderRebrief } from "./render.ts";
 import { deriveState } from "./state.ts";
 import { isOrchestrator, listPanes, ownPane, tagPane, tmux } from "./tmux.ts";
+import { isWaiting } from "./wait.ts";
 
 /** Makes this pane the project's orchestrator and returns the text to show. */
 export async function promote(cwd: string, checkBudgetMs: number): Promise<string> {
@@ -39,5 +41,6 @@ export async function promote(cwd: string, checkBudgetMs: number): Promise<strin
 
   const view = await deriveState(root, { checkBudgetMs });
   view.warnings.unshift(...warnings);
-  return `${renderRebrief(view)}\n\n/rename ${orchestratorTitle(basename(root))}`;
+  const rebrief = renderRebrief(view, readEvents(root), await isWaiting(root));
+  return `${rebrief}\n\n/rename ${orchestratorTitle(basename(root))}`;
 }

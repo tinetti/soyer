@@ -81,7 +81,7 @@ function githubWarning(contract: Contract, lookups: PrLookup[]): string[] {
   ];
 }
 
-function findWorktree(root: string, effort: Effort, trees: Worktree[]): Worktree | null {
+export function findWorktree(root: string, effort: Effort, trees: Worktree[]): Worktree | null {
   const path = join(root, ".worktrees", effort.id);
   return (
     trees.find((tree) => tree.branch === effort.branch) ??
