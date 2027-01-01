@@ -33,6 +33,8 @@ export interface Effort {
   goal: string;
   /** Planned paths; a trailing slash means a whole directory. */
   files: string[];
+  /** The tmux session that its window opens in. Without it, that is Soyer's. */
+  session?: string;
   legs: Leg[];
 }
 
@@ -273,7 +275,7 @@ function effortList(value: unknown): Effort[] {
 
 function effortAt(value: unknown, index: number): Effort {
   const path = `efforts[${index}]`;
-  const fields = object(value, path, ["id", "branch", "goal", "files", "legs"]);
+  const fields = object(value, path, ["id", "branch", "goal", "files", "session", "legs"]);
   const branch = text(fields.branch, `${path}.branch`);
   if (!isBranchName(branch)) throw new Error(`${path}.branch is not a valid branch name`);
   const id = effortId(branch);
@@ -296,8 +298,18 @@ function effortAt(value: unknown, index: number): Effort {
         throw new Error(`${path}.files[${at}] must be a path inside the project`);
       return planned;
     }),
+    ...(fields.session !== undefined && {
+      session: sessionAt(fields.session, `${path}.session`),
+    }),
     legs,
   };
+}
+
+/** Other characters that tmux could misread are dealt with where the name is used. */
+function sessionAt(value: unknown, path: string): string {
+  const session = text(value, path);
+  if (/\p{Cc}/u.test(session)) throw new Error(`${path} must not have control characters`);
+  return session;
 }
 
 function legAt(value: unknown, path: string): Leg {

@@ -56,6 +56,7 @@ Once you have agreed to the plan, Soyer runs these as it goes along. It asks you
 | `finish <effort>` | Removes the worktree and closes Soyer's panes, the lead's too. The branch is kept                                                                    |
 
 - The newest cook is large on the left, and earlier legs stack on the right until the effort is finished. Close them yourself whenever you like. Soyer never closes a pane it did not create, and launching never moves your focus.
+- An effort's window opens beside Soyer's. To have it in another tmux session, tell Soyer which one. Soyer notes it in the plan as the effort's `session`, and creates that session if it is missing. The cooks there still belong to your project's Soyer, and count in [its status line](#the-count). A window that is already open stays where it is. tmux closes a session with its last window, so one that holds nothing else goes when the effort is finished.
 - Launched cooks are named `<effort>/<number>-<leg>`, such as `feat-login/3-build`, with `.2` and so on for relaunches.
 - If a cook stays at `starting`, look at its pane. Claude Code may be asking whether you trust the new folder.
 - `start` warns when the effort plans to touch the same files as an unfinished one.

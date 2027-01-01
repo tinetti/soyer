@@ -31,6 +31,11 @@ describe("validate", () => {
     }
   });
 
+  test("accepts an effort with a tmux session", () => {
+    const value = contract({ efforts: [{ ...effort("feat/a"), session: "my work" }] });
+    expect(validate(JSON.parse(JSON.stringify(value)))).toEqual(value);
+  });
+
   test("accepts a note", () => {
     const value = contract({ note: { at: "2026-01-01T12:00:00.000Z", text: "Waiting for CI" } });
     expect(validate(JSON.parse(JSON.stringify(value)))).toEqual(value);
@@ -44,6 +49,16 @@ describe("validate", () => {
     ["an unknown field", { ...contract(), effort: [] }, "effort is not a known field"],
     ["efforts not a list", { ...contract(), efforts: {} }, "efforts must be a list"],
     ["no legs", contract({ efforts: [{ ...good, legs: [] }] }), "efforts[0].legs"],
+    [
+      "an empty session",
+      contract({ efforts: [{ ...good, session: " " }] }),
+      "efforts[0].session must be a non-empty string",
+    ],
+    [
+      "a session with a line break",
+      contract({ efforts: [{ ...good, session: "a\nb" }] }),
+      "efforts[0].session must not have control characters",
+    ],
     [
       "an id that does not match",
       contract({ efforts: [{ ...good, id: "a" }] }),

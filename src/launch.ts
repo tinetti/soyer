@@ -3,14 +3,14 @@ import { join } from "node:path";
 import type { Contract, Effort } from "./contract.ts";
 import { addWorktree, ignoreWorktrees } from "./git.ts";
 import { prCheck } from "./github.ts";
-import { addPane, openWindow, reusePane, type Worker } from "./layout.ts";
+import { addPane, openWindow, openWindowIn, reusePane, type Worker } from "./layout.ts";
 import { renderLeadPrompt } from "./lead.ts";
 import { leadName, sessionName } from "./names.ts";
 import { overlapWarnings } from "./overlap.ts";
 import { ASKING, renderDecisions } from "./render.ts";
 import { deriveState, type EffortView, findEffort, type ProjectView } from "./state.ts";
 import { isSlashCommand } from "./syntax.ts";
-import { isLead, isOrchestrator, listPanes, liveLead, ownPane, type Pane } from "./tmux.ts";
+import { isLead, isOrchestrator, listPanes, liveLead, ownPane, type Pane, tmux } from "./tmux.ts";
 
 const WORKER = join(import.meta.dir, "..", "bin", "worker.sh");
 
@@ -272,13 +272,19 @@ async function open(
   if (!window) {
     // The user may have moved a lead out of the window, and it needs no orchestrator to go on.
     const after = liveLead(panes, root, effort.id) ?? orchestrator(panes, root);
-    pane = await openWindow(after.windowId, key, worker);
+    pane = effort.session
+      ? await openWindowIn(effort.session, after.windowId, key, worker)
+      : await openWindow(["-a", "-t", after.windowId], key, worker);
   } else if (!spot) pane = await addPane(window.windowId, key, worker);
   else {
     pane = spot.id;
     await reusePane(window.windowId, key, pane, worker);
   }
-  return { pane, text: `Launched ${cook.name} in pane ${pane}` };
+  // An open window stays where it is, so that may be another session than the plan's.
+  const session =
+    effort.session && (await tmux("display-message", "-p", "-t", pane, "#{session_name}")).trim();
+  const place = session ? ` of the tmux session ${session}` : "";
+  return { pane, text: `Launched ${cook.name} in pane ${pane}${place}` };
 }
 
 /** Whether this live worker could still be changing the worktree that the leg needs. */

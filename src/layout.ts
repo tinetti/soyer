@@ -61,18 +61,77 @@ const start = ({ cwd, env }: Worker) => [
   ...Object.entries(env).flatMap(([name, value]) => ["-e", `${name}=${value}`]),
 ];
 
-/** Opens an effort's window after another one, with a worker in it. Returns the worker's pane. */
+/** Opens an effort's window at a place, with a worker in it. Returns the worker's pane. */
 export async function openWindow(
-  after: string,
+  place: string[],
   effort: EffortKey,
   worker: Worker,
 ): Promise<string> {
-  const pane = await create(worker, [
-    ...["new-window", "-d", "-a", "-t", after, "-n", literal(effort.id)],
-  ]);
+  const pane = await create(worker, [...["new-window", "-d", ...place, "-n", literal(effort.id)]]);
   await tmuxAll(...effortCommands(pane, effort));
   return pane;
 }
+
+/**
+ * Opens an effort's window in a tmux session, beside another window if that is there too. Creates
+ * the session if it is missing. Returns the worker's pane.
+ */
+export async function openWindowIn(
+  session: string,
+  beside: string,
+  effort: EffortKey,
+  worker: Worker,
+): Promise<string> {
+  // By its id, because tmux would take some names for a pattern, an id or the start of another.
+  const join = async (name: string) => {
+    const there = (await listPanes()).filter((pane) => pane.session === name);
+    if (!there[0]) return null;
+    const { sessionId } = there[0];
+    const place = there.some((pane) => pane.windowId === beside)
+      ? ["-a", "-t", `${sessionId}:${beside}`]
+      : ["-t", `${sessionId}:`];
+    return openWindow(place, effort, worker);
+  };
+  const joined = await join(session);
+  if (joined) return joined;
+  try {
+    return await openSession(session, effort, worker);
+  } catch (error) {
+    // Another launch was first, or this version of tmux changes the name, and then says to what.
+    const taken = /duplicate session: (.+)$/m.exec(error instanceof Error ? error.message : "");
+    const pane = taken && (await join(taken[1]!));
+    if (!pane) throw error;
+    return pane;
+  }
+}
+
+/** Creates a tmux session that has only an effort's window, with a worker in it. */
+async function openSession(name: string, effort: EffortKey, worker: Worker): Promise<string> {
+  // The worker takes over the first pane in a second step. All later windows of the session would
+  // get the folder and the variables that new-session is given, and look like this worker's.
+  const created = await tmux(
+    ...["new-session", "-d", "-P", "-F", "#{pane_id}", "-s", literal(name)],
+    ...["-n", literal(effort.id), "-c", literal(effort.root), "--", "sleep", "60"],
+  );
+  const pane = created.trim();
+  try {
+    await tmuxAll(
+      ...effortCommands(pane, effort),
+      ...tagCommands(pane, worker.tags),
+      respawn(pane, worker, "-k"),
+    );
+  } catch (error) {
+    await tmux("kill-pane", "-t", pane).catch(() => {});
+    throw error;
+  }
+  return pane;
+}
+
+/** The command that starts a worker in an existing pane. */
+const respawn = (pane: string, worker: Worker, ...flags: string[]) => [
+  ...["respawn-pane", ...flags, "-t", pane, ...start(worker), "--"],
+  ...worker.command,
+];
 
 /** The commands that set up the window of a pane for an effort, apart from its name. */
 export const effortCommands = (pane: string, effort: EffortKey): string[][] =>
@@ -147,10 +206,7 @@ export async function reusePane(
 ): Promise<void> {
   // The tags come first, so that nothing the worker reports can be overwritten. It is all one step,
   // because a dead pane with a new worker's tags looks as if that worker had exited.
-  await tmuxAll(...tagCommands(pane, worker.tags), [
-    ...["respawn-pane", "-t", pane, ...start(worker), "--"],
-    ...worker.command,
-  ]);
+  await tmuxAll(...tagCommands(pane, worker.tags), respawn(pane, worker));
   await keepingZoom(window, () => putInOrder(window, effort, pane));
 }
 
