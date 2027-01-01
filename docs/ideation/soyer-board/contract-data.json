@@ -187,7 +187,7 @@
       },
       {
         "item": "Launching, merging or finishing from the popup",
-        "reason": "Approvals stay in Claude Code's prompt, so there is one approval path"
+        "reason": "Approvals stay in Claude Code's prompt, so there is one approval path. Since #13, on 2027-01-01, launches do not ask, so this reason now covers only merging and finishing"
       },
       {
         "item": "Sounds and desktop notifications",

@@ -53,7 +53,7 @@ They have also lost the big picture: which efforts and legs are done, running or
 - Plans with efforts in several repos — Its own project, next: the user chose the board first
 - A count or popup across several Soyers — The user chose each Soyer's own tmux session, accepting that a stuck cook elsewhere stays unseen until they switch
 - A live HTML page — It needs the same saved results, so it can follow if the popup is too small
-- Launching, merging or finishing from the popup — Approvals stay in Claude Code's prompt, so there is one approval path
+- Launching, merging or finishing from the popup — Approvals stay in Claude Code's prompt, so there is one approval path. Since #13, on 2027-01-01, launches do not ask, so this reason now covers only merging and finishing
 - Sounds and desktop notifications — Not asked for; the count is tried first
 - Noticing at once that a prompt was approved or a command interrupted — Claude Code reports neither, so the running count can leave out an approved command until it ends, and include an interrupted session until its next prompt
 
