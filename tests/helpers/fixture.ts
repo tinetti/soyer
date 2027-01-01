@@ -158,7 +158,7 @@ export interface Fixture {
   exec(argv: string[], options?: ExecOptions): Output;
   cli(args: string[], options?: ExecOptions): Output;
   /** Starts a CLI command without waiting for it. */
-  background(args: string[], options?: Pick<ExecOptions, "cwd" | "pane">): Background;
+  background(args: string[], options?: Pick<ExecOptions, "cwd" | "pane" | "input">): Background;
   /** Runs what hooks.json registers for the event, as Claude Code would. */
   hook(event: string, input: Record<string, unknown>, options?: ExecOptions): Output;
   /** The same, but run by the claude in a pane, or several times at once. */
@@ -169,7 +169,7 @@ export interface Fixture {
     times?: number,
   ): Promise<Output>;
   /** Runs a CLI command as the claude in a pane would, with that pane's own environment. */
-  inside(pane: string, args: string[]): Promise<Output>;
+  inside(pane: string, args: string[], input?: string): Promise<Output>;
   /** Opens a claude as a user would, without Soyer's variables. */
   openCook(options?: CookOptions): Promise<OpenedCook>;
   /** Starts a claude inside the one in a pane. Its `pane` only works with `fire` and `order`. */
@@ -527,8 +527,11 @@ export function createFixture(name = "demo"): Fixture {
       const child = spawn(command!, rest, {
         cwd: options.cwd ?? repo,
         env: { ...process.env, ...(options.pane && { TMUX_PANE: options.pane }) },
-        stdio: ["ignore", "pipe", "pipe"],
+        stdio: ["pipe", "pipe", "pipe"],
       });
+      // One that is killed early does not read it.
+      child.stdin.on("error", () => {});
+      child.stdin.end(options.input ?? "");
       const output = { stdout: "", stderr: "" };
       child.stdout.on("data", (data) => (output.stdout += data));
       child.stderr.on("data", (data) => (output.stderr += data));
@@ -631,12 +634,13 @@ export function createFixture(name = "demo"): Fixture {
         ...scripts,
       ]);
     },
-    inside(target, args) {
+    inside(target, args, input = "") {
       const file = join(stub, `fired-${++fired}`);
+      writeFileSync(`${file}.in`, input);
       const command = [...CLI, ...args].map(shellQuote).join(" ");
       const streams = `> ${shellQuote(`${file}.out`)} 2> ${shellQuote(`${file}.err`)}`;
       return collect(target, args.join(" "), file, [
-        `${command} < /dev/null ${streams} || code=$?`,
+        `${command} < ${shellQuote(`${file}.in`)} ${streams} || code=$?`,
       ]);
     },
     async quit(target) {

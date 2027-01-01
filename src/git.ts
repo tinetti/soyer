@@ -12,6 +12,7 @@ export interface Worktree {
 export class NoMainCheckout extends Error {}
 
 const NETWORK_LIMIT_MS = 60_000;
+const FETCH_ATTEMPTS = 5;
 /** Stopping git halfway through a large checkout would leave a partial worktree. */
 const CHECKOUT_LIMIT_MS = 600_000;
 
@@ -58,6 +59,30 @@ export async function branches(root: string): Promise<Set<string>> {
   return new Set(refs.split("\n").map((ref) => ref.replace("refs/heads/", "")));
 }
 
+/** Whether git cannot have both branches: the same but for case, or one inside the other. */
+export function clashes(one: string, other: string): boolean {
+  const [a, b] = [one.toLowerCase(), other.toLowerCase()];
+  return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+}
+
+/** The branch, here or on origin, that keeps a new one from having this name. */
+export async function takenBy(root: string, branch: string): Promise<string | null> {
+  const local = [...(await branches(root))].find((known) => clashes(known, branch));
+  if (local) return local;
+  if (!(await hasOrigin(root))) return null;
+  // All of them, because git would match the name with the end of a longer one.
+  const heads = await gitWithin(NETWORK_LIMIT_MS, root, "ls-remote", "--heads", "origin");
+  const remote = heads.split("\n").map((line) => line.replace(/^.*\trefs\/heads\//, ""));
+  const taken = remote.find((known) => known && clashes(known, branch));
+  return taken ? `origin/${taken}` : null;
+}
+
+export async function isBranchName(root: string, name: string): Promise<boolean> {
+  const { code, stdout } = await run(["git", "check-ref-format", "--branch", name], { cwd: root });
+  // It expands names such as @{-1}.
+  return code === 0 && stdout.trimEnd() === name;
+}
+
 /** Worktrees whose folder still exists. */
 export async function worktrees(root: string): Promise<Worktree[]> {
   return (await registeredWorktrees(root)).filter((tree) => existsSync(tree.path));
@@ -92,11 +117,19 @@ export async function ignoreWorktrees(root: string): Promise<void> {
   writeFileSync(file, `${text}${text && !text.endsWith("\n") ? "\n" : ""}/.worktrees/\n`);
 }
 
-/** Checks out a branch in a new worktree, creating the branch if there is none. */
-export async function addWorktree(root: string, path: string, branch: string): Promise<void> {
+/**
+ * Checks out a branch in a new worktree. If there is no such branch, it is created from `base`, or
+ * from origin's default branch.
+ */
+export async function addWorktree(
+  root: string,
+  path: string,
+  branch: string,
+  base?: string,
+): Promise<void> {
   const args = (await branches(root)).has(branch)
     ? [path, branch]
-    : ["--no-track", "-b", branch, path, await freshBase(root)];
+    : ["--no-track", "-b", branch, path, base ?? (await freshBase(root))];
   // Git still lists a worktree whose folder was deleted by hand, and would refuse to replace it.
   for (const tree of await registeredWorktrees(root))
     if ((tree.path === path || tree.branch === branch) && !existsSync(tree.path))
@@ -110,16 +143,27 @@ export async function removeWorktree(root: string, path: string): Promise<void> 
 }
 
 /** The commit that new branches start from: origin's default branch as it is now. */
-async function freshBase(root: string): Promise<string> {
-  const remotes = (await git(root, "remote")).split("\n");
-  if (!remotes.includes("origin")) return localDefault(root);
+export async function freshBase(root: string): Promise<string> {
+  if (!(await hasOrigin(root))) return localDefault(root);
   const head = await gitWithin(NETWORK_LIMIT_MS, root, "ls-remote", "--symref", "origin", "HEAD");
   const name = /^ref: refs\/heads\/(.+)\tHEAD$/m.exec(head)?.[1];
   if (!name) throw new Error("origin has no default branch. Push one first");
   const ref = `refs/remotes/origin/${name}`;
-  await gitWithin(NETWORK_LIMIT_MS, root, "fetch", "-q", "origin", `+refs/heads/${name}:${ref}`);
-  return ref;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const refspec = `+refs/heads/${name}:${ref}`;
+      await gitWithin(NETWORK_LIMIT_MS, root, "fetch", "-q", "origin", refspec);
+      return ref;
+    } catch (error) {
+      // Another fetch is moving the same ref at this moment.
+      if (attempt === FETCH_ATTEMPTS || !String(error).includes("cannot lock ref")) throw error;
+      await Bun.sleep(50 + Math.random() * 250);
+    }
+  }
 }
+
+const hasOrigin = async (root: string) =>
+  (await git(root, "remote")).split("\n").includes("origin");
 
 /** Git does not record a default branch for a repo without a remote. */
 async function localDefault(root: string): Promise<string> {

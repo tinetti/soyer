@@ -1,4 +1,5 @@
 import { run } from "./run.ts";
+import { quote } from "./shell.ts";
 
 export interface PullRequest {
   number: number;
@@ -66,6 +67,10 @@ export async function findPr(
   }
   return { pr: "unknown", reason: "gh gave an unexpected answer" };
 }
+
+/** A leg's check that passes once the branch has a PR that is open or merged. */
+export const prCheck = (branch: string): string =>
+  `gh pr list --head ${quote(branch)} --state all --json state | grep -Eq '"state": *"(OPEN|MERGED)"'`;
 
 export function isPullRequest(value: unknown): value is PullRequest {
   const pr = value as Partial<PullRequest> | null;

@@ -1,4 +1,5 @@
-import { BOARD_COMMAND, quote } from "./render.ts";
+import { BOARD_COMMAND } from "./render.ts";
+import { quote } from "./shell.ts";
 import { list, tmux, tmuxAll } from "./tmux.ts";
 
 /** What Soyer adds to a status line. It is always the same, so that it can be recognized. */

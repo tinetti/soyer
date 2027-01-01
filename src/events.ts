@@ -9,6 +9,7 @@ const KINDS = [
   "still-checking",
   "exited",
   "never-started",
+  "started",
 ] as const;
 
 /** News about a worker, removed once it is reported. It is not a record of progress. */
@@ -20,6 +21,8 @@ export interface WorkerEvent {
   lead?: true;
   pane: string;
   detail?: string;
+  /** With "started": nothing was launched, and this command of Soyer's would do it. */
+  retry?: "start" | "launch";
 }
 
 export interface StoredEvent {
@@ -87,13 +90,14 @@ function parse(file: string): WorkerEvent | null {
   try {
     const value = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
     const kind = KINDS.find((known) => known === value.kind);
-    const { effort, leg, lead, pane, detail } = value;
+    const { effort, leg, lead, pane, detail, retry } = value;
     if (!kind || typeof effort !== "string" || typeof leg !== "string" || typeof pane !== "string")
       return null;
     return {
       ...{ kind, effort, leg, pane },
       ...(lead === true && { lead }),
       ...(typeof detail === "string" && { detail }),
+      ...((retry === "start" || retry === "launch") && { retry }),
     };
   } catch {
     // Taken by a wait since the folder was listed, or not written by Soyer.

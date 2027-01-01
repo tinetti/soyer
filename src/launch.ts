@@ -2,12 +2,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Contract, Effort } from "./contract.ts";
 import { addWorktree, ignoreWorktrees } from "./git.ts";
+import { prCheck } from "./github.ts";
 import { addPane, openWindow, reusePane, type Worker } from "./layout.ts";
 import { renderLeadPrompt } from "./lead.ts";
 import { leadName, sessionName } from "./names.ts";
 import { overlapWarnings } from "./overlap.ts";
 import { ASKING, renderDecisions } from "./render.ts";
-import { deriveState, type EffortView, findEffort } from "./state.ts";
+import { deriveState, type EffortView, findEffort, type ProjectView } from "./state.ts";
 import { isLead, isOrchestrator, listPanes, liveLead, ownPane, type Pane } from "./tmux.ts";
 
 const WORKER = join(import.meta.dir, "..", "bin", "worker.sh");
@@ -38,18 +39,14 @@ export async function start(
     );
   orchestrator(await listPanes(), root);
 
-  const path = join(root, ".worktrees", id);
-  await ignoreWorktrees(root);
-  await addWorktree(root, path, effort.branch);
-  const lines = [`Created the worktree ${path} on ${effort.branch}`, ...overlapWarnings(view, id)];
-  if (item.pr === "unknown")
-    lines.push(`GitHub could not be reached, so an earlier PR for ${effort.branch} may be merged`);
+  const { path, warnings } = await prepareWorktree(root, view, item);
+  const lines = [`Created the worktree ${path} on ${effort.branch}`, ...warnings];
   try {
     if (phase === "not-started")
       lines.push(
         lead
           ? await launchLead(root, view.contract, effort, path)
-          : await launchLeg(root, view.contract, effort, 1, path),
+          : (await launchLeg(root, view.contract, effort, 1, path)).text,
       );
     else {
       // The branch has earlier work, so its checks decide where to continue.
@@ -68,6 +65,24 @@ export async function start(
     );
   }
   return lines.join("\n");
+}
+
+/** Creates an effort's worktree. A new branch starts from `base`, or else from a fresh one. */
+export async function prepareWorktree(
+  root: string,
+  view: ProjectView,
+  { effort, pr }: EffortView,
+  base?: string,
+): Promise<{ path: string; warnings: string[] }> {
+  const path = join(root, ".worktrees", effort.id);
+  await ignoreWorktrees(root);
+  await addWorktree(root, path, effort.branch, base);
+  const warnings = overlapWarnings(view, effort.id);
+  if (pr === "unknown")
+    warnings.push(
+      `GitHub could not be reached, so an earlier PR for ${effort.branch} may be merged`,
+    );
+  return { path, warnings };
 }
 
 /** Launches the current leg of a started effort, or a lead for it. */
@@ -93,10 +108,10 @@ async function launchCurrent(
     throw new Error(`${effort.id} has no worktree. Use start ${effort.id}${lead ? " --lead" : ""}`);
   if (!current) throw new Error(`every leg of ${effort.id} is done`);
   if (lead) return launchLead(root, contract, effort, worktree.path);
-  const launched = await launchLeg(root, contract, effort, current.number, worktree.path);
+  const { text } = await launchLeg(root, contract, effort, current.number, worktree.path);
   return current.result === "timeout"
-    ? `${launched}\nThe check of this leg timed out, so it may already have been done`
-    : launched;
+    ? `${text}\nThe check of this leg timed out, so it may already have been done`
+    : text;
 }
 
 /** A worker must not share the folder that the user works in. */
@@ -131,7 +146,7 @@ async function launchLead(
     (pane) => isLead(pane) && pane.root === root && pane.effort === effort.id,
   );
   const attempt = nextAttempt(previous);
-  return open(root, effort, panes, previous, {
+  const { text } = await open(root, effort, panes, previous, {
     name: leadName(effort.id, attempt),
     // No leg's brief can have this name, because that has a dash there.
     brief: { file: `${effort.id}.lead.md`, text: renderLeadPrompt(contract, effort) },
@@ -140,15 +155,17 @@ async function launchLead(
     env: { SOYER_LEAD: "1", SOYER_LEG: "" },
     tags: { role: "lead", leg: "", attempt: String(attempt) },
   });
+  return text;
 }
 
-async function launchLeg(
+/** Launches the cook of a leg, if nothing else works in the effort's worktree. */
+export async function launchLeg(
   root: string,
   contract: Contract,
   effort: Effort,
   number: number,
   cwd: string,
-): Promise<string> {
+): Promise<Launched> {
   const leg = effort.legs[number - 1]!;
   const panes = await listPanes();
   const lead = liveLead(panes, root, effort.id);
@@ -170,6 +187,10 @@ async function launchLeg(
   return open(root, effort, panes, previous, {
     name: sessionName(effort, number, attempt),
     brief: { file: `${effort.id}-${leg.id}.md`, text: renderBrief(contract, effort, number) },
+    options: [
+      ...(leg.model ? ["--model", leg.model] : []),
+      ...(leg.reasoning ? ["--effort", leg.reasoning] : []),
+    ],
     cwd,
     // A lead's shell has that variable, and a leg must not act as a lead.
     env: { SOYER_LEG: leg.id, SOYER_LEAD: "" },
@@ -183,6 +204,14 @@ const nextAttempt = (previous: Pane[]) =>
 interface Cook extends Pick<Worker, "cwd" | "env" | "tags"> {
   name: string;
   brief: { file: string; text: string };
+  /** More options for claude. */
+  options?: string[];
+}
+
+interface Launched {
+  pane: string;
+  /** What to tell whoever launched it. */
+  text: string;
 }
 
 /** Opens a cook in its effort's window, in the same pane as the previous one if that is there. */
@@ -192,7 +221,7 @@ async function open(
   panes: Pane[],
   previous: Pane[],
   cook: Cook,
-): Promise<string> {
+): Promise<Launched> {
   const briefs = join(root, ".soyer", "briefs");
   const brief = join(briefs, cook.brief.file);
   mkdirSync(briefs, { recursive: true });
@@ -202,7 +231,7 @@ async function open(
   const worker: Worker = {
     cwd: cook.cwd,
     env: { SOYER_ROOT: root, SOYER_EFFORT: effort.id, ...cook.env },
-    command: ["sh", WORKER, cook.name, brief],
+    command: ["sh", WORKER, cook.name, brief, ...(cook.options ?? [])],
     tags: {
       root,
       effort: effort.id,
@@ -226,7 +255,7 @@ async function open(
     pane = spot.id;
     await reusePane(window.windowId, key, pane, worker);
   }
-  return `Launched ${cook.name} in pane ${pane}`;
+  return { pane, text: `Launched ${cook.name} in pane ${pane}` };
 }
 
 /** Whether this live worker could still be changing the worktree that the leg needs. */
@@ -244,6 +273,9 @@ function renderBrief(contract: Contract, effort: Effort, number: number): string
     leg.prompt,
     ...renderDecisions(contract, effort),
     `The leg is done when this command, run from the top of the worktree, exits 0:\n\n${leg.check}`,
+    ...(leg.check === prCheck(effort.branch)
+      ? ["So open a pull request from this branch when the work is ready."]
+      : []),
     ASKING,
     "Do only this leg. When it is done, or if you are stuck, say so and stop.",
   ];

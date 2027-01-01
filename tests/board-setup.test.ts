@@ -3,7 +3,7 @@ import { symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { boardCooks } from "../src/board.ts";
 import { removeBoard, setUpBoard } from "../src/board-setup.ts";
-import { quote } from "../src/render.ts";
+import { quote } from "../src/shell.ts";
 import { listPanes } from "../src/tmux.ts";
 import {
   alive,

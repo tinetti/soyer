@@ -5,13 +5,13 @@ import { type WorkerEvent, writeEvent } from "./events.ts";
 import {
   ASKING,
   COMMAND,
-  quote,
   renderDecisions,
   renderEffort,
   renderEvent,
   renderWait,
 } from "./render.ts";
 import { endTurn, type Outcome, type Turn } from "./settle.ts";
+import { quote } from "./shell.ts";
 import { deriveState, type EffortView, findEffort } from "./state.ts";
 import { isLead, isOrchestrator, listPanes, ownPane } from "./tmux.ts";
 import { isWaiting } from "./wait.ts";
@@ -46,7 +46,7 @@ const renderLeadRules = (
   It exits when a cook of this effort finishes its leg, stops without finishing it, exits or needs an answer, and that wakes you. Tell the user what happened and go ahead with the next step.
 - Never just wait for a cook. Whenever you are woken or the user writes to you, review what the current leg's cook has committed so far. That needs no yes. If nothing else can go ahead, say what you are waiting for and what will wake you.
 - Do not do a leg yourself. The leg cooks work in this same worktree, so only read here and change nothing.
-- Launch nothing but the legs of this effort, and never merge a PR or delete a worktree. Other efforts, finishing this one and changes to the plan go through Soyer, so ask the user to do that in Soyer's pane.
+- Launch nothing but the legs of this effort, unless the user types /soyer:cook, and never merge a PR or delete a worktree. Other efforts, finishing this one and changes to the plan go through Soyer, so ask the user to do that in Soyer's pane.
 - When every leg is done, say so and stop. Soyer hears of it by itself.`;
 
 /** The prompt that a new lead starts with. */

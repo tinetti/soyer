@@ -4,7 +4,7 @@ import { cookStatus, mayWork } from "./board.ts";
 import { runCheck } from "./checks.ts";
 import { type Effort, type Leg, load } from "./contract.ts";
 import { branches, headOf, type Worktree, worktrees } from "./git.ts";
-import { findPr, isPullRequest, type PullRequest } from "./github.ts";
+import { findPr, isPullRequest, prCheck, type PullRequest } from "./github.ts";
 import { findWorktree } from "./state.ts";
 import { listPanes } from "./tmux.ts";
 
@@ -218,7 +218,9 @@ export async function refreshProgress(
       const commit = await headOf(worktree);
       if (signal.aborted) return;
       let saved = newer(found.checks.get(leg.id), readCheck(root, effort.id, leg.id));
-      const fresh = saved?.check === leg.check && saved.commit === commit;
+      // A PR can be opened without a new commit.
+      const passing = saved?.result === "pass" || leg.check !== prCheck(effort.branch);
+      const fresh = saved?.check === leg.check && saved.commit === commit && passing;
       if (!saved || !fresh || (again && saved.result !== "pass")) {
         const result = await check(effort, leg, worktree, commit, saved);
         if (!result) return;

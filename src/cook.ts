@@ -1,0 +1,342 @@
+import { join } from "node:path";
+import { runCheck } from "./checks.ts";
+import {
+  addEffort,
+  apply,
+  type Contract,
+  type Effort,
+  effortTaking,
+  load,
+  replaceCheck,
+  TakenError,
+} from "./contract.ts";
+import { type WorkerEvent, writeEvent } from "./events.ts";
+import { freshBase, isBranchName, takenBy, worktrees } from "./git.ts";
+import { findPr, prCheck, type PrLookup } from "./github.ts";
+import { launchLeg, prepareWorktree } from "./launch.ts";
+import { effortId } from "./names.ts";
+import { COMMAND, renderWait } from "./render.ts";
+import { quote } from "./shell.ts";
+import { deriveState, type EffortView, findWorktree, type ProjectView } from "./state.ts";
+import { claimTask, findSoyer, readTask, releaseTask } from "./task.ts";
+import { listClients, listPanes, tmux } from "./tmux.ts";
+import { isWaiting } from "./wait.ts";
+
+/** How long Claude's check may take to show that it does not pass yet. */
+const TRIAL_LIMIT_MS = 20_000;
+
+const LEG = "work";
+
+/** What Claude worked out for a task. */
+interface Choice {
+  branch?: string;
+  goal: string;
+  files: string[];
+  check?: string;
+}
+
+/** Reads lines of a key, a colon and a value. */
+export function parseChoice(text: string): Choice {
+  const found: { branch?: string; goal?: string; check?: string } = {};
+  const files: string[] = [];
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    const [, key = "", rest = ""] = /^\s*(\w+)\s*:(.*)$/.exec(line) ?? [];
+    const value = rest.trim();
+    if (key !== "branch" && key !== "goal" && key !== "check" && key !== "file")
+      throw new Error(`"${line.trim()}" does not begin with branch:, goal:, file: or check:`);
+    if (!value) throw new Error(`${key}: needs a value; leave the line out if there is none`);
+    if (key === "file") files.push(value);
+    else if (found[key] !== undefined) throw new Error(`${key}: is there twice; give one`);
+    else found[key] = value;
+  }
+  const { goal, ...others } = found;
+  if (goal === undefined) throw new Error("there is no goal: line; add one");
+  return { ...others, goal, files };
+}
+
+/** Saves an effort for a task of /soyer:cook, and launches its cook. */
+export async function cook(root: string, taskId: string, text: string): Promise<string> {
+  const path = join(root, ".soyer", "contract.json");
+  const contract = await load(path);
+  const task = readTask(root, taskId);
+  const { soyer, own } = await findSoyer(root);
+  const here = own === soyer.id;
+  const goOn = (effort: string) => howToGoOn(root, effort, here ? null : soyer.id);
+  if ("effort" in task) throw new Error(await alreadyStarted(contract, task.effort, goOn));
+
+  const choice = correctable(() => parseChoice(text));
+  const branch = task.name ?? choice.branch;
+  if (branch === undefined) throw new Error(`there is no branch: line; add one. ${CORRECT}`);
+  const isUsers = task.name !== undefined;
+  const lookup = await refuseName(root, contract, branch, isUsers);
+  const hasGitHub = lookup.pr !== "unknown";
+  if (lookup.pr === "unknown" && !choice.check)
+    throw new Error(
+      `this project needs a specific check, because its pull requests cannot be looked up (${lookup.reason}). ` +
+        "Ask the user how to tell that the work is done, and to type /soyer:cook again with that",
+    );
+
+  const planned: Effort = {
+    id: effortId(branch),
+    branch,
+    goal: choice.goal,
+    files: choice.files,
+    legs: [
+      {
+        id: LEG,
+        title: choice.goal,
+        prompt: task.text,
+        // Safe to leave behind if this is cut off. Claude's check may pass already.
+        check: hasGitHub ? prCheck(branch) : choice.check!,
+        ...(task.model && { model: task.model }),
+        ...(task.reasoning && { reasoning: task.reasoning }),
+      },
+    ],
+  };
+  // Fails here if something in it is not valid, before the task is claimed.
+  correctable(() => apply(contract, { efforts: [planned] }));
+  const view = await deriveState(root, { checkBudgetMs: 0 });
+  const base = await freshBase(root).catch((error) => {
+    throw new Error(`no base for the branch: ${reasonOf(error)}. ${RETYPE}`, { cause: error });
+  });
+
+  if (!claimTask(root, task, planned.id)) {
+    const other = readTask(root, taskId);
+    const effort = "effort" in other ? other.effort : "";
+    throw new Error(await alreadyStarted(await load(path), effort, goOn));
+  }
+  let saved: Contract;
+  try {
+    saved = await addEffort(path, planned);
+  } catch (error) {
+    releaseTask(root, task);
+    if (error instanceof TakenError)
+      throw nameTaken(branch, `the effort ${error.effort}`, isUsers, error);
+    throw new Error(`${reasonOf(error)}. ${RETYPE}`, { cause: error });
+  }
+
+  const tell = (event: Pick<WorkerEvent, "pane" | "detail" | "retry">): string[] => {
+    if (here) return [];
+    try {
+      writeEvent(root, { kind: "started", effort: planned.id, leg: LEG, ...event });
+      return [];
+    } catch (error) {
+      return [`Soyer could not be told of this: ${reasonOf(error)}`];
+    }
+  };
+
+  let started: Started;
+  try {
+    started = await launch(root, path, { view, contract: saved, effort: planned, lookup }, base, {
+      check: choice.check,
+    });
+  } catch (error) {
+    const reason = reasonOf(error);
+    const retry = await nextCommand(root, planned);
+    const problems = tell({
+      pane: "",
+      // The start of a long reason says what failed.
+      detail: `in pane ${own}, but it was not launched: ${shorten(reason, 400)}`,
+      retry,
+    });
+    throw new Error(
+      [
+        `${planned.id} is in the plan, but its cook was not launched: ${reason}`,
+        await goOn(planned.id),
+        ...problems,
+      ].join("\n"),
+      { cause: error },
+    );
+  }
+
+  const notes = tell({ pane: started.pane, detail: `in pane ${own}` });
+  if (task.focus) notes.push(...(await focus(own, started.pane)));
+  return [
+    started.text,
+    `Branch: ${branch}`,
+    `Worktree: ${started.worktree}`,
+    ...started.notes,
+    ...notes,
+    ...(await renderNews(root, here)),
+  ].join("\n");
+}
+
+const RETYPE = "Nothing was started. Once that is fixed, ask the user to type /soyer:cook again";
+
+const CORRECT = "Correct that and make the call again";
+
+/** Runs what only fails because of what Claude sent, and then says that it may send it again. */
+function correctable<T>(run: () => T): T {
+  try {
+    return run();
+  } catch (error) {
+    throw new Error(`${reasonOf(error)}. ${CORRECT}`, { cause: error });
+  }
+}
+
+/** What to do about a branch that cannot be used. Claude may not replace the user's choice. */
+const instead = (isUsers: boolean) =>
+  isUsers
+    ? "Ask the user to type /soyer:cook again with another --name"
+    : "Pick another branch and make the call again";
+
+const nameTaken = (branch: string, by: string, isUsers: boolean, cause?: unknown) =>
+  new Error(`the name ${branch} is taken by ${by}. ${instead(isUsers)}`, { cause });
+
+/** Fails if the effort cannot have this branch. Returns what GitHub knows of the branch. */
+async function refuseName(
+  root: string,
+  contract: Contract,
+  branch: string,
+  isUsers: boolean,
+): Promise<PrLookup> {
+  if (!(await isBranchName(root, branch)))
+    throw new Error(`${branch} is not a valid branch name. ${instead(isUsers)}`);
+  const taken = (by: string) => nameTaken(branch, by, isUsers);
+  const effort = effortTaking(contract, branch);
+  if (effort) throw taken(`the effort ${effort.id}`);
+  const other = await takenBy(root, branch).catch((error) => {
+    throw new Error(`cannot tell which names are taken: ${reasonOf(error)}. ${RETYPE}`, {
+      cause: error,
+    });
+  });
+  if (other) throw taken(`the branch ${other}`);
+  const lookup = await findPr(root, branch);
+  if (typeof lookup.pr === "object")
+    throw taken(`PR #${lookup.pr.number}, which is ${lookup.pr.state.toLowerCase()}`);
+  return lookup;
+}
+
+interface Started {
+  pane: string;
+  text: string;
+  worktree: string;
+  /** The check and where it came from, and any warnings. */
+  notes: string[];
+}
+
+interface Saved {
+  /** The project just before the effort was saved. */
+  view: ProjectView;
+  contract: Contract;
+  effort: Effort;
+  lookup: PrLookup;
+}
+
+/** Creates the worktree, settles on a check there and launches the cook. */
+async function launch(
+  root: string,
+  path: string,
+  { view, contract, effort, lookup }: Saved,
+  base: string,
+  { check }: Pick<Choice, "check">,
+): Promise<Started> {
+  const item: EffortView = {
+    ...{ effort, phase: "not-started", current: null, legs: [] },
+    ...{ pr: lookup.pr, worktree: null },
+  };
+  const all = { ...view, efforts: [...view.efforts, item] };
+  const { path: worktree, warnings } = await prepareWorktree(root, all, item, base);
+
+  const hasGitHub = lookup.pr !== "unknown";
+  const leg = effort.legs[0]!;
+  const notes: string[] = [];
+  let latest = { contract, effort, number: 1 };
+  if (!check) notes.push(`Check: the branch has a pull request, because no other was given`);
+  else {
+    const passes = (await runCheck({ ...leg, check }, worktree, TRIAL_LIMIT_MS)).kind === "pass";
+    if (passes && hasGitHub)
+      notes.push(
+        "Check: the branch has a pull request. The check that was given passes already, before " +
+          `any work, so it is not used: ${check}`,
+      );
+    else if (!hasGitHub) notes.push(`Check, which you gave: ${check}`);
+    else {
+      latest = await useCheck(path, effort, check);
+      const saved = latest.effort.legs[latest.number - 1]!.check;
+      notes.push(
+        saved === check
+          ? `Check, which you gave: ${check}`
+          : `Check, which the plan was given meanwhile: ${saved}`,
+      );
+    }
+    if (passes && !hasGitHub)
+      notes.push(
+        "Warning: that check passes already, so the leg will count as done as soon as the cook stops",
+      );
+  }
+  const launched = await launchLeg(root, latest.contract, latest.effort, latest.number, worktree);
+  return { ...launched, worktree, notes: [...notes, ...warnings] };
+}
+
+/** Gives the leg this check, and keeps whatever else was changed in the plan since the save. */
+async function useCheck(path: string, { id, legs }: Effort, check: string) {
+  const from = legs[0]!.check;
+  const contract = await replaceCheck(path, { effort: id, leg: LEG, from, to: check });
+  const effort = contract.efforts.find((candidate) => candidate.id === id);
+  const number = (effort?.legs.findIndex((leg) => leg.id === LEG) ?? -1) + 1;
+  if (!effort || !number) throw new Error(`${id} no longer has the leg ${LEG} in the plan`);
+  return { contract, effort, number };
+}
+
+/** Which of Soyer's commands launches an effort that was saved, but has no cook. */
+async function nextCommand(root: string, effort: Effort): Promise<"start" | "launch"> {
+  const trees = await worktrees(root).catch(() => []);
+  return findWorktree(root, effort, trees) ? "launch" : "start";
+}
+
+/** How to launch the cook of a saved effort. Only Soyer may, so others have to ask in its pane. */
+async function howToGoOn(root: string, id: string, soyer: string | null): Promise<string> {
+  const { efforts } = await load(join(root, ".soyer", "contract.json"));
+  const effort = efforts.find((candidate) => candidate.id === id);
+  const next = `${effort ? await nextCommand(root, effort) : "start"} ${quote(id)}`;
+  return soyer === null
+    ? `Once the cause is fixed, run: ${COMMAND} ${next}`
+    : `Once the cause is fixed, ask the user to have Soyer, in pane ${soyer}, run ${next}. Do not run it yourself`;
+}
+
+async function alreadyStarted(
+  { efforts }: Contract,
+  id: string,
+  goOn: (effort: string) => Promise<string>,
+): Promise<string> {
+  const only = "One request starts one cook";
+  if (!efforts.some((effort) => effort.id === id))
+    return (
+      `another call is starting ${id || "a cook"} for this request already. ${only}. If status does ` +
+      "not show it in a minute, ask the user to type /soyer:cook again"
+    );
+  return `this request has already started the effort ${id}. ${only}. If status shows no cook for it: ${await goOn(id)}`;
+}
+
+/** Shows the cook to the user who asked for it. It runs either way, so this only says why not. */
+async function focus(own: string, target: string): Promise<string[]> {
+  try {
+    const clients = (await listClients()).filter(({ pane, control }) => pane === own && !control);
+    const client = clients.find(({ focused }) => focused) ?? clients[0];
+    if (!client) return [`The focus did not move, because no terminal shows pane ${own} now`];
+    const pane = (await listPanes()).find(({ id }) => id === target);
+    if (!pane) return [`The focus did not move, because pane ${target} is gone`];
+    const place = `${pane.sessionId}:${pane.windowId}.${target}`;
+    await tmux("switch-client", "-c", client.name, "-t", place);
+    return [];
+  } catch (error) {
+    return [`The focus did not move: ${reasonOf(error)}`];
+  }
+}
+
+/** How Soyer hears of the cook. */
+async function renderNews(root: string, here: boolean): Promise<string[]> {
+  const waiting = await isWaiting(root);
+  if (here) return waiting ? [] : [renderWait(false)];
+  return [
+    waiting
+      ? "Soyer will hear of it now"
+      : "Soyer has no wait running, so it hears of this at its next wait or status",
+  ];
+}
+
+const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const shorten = (text: string, length: number) =>
+  text.length > length ? `${text.slice(0, length)}…` : text;
