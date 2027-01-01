@@ -169,9 +169,19 @@ describe("when a check runs", () => {
     }
     expect(runs()).toEqual([]);
 
+    // Nothing tells that a prompt was approved, so a cook that shows one may be working. Without a
+    // code it is not known why it needs the user.
+    for (const need of ["question", "permission", "dialog", ""])
+      for (const role of ["lead", ""]) {
+        fx.tag(pane, { state: "attention", need, role });
+        for (const options of [{}, again])
+          expect((await refresh(fx, options)).busy).toEqual(["feat-a"]);
+      }
+    expect(runs()).toEqual([]);
+
     // A lead that only waits is no reason, and nor is a cook that has stopped.
-    for (const state of ["idle", "done", "attention"]) {
-      fx.tag(pane, { state });
+    for (const [state, need] of [["idle"], ["done"], ["attention", "check-failed"]]) {
+      fx.tag(pane, { state: state!, need: need ?? "", role: "lead" });
       expect((await refresh(fx, again)).busy).toEqual([]);
       expect(runs()).toEqual(["plan"]);
     }
@@ -322,6 +332,55 @@ test("closing stops the check, all that it started, and gh, and saves nothing", 
   rmSync(pidFile);
   await refresh(fx, { signal: closing.signal });
   expect(existsSync(pidFile)).toBe(false);
+});
+
+test("a check that is stopped can clean up, and is killed if it does not end", async () => {
+  const { fx, item } = setUp();
+  const file = (name: string) => join(fx.root, name);
+  const began = `echo $$ > "${file("pid")}.tmp"; mv "${file("pid")}.tmp" "${file("pid")}"`;
+  const loop = "while :; do sleep 0.05; done";
+  // Its own shell ends at once, and what it prints may have nobody left to read it.
+  const tidy = `trap 'sleep 0.3; echo bye; echo bye; touch "${file("clean")}"; exit' TERM; ${began}; ${loop}`;
+  const stubborn = `trap '' TERM; ${began}; ${loop}`;
+  const stop = async (script: string) => {
+    rmSync(file("pid"), { force: true });
+    writeFileSync(file("check.sh"), script);
+    const check = `sh "${file("check.sh")}"; true`;
+    fx.writeContract({ efforts: [{ ...item, legs: [leg("plan", check)] }] });
+    const closing = new AbortController();
+    const refreshed = refresh(fx, { signal: closing.signal });
+    await until("the check runs", () => existsSync(file("pid")));
+    const closed = Date.now();
+    closing.abort();
+    await refreshed;
+    expect(Date.now() - closed).toBeLessThan(250);
+    return Number(readFileSync(file("pid"), "utf8"));
+  };
+  const first = await stop(tidy);
+  await until("it has cleaned up", () => existsSync(file("clean")), 3000);
+  await until("it has ended", () => !alive(first), 3000);
+  const second = await stop(stubborn);
+  expect(alive(second)).toBe(true);
+  await until("it was killed", () => !alive(second), 8000);
+  expect(readCheck(fx.repo, "feat-a", "plan")).toBeUndefined();
+});
+
+test("a check that runs out of time never replaces a pass of the same command", async () => {
+  const { fx, item } = setUp();
+  const [slow, next] = [leg("plan", "sleep 60"), leg("build", "true")];
+  fx.writeContract({ efforts: [{ ...item, legs: [slow, next] }] });
+  const passes = { plan: saved({ check: slow.check }), build: saved({ check: next.check }) };
+  for (const [id, pass] of Object.entries(passes)) saveCheck(fx.repo, "feat-a", id, pass);
+  for (const options of [{}, again]) {
+    const { results, problems } = await refresh(fx, { ...options, budgetMs: 200 });
+    expect(Object.fromEntries(results.get("feat-a")!.checks)).toEqual(passes);
+    expect(readCheck(fx.repo, "feat-a", "plan")).toEqual(passes.plan);
+    expect([...problems]).toEqual([expect.stringMatching(/^feat-a: .*plan.*last result/)]);
+  }
+  // A pass of another command says nothing about this one.
+  saveCheck(fx.repo, "feat-a", "plan", saved({ check: "before" }));
+  const { results } = await refresh(fx, { budgetMs: 200 });
+  expect(results.get("feat-a")!.checks.get("plan")!.result).toBe("timeout");
 });
 
 test("all checks share one budget, and one that never started has no result", async () => {

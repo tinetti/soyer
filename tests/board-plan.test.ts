@@ -414,6 +414,26 @@ describe("in a real popup", () => {
     expect(existsSync(join(fx.repo, ".soyer/progress/checks/feat-a/build.json"))).toBe(false);
   });
 
+  test("a check can clean up after the popup has closed", async () => {
+    const fx = createFixture();
+    const [began, clean] = [join(fx.root, "began"), join(fx.root, "clean")];
+    const script = join(fx.root, "check.sh");
+    const trap = `trap 'sleep 1; echo bye; echo bye; touch "${clean}"; exit' TERM`;
+    writeFileSync(script, `${trap}\ntouch "${began}"\nwhile :; do sleep 0.05; done\n`);
+    const item = effort("feat/a", [leg("plan", `sh "${script}"; true`)]);
+    fx.writeContract({});
+    fx.addWorktree(item);
+    await openOrchestrator(fx);
+    fx.writeContract({ efforts: [item] });
+    const client = fx.attachClient();
+    client.keys("C-b", "S");
+    await until("the check runs", () => existsSync(began));
+    client.keys("Escape");
+    await closes(client, 900);
+    expect(existsSync(clean)).toBe(false);
+    await until("it has cleaned up", () => existsSync(clean), 4000);
+  });
+
   test("a gh that fails leaves the old PR, its age and the reason", async () => {
     const fx = createFixture();
     fx.writeContract({ efforts: [effort("feat/a", [leg("plan", "false")])] });
@@ -450,7 +470,7 @@ describe("in a real popup", () => {
     fx.tag(busy, tags);
     await shows(client, /▸ 1 The plan leg +working/);
     client.keys("r");
-    await shows(client, "Not checked while a cook works there: feat-a");
+    await shows(client, "Not checked while a cook may be working there: feat-a");
     client.keys("j");
     await shows(client, HELP);
 

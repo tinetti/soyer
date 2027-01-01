@@ -56,6 +56,16 @@ export function cookStatus(pane: Pane, now: number): CookStatus {
   return isLaunched(pane) ? launchedStatus(pane, now) : byHandStatus(pane);
 }
 
+/** What a cook shows in the middle of a turn. Empty if it is not known why it needs the user. */
+const PROMPTS = ["question", "permission", "dialog", ""];
+
+/**
+ * Whether a cook may be changing its worktree. Claude Code does not tell when a prompt is answered,
+ * so one that shows a prompt may be working too.
+ */
+export const mayWork = ({ kind, need }: CookStatus) =>
+  kind === "running" || (need !== undefined && PROMPTS.includes(need.code));
+
 function launchedStatus(pane: Pane, now: number): CookStatus {
   const working = pane.state === "working";
   if (pane.dead) {

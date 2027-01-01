@@ -21,7 +21,13 @@ export const isOverdue = (pane: Pane) =>
 export type CheckResult =
   { kind: "pass" } | { kind: "fail"; exitCode: number; tail: string } | { kind: "timeout" };
 
-/** With a signal that aborts, the result means nothing. */
+/** How long a check that the popup stops may take to clean up. */
+const GRACE_S = 5;
+
+/**
+ * With a signal, which is for the popup, a failure has no output, and a check that is stopped can
+ * clean up. If the signal aborts, the result means nothing.
+ */
 export async function runCheck(
   leg: Leg,
   worktree: string,
@@ -34,7 +40,7 @@ export async function runCheck(
     timeoutMs,
     tailBytes: 64 * 1024,
     killLeftovers: true,
-    signal,
+    ...(signal && { signal, graceS: GRACE_S }),
   });
   if (result.timedOut) return { kind: "timeout" };
   if (result.code === 0) return { kind: "pass" };

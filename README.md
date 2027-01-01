@@ -190,16 +190,16 @@ The cook that has waited longest comes first, so prefix, `S`, Enter takes you to
 | `○`  | is to come                                                 |
 | `?`  | has not been checked yet, which the refresh is about to do |
 
-| Key                   | What it does                                                      |
-| --------------------- | ----------------------------------------------------------------- |
-| Up, Down, `k`, `j`    | Move to another cook, or scroll if there is none in view that way |
-| Enter                 | Go to its pane, also in another window or tmux session            |
-| `r`                   | Look up the PRs and check the current legs again                  |
-| Escape, `q`, `Ctrl-C` | Close the list, and stop the checks that it started               |
+| Key                   | What it does                                                                        |
+| --------------------- | ----------------------------------------------------------------------------------- |
+| Up, Down, `k`, `j`    | Move to another cook, or scroll if there is none in view that way                   |
+| Enter                 | Go to its pane, also in another window or tmux session                              |
+| `r`                   | Look up the PRs and check the current legs again                                    |
+| Escape, `q`, `Ctrl-C` | Close the list, and stop the checks that it started. They get 5 seconds to clean up |
 
 - **The plan shows saved results first**, and `checked 2m ago` is the age of the oldest one on show. Opening the list looks up every PR, and runs a check again only if the leg's command or the worktree's commit has changed since, or if it has no result yet. `r` also runs the check of each current leg again. A leg that passed is not checked again before the next commit, so `/soyer:status`, which runs every check, may know better.
-- No check runs while a cook works on that effort. Its own check runs when it stops, and the list shows the result.
-- All checks of a refresh share 60 seconds. One that takes longer shows as `check did not finish`.
+- No check runs while a cook of that effort works, or shows you a prompt, because Claude Code doesn't tell when you have answered it. The cook's own check runs when it stops, and the list shows the result.
+- All checks of a refresh share 60 seconds. One that takes longer shows as `check did not finish`, unless it passed before: then that result stays, with its age.
 - These checks run with the environment of your tmux server, not that of the cook. If one fails only here, a tool may be missing from that `PATH`.
 - If GitHub, git or the plan cannot be read, the list says why and shows what it has.
 - **The key belongs to your whole tmux server.** It works in the tmux session of every Soyer. In the others it only says that Soyer is not running there.

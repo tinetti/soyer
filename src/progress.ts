@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { cookStatus } from "./board.ts";
+import { cookStatus, mayWork } from "./board.ts";
 import { runCheck } from "./checks.ts";
 import { type Effort, type Leg, load } from "./contract.ts";
 import { branches, headOf, type Worktree, worktrees } from "./git.ts";
@@ -154,7 +154,7 @@ export interface RefreshOptions {
   budgetMs?: number;
   /** Called after each change to the progress. */
   changed?: () => void;
-  /** Called for an effort whose check has to wait, because a cook works there. */
+  /** Called for an effort whose check has to wait, because a cook may be working there. */
   busy?: (effort: string) => void;
 }
 
@@ -178,10 +178,16 @@ export async function refreshProgress(
     changed();
   };
 
-  /** Runs one check, unless a cook works there. Returns its result, or null if it has none. */
-  const check = async (effort: Effort, leg: Leg, worktree: string, commit: string) => {
+  /** Runs one check, unless a cook may be working there. Returns its result, or null if it has none. */
+  const check = async (
+    effort: Effort,
+    leg: Leg,
+    worktree: string,
+    commit: string,
+    before: SavedCheck | undefined,
+  ) => {
     // At the last moment, because a cook may have started since the popup opened.
-    if (await hasWorkingCook(root, effort.id)) {
+    if (await mayHaveWorkingCook(root, effort.id)) {
       busy?.(effort.id);
       return null;
     }
@@ -195,6 +201,13 @@ export async function refreshProgress(
     const other = readCheck(root, effort.id, leg.id);
     // A cook that has stopped since had its own check, which saw more of its work.
     if (other && other.at > started && other.at <= at) return other;
+    // Running out of this short time says nothing against a pass, which had longer.
+    if (kind === "timeout" && before?.result === "pass" && before.check === leg.check) {
+      problems.add(
+        `${effort.id}: the check of ${leg.id} took too long, so this is its last result`,
+      );
+      return before;
+    }
     const saved: SavedCheck = { check: leg.check, commit, result: kind, at };
     saveCheck(root, effort.id, leg.id, saved);
     return saved;
@@ -207,7 +220,7 @@ export async function refreshProgress(
       let saved = newer(found.checks.get(leg.id), readCheck(root, effort.id, leg.id));
       const fresh = saved?.check === leg.check && saved.commit === commit;
       if (!saved || !fresh || (again && saved.result !== "pass")) {
-        const result = await check(effort, leg, worktree, commit);
+        const result = await check(effort, leg, worktree, commit, saved);
         if (!result) return;
         saved = result;
       }
@@ -236,11 +249,10 @@ export async function refreshProgress(
   );
 }
 
-async function hasWorkingCook(root: string, effort: string): Promise<boolean> {
+async function mayHaveWorkingCook(root: string, effort: string): Promise<boolean> {
   const now = Date.now() / 1000;
   return (await listPanes()).some(
-    (pane) =>
-      pane.root === root && pane.effort === effort && cookStatus(pane, now).kind === "running",
+    (pane) => pane.root === root && pane.effort === effort && mayWork(cookStatus(pane, now)),
   );
 }
 

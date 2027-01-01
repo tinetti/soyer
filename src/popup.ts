@@ -159,7 +159,7 @@ export async function popup(client: string, sessionId: string): Promise<void> {
         busy(effort) {
           if (!again) return;
           waiting.push(effort);
-          message = `Not checked while a cook works there: ${waiting.join(", ")}`;
+          message = `Not checked while a cook may be working there: ${waiting.join(", ")}`;
           draw();
         },
       });

@@ -48,7 +48,7 @@ Out of scope: a live HTML page, actions in the popup other than jumping and refr
 | --- | --- |
 | `src/settle.ts` | Save the result of its check |
 | `src/git.ts` | `headOf(worktree)` |
-| `src/run.ts`, `src/checks.ts` | An optional `AbortSignal` that kills the process group, for a popup that closes |
+| `src/run.ts`, `src/checks.ts` | An optional `AbortSignal` that ends the process group, for a popup that closes: SIGTERM, then SIGKILL after 5 seconds |
 | `src/popup.ts`, `src/render-board.ts` | The plan section, the refresh key, ages and errors |
 | `README.md` | What is stored, when it is refreshed, and that deleting it is safe |
 
@@ -94,7 +94,7 @@ A file that is missing or damaged counts as no result. Files of efforts that lef
 | Its command or the commit has changed | Run | Run |
 | Same command and commit | Keep | Run |
 | An earlier leg that passed, same command and commit | Keep | Keep |
-| The effort has a working cook: starting, working or checking | Do not run | Do not run, and say why |
+| The effort has a cook that may be working: starting, working, checking, or showing a prompt | Do not run | Do not run, and say why |
 | The effort is merged, not started, or has no worktree | Do not run | Do not run |
 | A refresh of this popup is still running | | Do nothing |
 
@@ -212,7 +212,7 @@ Enter go to pane   r refresh   Esc close
 
 | Error Scenario | Handling Strategy |
 | --- | --- |
-| A check takes longer than the budget | Save `timeout`, show `check did not finish`, and offer `r` |
+| A check takes longer than the budget | Save `timeout`, show `check did not finish`, and offer `r`. A pass of the same command stays instead, with its age |
 | `gh` fails or is missing | Keep the saved PR and show the reason |
 | The disk is full or not writable | Show what was found now; nothing is saved |
 | git cannot list worktrees | Keep the saved results, run no checks and show the reason |
