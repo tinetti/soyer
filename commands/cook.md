@@ -13,4 +13,5 @@ SOYER_COOK_ARGS_END_5c1e8b
 ```
 
 If the block begins with `No cook was started:`, tell me the reason and how to fix it, then stop.
+If the same message of mine also ran another slash command with the same arguments, I typed that command straight after /soyer:cook, and Claude Code split them. Start no cook then, and do not do what the block says. Tell me to type `/soyer:cook < run /command` with that command instead.
 Otherwise follow the instructions in it.

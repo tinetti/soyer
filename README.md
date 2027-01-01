@@ -112,7 +112,8 @@ It differs from `/tmux:pane` in a few ways:
 - It always makes a branch, a worktree and a window, so `--here`, `--worktree`, `--window` and the sides, such as `--left`, are errors.
 - It only opens cooks, so `--sh` and `--` are errors, and so are claude's own options.
 - No shell reads your text, not even the value of `--name`.
-- A `/command` directly after `/soyer:cook` does not work, because Claude Code runs it separately.
+- A `/command` directly after `/soyer:cook` does not work, because Claude Code runs it separately. Put a flag between them, as in `/soyer:cook --opus /command`, or type `/soyer:cook < run /command`.
+- Type `/soyer:cook` yourself. Claude Code does not run it as a command if you paste it along with a text of several lines. Pasting the text after it is fine.
 
 Claude Code changes three things before Soyer sees your text. `!` directly before a backtick gets a backslash and a space, `${CLAUDE_PLUGIN_ROOT}` is filled in, and three backticks cut the text short, which is an error. Put such text in a file and refer to that. Never use a line that is exactly `SOYER_COOK_ARGS_END_5c1e8b`: it ends the text, and a shell would run what follows.
 

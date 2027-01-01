@@ -228,6 +228,7 @@ function renderInstructions(task: Task, ownWork: string | null): string {
   const { id, form, handoff, name, model, reasoning } = task;
   const end = "SOYER_COOK_CHOICE_END_9d27f4";
   const suggested = form === "suggested";
+  const flags = [model, reasoning].flatMap((flag) => (flag ? [`--${flag}`] : [])).join(" ");
   const written = [...(isWritten(form) ? ["prompt"] : []), ...(handoff ? ["brief"] : [])];
   const details = [
     ...(name === undefined
@@ -276,6 +277,6 @@ ${
     : `The ${written.join(" and the ")} may have several lines, and quotes and other special characters need no escaping. No line of ${written.length > 1 ? "them" : "it"} may be exactly ${end}, because a shell would run what follows.${written.length > 1 ? ` No line of the prompt may be exactly ${BRIEF_LINE}, because the brief would start there.` : ""}\n`
 }${
     name === undefined ? "" : `The user named the branch: ${name}. `
-  }If it tells you to make the call again, do so. After any other failure, do not: tell the user what it says.
+  }${flags ? `Soyer starts the cook with ${flags}, as the user asked. ` : ""}If it tells you to make the call again, do so. After any other failure, do not: tell the user what it says.
 If it prints more for you to do, do that. Then tell the user in a few lines what was started: the branch, the check and the pane${isWritten(form) ? ", the cook's prompt" : ""}, and any warnings.`;
 }

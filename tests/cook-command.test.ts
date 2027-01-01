@@ -229,6 +229,9 @@ test("the instructions ask for a branch only without --name", async () => {
   const named = told("--name fix/it fix it");
   expect(named).not.toContain("branch: <branch>");
   expect(named).toContain("The user named the branch: fix/it");
+  expect(named).not.toContain("Soyer starts the cook with");
+  const flags = told("--haiku --low fix it");
+  expect(flags).toContain("Soyer starts the cook with --haiku --low, as the user asked");
   for (const text of [told("fix it"), named])
     expect(text).toContain(
       "If it tells you to make the call again, do so. After any other failure",
