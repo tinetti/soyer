@@ -80,6 +80,43 @@ test("every cook is listed once, under its parent, in status and the brief", asy
   expect(tree(brief)).toEqual(expected);
 });
 
+test("legs are listed under their lead, until it exits", async () => {
+  const fx = createFixture();
+  fx.writeContract({ efforts: [effort("feat/a"), effort("feat/b")] });
+  const soyer = await openOrchestrator(fx);
+  const cook = (tags: Record<string, string>) => {
+    const pane = fx.newWindow("x");
+    fx.tag(pane, { root: fx.repo, effort: "feat-a", ...tags });
+    return pane;
+  };
+  const plan = cook({ leg: "plan", number: "1", state: "done" });
+  const lead = cook({ role: "lead", leg: "", state: "idle" });
+  const build = cook({ leg: "build", number: "2", state: "working" });
+  const unled = cook({ effort: "feat-b", leg: "plan", number: "1", state: "working" });
+  const ours = `- Soyer: pane ${soyer.pane} (this project's orchestrator)`;
+  const other = ["  - feat-b", `    - leg 1, plan: pane ${unled}, working`];
+  expect(tree(status(fx, { pane: soyer.pane }))).toEqual([
+    ours,
+    "  - feat-a",
+    `    - lead: pane ${lead}, waiting for its legs`,
+    `      - leg 2, build: pane ${build}, working`,
+    `      - leg 1, plan: pane ${plan}, idle`,
+    ...other,
+  ]);
+  fx.tmux("set-option", "-p", "-t", lead, "remain-on-exit", "on");
+  fx.tmux("respawn-pane", "-k", "-t", lead, "true");
+  const dead = () => fx.tmux("display-message", "-p", "-t", lead, "#{pane_dead}") === "1";
+  while (!dead()) await Bun.sleep(20);
+  expect(tree(status(fx, { pane: soyer.pane }))).toEqual([
+    ours,
+    "  - feat-a",
+    `    - lead: pane ${lead}, exited`,
+    `    - leg 2, build: pane ${build}, working`,
+    `    - leg 1, plan: pane ${plan}, idle`,
+    ...other,
+  ]);
+});
+
 test("without an orchestrator, it says so and uses the session that asks", async () => {
   const fx = createFixture();
   fx.writeContract({});

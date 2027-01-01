@@ -12,14 +12,15 @@ Soyer launches a cook only after you approve it. When a cook stops, Soyer checks
 
 ## Cooks
 
-Every Claude session under the orchestrator is a **cook**. Some are launched by Soyer to do one leg of an effort. Any other Claude session in the orchestrator's tmux session, which you opened by hand, is a cook too. `/soyer:status` shows them as a tree:
+Every Claude session under the orchestrator is a **cook**. Some are launched by Soyer to do one leg of an effort, or to [lead](#lead-cooks) one. Any other Claude session in the orchestrator's tmux session, which you opened by hand, is a cook too. `/soyer:status` shows them as a tree:
 
 ```
 Cooks:
 - Soyer: pane %1 (this project's orchestrator)
   - feat-login
-    - leg 3, build: pane %7, working
-    - leg 2, plan: pane %5, idle
+    - lead: pane %4, waiting for its legs
+      - leg 3, build: pane %7, working
+      - leg 2, plan: pane %5, idle
   - opened by hand: pane %9 in window notes, open
 ```
 
@@ -45,25 +46,37 @@ The orchestrator proposes each step, and runs one of these when you agree:
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `start <effort>`  | Creates a worktree in `.worktrees/`, on a new branch from the remote's default branch, opens a tmux window for the effort and launches its first leg |
 | `launch <effort>` | Launches the current leg, or relaunches it in the same pane if its cook exited                                                                       |
-| `finish <effort>` | Removes the worktree and closes Soyer's panes. The branch is kept                                                                                    |
+| `finish <effort>` | Removes the worktree and closes Soyer's panes, the lead's too. The branch is kept                                                                    |
 
 - The newest cook is large on the left, and earlier legs stack on the right until the effort is finished. Close them yourself whenever you like. Soyer never closes a pane it did not create, and launching never moves your focus.
 - Launched cooks are named `<effort>/<number>-<leg>`, such as `feat-login/3-build`, with `.2` and so on for relaunches.
 - If a cook stays at `starting`, look at its pane. Claude Code may be asking whether you trust the new folder.
 - `start` warns when the effort plans to touch the same files as an unfinished one.
 - `finish` stops if there are uncommitted changes or untracked files. Files that git ignores, such as `.env.local`, are deleted with the worktree.
-- `finish` also stops while a cook is still open, unless its leg is done.
+- `finish` also stops while a cook is still open, unless its leg is done. A lead that only waits for its legs does not stop it.
+
+## Lead cooks
+
+An effort can have a **lead**: a cook that runs the effort instead of the orchestrator. It launches the legs, keeps watch over them and proposes each next step to you in its own pane. The orchestrator hears only about the lead, so its own context stays small when many efforts run. For an effort with one leg, a lead is not worth a second Claude session. The orchestrator offers one when an effort has more legs, and you decide.
+
+- `start <effort> --lead` opens the lead instead of the first leg. `launch <effort> --lead` opens one for an effort that has started already, or relaunches one that exited. The effort always comes first.
+- You approve each launch where it is made: the lead's launches in the lead's pane.
+- A lead can launch the legs of its own effort only. Starting, finishing and changes to the plan stay with the orchestrator. While the lead is open, no other session can launch its legs.
+- A lead does no legs itself. It is told to only read in the worktree, because its legs work there.
+- If the lead exits, the orchestrator runs the effort again, and gets the news that the lead had not read. Relaunch the lead, or go on without one.
+- A takeover leaves leads and their waits alone.
+- The lead's pane is at the top right, beside the current leg and above the earlier ones. Its session is named `<effort>/lead`.
 
 ## Tidying up
 
 `/soyer:organize` puts every cook in the tmux session where it belongs. No session restarts, and the pane you are typing in keeps the focus. Any cook can run it, as long as the session has an orchestrator.
 
-| Window       | What it holds                                                                           |
-| ------------ | --------------------------------------------------------------------------------------- |
-| `soyer`      | The orchestrator, alone                                                                 |
-| one each     | The cooks of an effort: the current leg large on the left, the others stacked beside it |
-| `cooks`      | The cooks that you opened by hand, as tiles                                             |
-| as they were | Everything else                                                                         |
+| Window       | What it holds                                                                                        |
+| ------------ | ---------------------------------------------------------------------------------------------------- |
+| `soyer`      | The orchestrator, alone                                                                              |
+| one each     | The cooks of an effort: the current leg large on the left, the lead and the others stacked beside it |
+| `cooks`      | The cooks that you opened by hand, as tiles                                                          |
+| as they were | Everything else                                                                                      |
 
 - A cook that you opened by hand moves too, even out of a window that it shares with your editor or a server. Panes that do not run a cook stay where they are.
 - Another project's cooks stay, and so does a cook whose effort has its window in another tmux session.
@@ -82,6 +95,17 @@ The border of each launched cook's pane says how it is doing:
 | `✓ leg 3 build · done, safe to close` | Its check passed and it is idle. Closing the pane loses nothing but the conversation on screen |
 | `✗ leg 3 build · exited`              | Its session ended before the leg was done. The pane stays, so that you can read what happened  |
 
+A lead's pane has labels of its own:
+
+| Label                         | Meaning                                                                           |
+| ----------------------------- | --------------------------------------------------------------------------------- |
+| `lead · starting`             | Launched, but Claude Code has not started its session yet                         |
+| `lead · working`              | Busy, or stopped a moment ago and Soyer is working out why                        |
+| `lead · waiting for its legs` | Idle, and its wait will wake it                                                   |
+| `! lead · needs attention`    | Waiting for your answer, or stopped with legs left and no wait that would wake it |
+| `✓ lead · every leg done`     | Every check of the effort passes                                                  |
+| `✗ lead · exited`             | Its session ended before the effort was done                                      |
+
 If you type into a cook that is done, its label goes back to `working` at once.
 
 When a launched cook stops, Soyer runs its leg's check, for up to 10 minutes. The orchestrator keeps `soyer wait` running in the background. It exits, which wakes the orchestrator, when a cook:
@@ -92,7 +116,9 @@ When a launched cook stops, Soyer runs its leg's check, for up to 10 minutes. Th
 - exits, or has not started after 20 seconds
 - has stopped, and its check is still running after 20 seconds
 
-The orchestrator then tells you what happened, proposes the next step and starts another wait. Nothing is lost while no wait is running: the news is kept in `.soyer/events/`, and the next wait or status shows it.
+A lead runs its own wait, which reports the legs of its effort. The orchestrator's wait then leaves those out, and reports the lead: when every leg is done, when it needs you, or when it exits.
+
+The orchestrator, or the lead, then tells you what happened, proposes the next step and starts another wait. Nothing is lost while no wait is running: the news is kept in `.soyer/events/`, and the next wait or status shows it.
 
 - If Claude Code asks before each wait, allow the command it shows, but only when it ends in `wait`. Launches still ask.
 - If you interrupt a cook with Esc, Claude Code tells nobody, so its label does not change until its next prompt.
@@ -101,7 +127,7 @@ The orchestrator then tells you what happened, proposes the next step and starts
 
 In a project with a Soyer plan, Claude Code asks you before any session, not only the orchestrator:
 
-- starts, launches or finishes an effort
+- starts, launches or finishes an effort. It says when a lead is meant
 - merges a pull request, with `gh pr merge` or the merge endpoint through `gh api`
 - deletes a worktree, with `git worktree remove`, `rm -r` under `.worktrees/`, or the `ExitWorktree` tool
 

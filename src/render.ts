@@ -1,11 +1,17 @@
 import { join } from "node:path";
-import type { Contract } from "./contract.ts";
+import type { Contract, Effort } from "./contract.ts";
 import type { CookTree, LaunchedCook } from "./cooks.ts";
 import type { StoredEvent, WorkerEvent } from "./events.ts";
-import { sessionName } from "./names.ts";
-import { type EffortView, laterWorker, type LegView, type ProjectView } from "./state.ts";
+import { leadName, sessionName } from "./names.ts";
+import {
+  type EffortView,
+  laterWorker,
+  type LegView,
+  type PaneState,
+  type ProjectView,
+} from "./state.ts";
 
-const quote = (path: string) =>
+export const quote = (path: string) =>
   /^[\w@%+=:,./-]+$/.test(path) ? path : `'${path.replaceAll("'", `'\\''`)}'`;
 
 /** How to run Soyer from a shell. The options keep bun from using the project's own settings. */
@@ -32,6 +38,10 @@ export function renderRole(): string {
   ${COMMAND} start <effort>   creates its worktree and window, and launches its current leg
   ${COMMAND} launch <effort>  launches the current leg of a started effort, or relaunches it if its cook exited
   ${COMMAND} finish <effort>  removes its worktree and closes its panes; the branch is kept
+- An effort can have a lead cook, which runs it: the lead launches the legs, watches them and talks to the user in its own pane. When you propose starting an effort with more than one leg, offer a lead and say why: its legs then need none of your attention, but it is one more Claude session. The user decides.
+  ${COMMAND} start <effort> --lead   creates the worktree and window, and opens the lead there instead of the first leg
+  ${COMMAND} launch <effort> --lead  opens a lead for a started effort, or relaunches one that exited
+  While a lead is open, leave its legs to it. You hear only about the lead itself. If it exits, you run the effort again until it is relaunched.
 - After every launch, run this with the Bash tool's run_in_background. You need not ask the user first, and one at a time is enough:
   ${COMMAND} wait
   It exits when a cook finishes its leg, stops without finishing it, exits or needs an answer, and that wakes you. Tell the user what happened, propose the next step, and start another wait.
@@ -55,19 +65,33 @@ export function renderRebrief(
   return [renderRole(), renderStatus(view, events, cooks), renderWait(waiting)].join("\n\n");
 }
 
-/** Events that a wait has not reported yet are shown, but left for it. */
-export function renderStatus(view: ProjectView, events: StoredEvent[], cooks: CookTree): string {
+/**
+ * Events that a wait has not reported yet are shown, but left for it. The next steps are Soyer's,
+ * except for the effort that the reader leads, if any.
+ */
+export function renderStatus(
+  view: ProjectView,
+  events: StoredEvent[],
+  cooks: CookTree,
+  led?: string,
+): string {
   const { contract, efforts } = view;
   const warnings = [...view.warnings, ...cooks.warnings];
   const sections = [
     `Project: ${contract.project}\nGoal: ${contract.goal || "not set yet"}`,
     efforts.length === 0
       ? "Efforts: none yet\n  Next: agree on a goal, efforts and legs with the user, then save them with apply"
-      : `Efforts:\n${efforts.map(renderEffort).join("\n")}`,
+      : `Efforts:\n${efforts.map((item) => renderEffort(item, item.effort.id === led)).join("\n")}`,
     renderCooks(cooks),
   ];
   if (events.length > 0) {
-    const lines = events.map(({ event }) => `- ${renderEvent(event, contract)}`);
+    const leads = cooks.launched.filter((cook) => cook.lead && cook.state !== "exited");
+    const lines = events.map(({ event }) => {
+      const lead = event.lead ? undefined : leads.find((cook) => cook.effort === event.effort);
+      const reader = lead ? `for the lead in pane ${lead.pane}: ` : "for Soyer: ";
+      const text = renderEvent(event, contract, lead !== undefined);
+      return `- ${leads.length > 0 ? reader : ""}${text}`;
+    });
     sections.push(`Not reported by a wait yet, so possibly out of date:\n${lines.join("\n")}`);
   }
   if (contract.decisions.length > 0) {
@@ -88,8 +112,13 @@ function renderCooks({ orchestrator, launched, byHand, others }: CookTree): stri
       ? `- Soyer: pane ${orchestrator} (this project's orchestrator)`
       : "- Soyer: this project has no orchestrator now",
   ];
-  for (const [effort, cooks] of Map.groupBy(launched, (cook) => cook.effort))
-    lines.push(`  - ${effort}`, ...cooks.map((cook) => `    - ${renderCook(cook)}`));
+  for (const [effort, cooks] of Map.groupBy(launched, (cook) => cook.effort)) {
+    const led = cooks.some((cook) => cook.lead && cook.state !== "exited");
+    lines.push(
+      `  - ${effort}`,
+      ...cooks.map((cook) => `${led && !cook.lead ? "  " : ""}    - ${renderCook(cook)}`),
+    );
+  }
   for (const { pane, window } of byHand)
     lines.push(`  - opened by hand: pane ${pane} in window ${window}, open`);
   for (const other of others)
@@ -101,25 +130,33 @@ function renderCooks({ orchestrator, launched, byHand, others }: CookTree): stri
   return `Cooks:\n${lines.join("\n")}`;
 }
 
-const renderCook = ({ number, leg, pane, state }: LaunchedCook) =>
-  `leg ${number && `${number}, `}${leg}: pane ${pane}, ${paneText[state]}`;
+const renderCook = ({ lead, number, leg, pane, state }: LaunchedCook) =>
+  lead
+    ? `lead: pane ${pane}, ${leadText[state]}`
+    : `leg ${number && `${number}, `}${leg}: pane ${pane}, ${paneText[state]}`;
 
-/** What happened and what to do about it, on one line. */
-export function renderEvent(event: WorkerEvent, contract: Contract | null): string {
-  const { kind, pane, detail } = event;
+/** What happened and what Soyer, or the effort's lead, should do about it, on one line. */
+export function renderEvent(event: WorkerEvent, contract: Contract | null, toLead = false): string {
+  const { kind, pane, detail, lead } = event;
   const effort = contract?.efforts.find((candidate) => candidate.id === event.effort);
   const index = effort?.legs.findIndex((leg) => leg.id === event.leg) ?? -1;
-  const worker =
-    effort && index !== -1 ? sessionName(effort, index + 1, 1) : `${event.effort}/${event.leg}`;
+  const worker = lead
+    ? leadName(event.effort, 1)
+    : effort && index !== -1
+      ? sessionName(effort, index + 1, 1)
+      : `${event.effort}/${event.leg}`;
   const following = effort?.legs[index + 1];
   const launch = `with launch ${quote(event.effort)}`;
   const why = detail ? ` (${oneLine(detail)})` : "";
   switch (kind) {
     case "done":
+      if (lead)
+        return `${worker} is done: every leg of the effort is done. Next: run status and propose what is left`;
       if (!effort || index === -1) return `${worker} is done. Next: run status`;
       return following
         ? `${worker} is done. Next: propose leg ${index + 2} (${following.id}), ${launch}`
-        : `${worker} is done. Next: it was the last leg, so run status and propose what is left`;
+        : `${worker} is done. Next: it was the last leg, so run status and ` +
+            (toLead ? "tell the user if every leg is done" : "propose what is left");
     case "needs-attention":
       return `${worker} needs attention${detail ? `: it stopped, but ${oneLine(detail)}` : ""}. Next: look at pane ${pane}`;
     case "waiting":
@@ -127,6 +164,11 @@ export function renderEvent(event: WorkerEvent, contract: Contract | null): stri
     case "still-checking":
       return `${worker} has stopped, and its check is still running. Next: wait for the result`;
     case "exited":
+      if (lead)
+        return (
+          `${worker} exited before its effort was done. Next: look at pane ${pane}, then propose ` +
+          `relaunching it, ${launch} --lead, or going on without a lead, ${launch}`
+        );
       return `${worker} exited before its leg was done. Next: look at pane ${pane}, then propose relaunching it, ${launch}`;
     case "never-started":
       return (
@@ -134,6 +176,16 @@ export function renderEvent(event: WorkerEvent, contract: Contract | null): stri
         `to trust the folder, or the Soyer plugin may not be installed for this user`
       );
   }
+}
+
+/** The decisions that matter for an effort, as a section of a brief. Empty if there are none. */
+export function renderDecisions(contract: Contract, effort: Effort): string[] {
+  const decisions = contract.decisions.filter(
+    (decision) => decision.effort === undefined || decision.effort === effort.id,
+  );
+  if (decisions.length === 0) return [];
+  const lines = decisions.map(({ decision, why }) => `- ${decision}. Why: ${why}`);
+  return [`Decisions already made:\n${lines.join("\n")}`];
 }
 
 /** The end of a text matters most, because a check's output is cut from the start. */
@@ -146,16 +198,18 @@ function oneLine(text: string): string {
   return line.length > 600 ? `…${line.slice(-600)}` : line;
 }
 
-function renderEffort(view: EffortView): string {
-  const { effort, phase, current, legs, pr } = view;
+/** An effort and its next step, for its lead or for Soyer. */
+export function renderEffort(view: EffortView, toLead = false): string {
+  const { effort, phase, current, legs, lead, pr } = view;
   const lines = [
     `- ${effort.id}: ${phase.replaceAll("-", " ")}, ${renderPr(pr)}`,
     `  Goal: ${effort.goal}`,
   ];
+  if (lead) lines.push(`  Lead: cook ${lead.id} is ${leadText[lead.state]}`);
   if (current) lines.push(`  Current: ${renderLeg(current, legs.length)}`);
   const others = legs.filter((leg) => leg !== current && leg.pane);
   for (const leg of others) lines.push(`  Also open: ${renderLeg(leg, legs.length)}`);
-  lines.push(`  Next: ${nextStep(view)}`);
+  lines.push(`  Next: ${toLead ? leadStep(view) : soyerStep(view)}`);
   return lines.join("\n");
 }
 
@@ -176,18 +230,57 @@ function renderLeg({ leg, number, result, pane }: LegView, total: number): strin
   return `leg ${number} of ${total}, ${leg.id} (${leg.title}): ${check}, ${cook}`;
 }
 
-const paneText = {
+const paneText: Record<PaneState, string> = {
   starting: "starting",
   working: "working",
   attention: "waiting for attention",
+  idle: "idle",
   done: "idle",
   exited: "exited",
 };
 
-function nextStep({ effort, phase, current, legs, pr, worktree }: EffortView): string {
+const leadText: Record<PaneState, string> = {
+  ...paneText,
+  idle: "waiting for its legs",
+  done: "idle, with every leg done",
+};
+
+/** What the lead of an effort should do next. */
+function leadStep(view: EffortView): string {
+  if (view.phase === "active") return nextStep(view);
+  if (view.phase === "legs-done" || view.phase === "finished")
+    return "every leg is done; tell the user so, and stop";
+  return "its worktree is gone; tell the user, who can recreate it in Soyer's pane";
+}
+
+/** What Soyer should do next, which depends on whether the effort has a lead. */
+function soyerStep(view: EffortView): string {
+  const { effort, phase, current, lead } = view;
+  const id = quote(effort.id);
+  if (!lead || phase === "finished" || phase === "legs-done") return nextStep(view);
+  if (phase === "not-started" || phase === "worktree-missing")
+    return lead.state === "exited"
+      ? nextStep(view)
+      : `its worktree is gone, but its lead is still open; ask the user to close pane ${lead.id}, then propose start ${id} --lead`;
+  switch (lead.state) {
+    case "starting":
+    case "working":
+    case "idle":
+      return `nothing; the lead in pane ${lead.id} runs this effort`;
+    case "attention":
+      return `look at pane ${lead.id}; the lead is waiting for an answer, or has stopped with nothing to wake it`;
+    case "done":
+      return `ask the user to prompt the lead in pane ${lead.id}; it stopped when every leg was done, but leg ${current?.number} is not`;
+    case "exited":
+      return `propose relaunching the lead, which exited, with launch ${id} --lead; or go on without one: ${nextStep(view)}`;
+  }
+}
+
+/** The next step for whoever runs the effort. */
+function nextStep({ effort, phase, current, legs, lead, pr, worktree }: EffortView): string {
   const id = quote(effort.id);
   if (phase === "finished")
-    return worktree || legs.some((leg) => leg.pane)
+    return worktree || lead || legs.some((leg) => leg.pane)
       ? `its PR is merged; propose cleaning up with finish ${id}`
       : "nothing; its PR is merged";
   if (phase === "worktree-missing")
@@ -213,6 +306,7 @@ function nextStep({ effort, phase, current, legs, pr, worktree }: EffortView): s
     case "working":
       return `wait for the cook on ${leg}`;
     case "attention":
+    case "idle":
     case "done":
       return `look at pane ${current.pane.id}; the cook on ${leg} is waiting for an answer, or has stopped without passing its check`;
     case "exited":

@@ -53,7 +53,7 @@ kind=cook
 [ -n "$SOYER_EFFORT" ] && [ -z "$STUB_NAME" ] && kind=worker
 record="$stub/$kind-$name-$$"
 printf '%s\\0' "$PWD" "$TMUX_PANE" "\${CLAUDECODE-unset}\${CLAUDE_CODE_CHILD_SESSION-unset}" \\
-  "$SOYER_ROOT" "$SOYER_EFFORT" "$SOYER_LEG" "$@" > "$record.tmp"
+  "$SOYER_ROOT" "$SOYER_EFFORT" "$SOYER_LEG" "$SOYER_LEAD" "$@" > "$record.tmp"
 mv "$record.tmp" "$record"
 [ -f "$stub/claude-exits" ] && { echo "stub claude: exiting"; exit 3; }
 orders="$stub/orders-$name"
@@ -78,6 +78,8 @@ export interface WorkerRecord {
   root: string;
   effort: string;
   leg: string;
+  /** "1" for a lead. */
+  lead: string;
   args: string[];
 }
 
@@ -132,6 +134,8 @@ export interface Fixture {
     input?: Record<string, unknown>,
     times?: number,
   ): Promise<Output>;
+  /** Runs a CLI command as the claude in a pane would, with that pane's own environment. */
+  inside(pane: string, args: string[]): Promise<Output>;
   /** Opens a claude as a user would, without Soyer's variables. */
   openCook(options?: CookOptions): Promise<OpenedCook>;
   /** Starts a claude inside the one in a pane. Its `pane` only works with `fire` and `order`. */
@@ -234,12 +238,15 @@ export function orchestrators(fx: Fixture): string[] {
     .sort();
 }
 
-/** What a hook added to the session's context, or null if it was silent. */
+/** What the hooks of an event added to the session's context, or null if they were silent. */
 export function told(output: Output): string | null {
   if (output.code !== 0 || output.stderr !== "") throw new Error(`failed: ${output.stderr}`);
-  return output.stdout === ""
-    ? null
-    : (JSON.parse(output.stdout).hookSpecificOutput.additionalContext ?? null);
+  const texts = output.stdout
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line).hookSpecificOutput.additionalContext as string | undefined)
+    .filter((text) => text !== undefined);
+  return texts.length === 0 ? null : texts.join("\n\n");
 }
 
 const shellQuote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
@@ -359,6 +366,22 @@ export function createFixture(name = "demo"): Fixture {
     await until(`${target} has taken its last orders`, () => !existsSync(file));
     writeFileSync(`${file}.tmp`, script);
     renameSync(`${file}.tmp`, file);
+  };
+
+  /** Has the claude in a pane run a command that writes to `<file>.out` and `.err`. */
+  const collect = async (target: string, what: string, file: string, lines: string[]) => {
+    await order(
+      target,
+      [
+        "code=0",
+        ...lines,
+        `echo $code > ${shellQuote(`${file}.tmp`)}`,
+        `mv ${shellQuote(`${file}.tmp`)} ${shellQuote(`${file}.code`)}`,
+      ].join("\n"),
+    );
+    await until(`${what} has run in ${target}`, () => existsSync(`${file}.code`));
+    const read = (part: string) => readFileSync(`${file}.${part}`, "utf8");
+    return { code: Number(read("code")), stdout: read("out"), stderr: read("err") };
   };
 
   /** Waits for a claude that Soyer did not launch, and returns its pid. */
@@ -498,19 +521,18 @@ export function createFixture(name = "demo"): Fixture {
               ...run.flatMap((line) => Array<string>(times).fill(`${line} & jobs="$jobs $!"`)),
               "for job in $jobs; do wait $job || code=$?; done",
             ];
-      await order(
-        target,
-        [
-          `export CLAUDE_PLUGIN_ROOT=${shellQuote(PLUGIN_ROOT)}`,
-          "code=0",
-          ...scripts,
-          `echo $code > ${shellQuote(`${file}.tmp`)}`,
-          `mv ${shellQuote(`${file}.tmp`)} ${shellQuote(`${file}.code`)}`,
-        ].join("\n"),
-      );
-      await until(`${event} has run in ${target}`, () => existsSync(`${file}.code`));
-      const read = (part: string) => readFileSync(`${file}.${part}`, "utf8");
-      return { code: Number(read("code")), stdout: read("out"), stderr: read("err") };
+      return collect(target, event, file, [
+        `export CLAUDE_PLUGIN_ROOT=${shellQuote(PLUGIN_ROOT)}`,
+        ...scripts,
+      ]);
+    },
+    inside(target, args) {
+      const file = join(stub, `fired-${++fired}`);
+      const command = [...CLI, ...args].map(shellQuote).join(" ");
+      const streams = `> ${shellQuote(`${file}.out`)} 2> ${shellQuote(`${file}.err`)}`;
+      return collect(target, args.join(" "), file, [
+        `${command} < /dev/null ${streams} || code=$?`,
+      ]);
     },
     async quit(target) {
       await order(target, "exit 0");
@@ -525,9 +547,17 @@ export function createFixture(name = "demo"): Fixture {
         throw new Error(`expected ${count} workers, found ${records().length}`);
       return records().map((file) => {
         const fields = readFileSync(join(stub, file), "utf8").split("\0").slice(0, -1);
-        const [cwd = "", own = "", nesting = "", project = "", id = "", legId = "", ...args] =
-          fields;
-        return { cwd, pane: own, nesting, root: project, effort: id, leg: legId, args };
+        const [
+          cwd = "",
+          own = "",
+          nesting = "",
+          project = "",
+          id = "",
+          legId = "",
+          lead = "",
+          ...args
+        ] = fields;
+        return { cwd, pane: own, nesting, root: project, effort: id, leg: legId, lead, args };
       });
     },
     claudeExits(exits) {

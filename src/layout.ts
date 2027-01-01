@@ -1,4 +1,14 @@
-import { literal, type Pane, tagCommands, tagPane, tmux, tmuxAll } from "./tmux.ts";
+import { unique } from "./cooks.ts";
+import {
+  isLead,
+  listPanes,
+  literal,
+  type Pane,
+  tagCommands,
+  tagPane,
+  tmux,
+  tmuxAll,
+} from "./tmux.ts";
 
 export interface Worker {
   cwd: string;
@@ -13,28 +23,38 @@ export interface EffortKey {
   id: string;
 }
 
-const label = (text: string, mark = "", colour = "") =>
-  // A comma would end a branch of the format.
-  `${colour && `#[fg=${colour}]`}${mark}leg #{@soyer_number} #{@soyer_leg} · ` +
-  `${text.replaceAll(",", "#,")}${colour && "#[default]"}`;
-
-const LABELS = {
-  starting: label("starting"),
-  working: label("working"),
-  attention: label("needs attention", "! ", "yellow"),
-  done: label("done, safe to close", "✓ ", "green"),
-};
-
-const live = Object.entries(LABELS).reduce(
-  (otherwise, [state, text]) => `#{?#{==:#{@soyer_state},${state}},${text},${otherwise}}`,
-  label("#{@soyer_state}"),
-);
 // Worked out by tmux itself, so that it is right even when nothing of Soyer's is running.
 const exited = "#{&&:#{pane_dead},#{!=:#{@soyer_state},done}}";
+
+/** The label of a cook in each of its states. */
+function labels(cook: string, states: Record<string, string>): string {
+  const label = (text: string, mark = "", colour = "") =>
+    // A comma would end a branch of the format.
+    `${colour && `#[fg=${colour}]`}${mark}${cook} · ` +
+    `${text.replaceAll(",", "#,")}${colour && "#[default]"}`;
+  const live = Object.entries({
+    starting: label("starting"),
+    working: label("working"),
+    attention: label("needs attention", "! ", "yellow"),
+    ...Object.fromEntries(
+      Object.entries(states).map(([state, text]) => [
+        state,
+        state === "done" ? label(text, "✓ ", "green") : label(text),
+      ]),
+    ),
+  }).reduce(
+    (otherwise, [state, text]) => `#{?#{==:#{@soyer_state},${state}},${text},${otherwise}}`,
+    label("#{@soyer_state}"),
+  );
+  return ` #{?${exited},${label("exited", "✗ ", "red")},${live}} `;
+}
+
+const LEG = labels("leg #{@soyer_number} #{@soyer_leg}", { done: "done, safe to close" });
+const LEAD = labels("lead", { idle: "waiting for its legs", done: "every leg done" });
 // Panes that are not Soyer's get tmux's default title.
 const BORDER =
-  `#{?@soyer_leg, #{?${exited},${label("exited", "✗ ", "red")},${live}} ,` +
-  `#{?pane_active,#[reverse],}#{pane_index}#[default] "#{pane_title}"}`;
+  `#{?#{==:#{@soyer_role},lead},${LEAD},#{?@soyer_leg,${LEG},` +
+  `#{?pane_active,#[reverse],}#{pane_index}#[default] "#{pane_title}"}}`;
 
 const start = ({ cwd, env }: Worker) => [
   ...["-c", literal(cwd)],
@@ -73,26 +93,27 @@ export const clearEffortCommands = (pane: string): string[][] =>
   ].map((name) => ["set-option", "-w", "-u", "-t", pane, name]);
 
 /**
- * The order of the panes in an effort's window: first the current leg's, which is the live one with
- * the highest number or else the highest dead one, then the other legs downwards, then the rest.
+ * The order of the panes in an effort's window: first the current leg's, then the lead, then the
+ * other legs downwards, then the rest. The current leg is the one just launched, if any, or else the
+ * live one with the highest number, or else the highest dead one.
  */
-export function orderPanes(effort: EffortKey, panes: Pane[]): Pane[] {
-  const isLeg = (pane: Pane) => pane.root === effort.root && pane.effort === effort.id;
+export function orderPanes(effort: EffortKey, panes: Pane[], launched?: string): Pane[] {
+  const isOurs = (pane: Pane) => pane.root === effort.root && pane.effort === effort.id;
   const id = (pane: Pane) => Number(pane.id.slice(1));
-  // Two panes can have the same leg, and must not change places each time.
-  const legs = panes
-    .filter(isLeg)
-    .sort(
-      (a, b) =>
-        Number(b.number) - Number(a.number) ||
-        Number(b.attempt) - Number(a.attempt) ||
-        id(b) - id(a),
-    );
-  const main = legs.find((pane) => !pane.dead) ?? legs[0];
+  // Two panes can have the same leg, or both be leads, and must not change places each time.
+  const newest = (a: Pane, b: Pane) => Number(b.attempt) - Number(a.attempt) || id(b) - id(a);
+  const ours = panes.filter(isOurs);
+  const leads = ours.filter(isLead).sort((a, b) => Number(a.dead) - Number(b.dead) || newest(a, b));
+  const legs = ours
+    .filter((pane) => !isLead(pane))
+    .sort((a, b) => Number(b.number) - Number(a.number) || newest(a, b));
+  const main =
+    legs.find((pane) => pane.id === launched) ?? legs.find((pane) => !pane.dead) ?? legs[0];
   return [
     ...(main ? [main] : []),
+    ...leads,
     ...legs.filter((pane) => pane !== main),
-    ...panes.filter((pane) => !isLeg(pane)),
+    ...panes.filter((pane) => !isOurs(pane)),
   ];
 }
 
@@ -105,27 +126,32 @@ export async function reorder(window: string, wanted: string[]): Promise<void> {
   }
 }
 
-/** Adds a worker to an effort's window, large on the left. Returns its pane. */
-export function addPane(window: string, worker: Worker): Promise<string> {
+/** Adds a worker to an effort's window, in its place there. Returns its pane. */
+export function addPane(window: string, effort: EffortKey, worker: Worker): Promise<string> {
   return keepingZoom(window, async () => {
     // The main pane has the window's full height, so once arranged there is room to split it.
     await arrange(window);
     const { first } = await survey(window);
     const pane = await create(worker, ["split-window", "-d", "-v", "-t", first]);
-    await makeMain(window, pane);
+    await putInOrder(window, effort, pane);
     return pane;
   });
 }
 
 /** Starts a worker in a pane whose process has exited. */
-export async function reusePane(window: string, pane: string, worker: Worker): Promise<void> {
+export async function reusePane(
+  window: string,
+  effort: EffortKey,
+  pane: string,
+  worker: Worker,
+): Promise<void> {
   // The tags come first, so that nothing the worker reports can be overwritten. It is all one step,
   // because a dead pane with a new worker's tags looks as if that worker had exited.
   await tmuxAll(...tagCommands(pane, worker.tags), [
     ...["respawn-pane", "-t", pane, ...start(worker), "--"],
     ...worker.command,
   ]);
-  await keepingZoom(window, () => makeMain(window, pane));
+  await keepingZoom(window, () => putInOrder(window, effort, pane));
 }
 
 async function create(worker: Worker, command: string[]): Promise<string> {
@@ -159,9 +185,12 @@ async function survey(window: string) {
   };
 }
 
-async function makeMain(window: string, pane: string): Promise<void> {
-  const { first, active } = await survey(window);
-  if (first !== pane) await swap(first, pane, active);
+async function putInOrder(window: string, effort: EffortKey, launched: string): Promise<void> {
+  const panes = unique(await listPanes()).filter((pane) => pane.windowId === window);
+  await reorder(
+    window,
+    orderPanes(effort, panes, launched).map((pane) => pane.id),
+  );
   await arrange(window);
 }
 

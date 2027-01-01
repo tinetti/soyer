@@ -61,6 +61,13 @@ function legPane(fx: Fixture, id: string, number: number, root = fx.repo, pane =
   return pane;
 }
 
+/** The same for an effort's lead. */
+function leadPane(fx: Fixture, id: string, pane = newWindow(fx)) {
+  const tags = { role: "lead", root: fx.repo, effort: id, leg: "", attempt: "1", state: "idle" };
+  fx.tag(pane, tags);
+  return pane;
+}
+
 function tagWindow(fx: Fixture, pane: string, tags: Record<string, string>) {
   for (const [name, value] of Object.entries(tags))
     fx.tmux("set-option", "-w", "-t", pane, `@soyer_window_${name}`, value);
@@ -191,6 +198,30 @@ test("a dead cook moves too, and the large pane is the live one with the highest
   for (const pane of [one, two]) await die(fx, pane);
   organize(fx, soyer.pane);
   expectStack(fx, [three, two, one]);
+});
+
+test("a lead goes above the finished legs, and fills the window while it is alone", async () => {
+  const fx = createFixture();
+  const soyer = await openOrchestrator(fx);
+  const alone = leadPane(fx, "feat-b");
+  const mixed = fx.newWindow("code");
+  const lead = leadPane(fx, "feat-a", split(fx, mixed));
+  const legs = [1, 2, 3].map((number) => legPane(fx, "feat-a", number));
+  const [one, two, three] = legs as [string, string, string];
+  organize(fx, soyer.pane);
+  expectStack(fx, [three, lead, two, one]);
+  expect(nameOf(fx, lead)).toBe("feat-a");
+  expect(ids(fx, mixed)).toEqual([mixed]);
+  expect(fx.geometry(alone)).toMatchObject([{ id: alone, left: 0, width: 200 }]);
+  expect(nameOf(fx, alone)).toBe("feat-b");
+  // It keeps its place when it has exited, and while the focus is on it.
+  await die(fx, lead);
+  fx.tmux("swap-pane", "-d", "-s", lead, "-t", one);
+  fx.tmux("select-window", "-t", lead);
+  fx.tmux("select-pane", "-t", lead);
+  organize(fx, soyer.pane);
+  expectStack(fx, [three, lead, two, one]);
+  expect(focus(fx)).toBe(lead);
 });
 
 test("a cook whose effort has its window in another tmux session stays", async () => {
@@ -509,5 +540,23 @@ describe("the decision", () => {
     expect(order(at("%1", "1", "1"), at("%2", "1", "2"))).toEqual(["%2", "%1"]);
     expect(order(at("%3", "1"), at("%20", "1"))).toEqual(["%20", "%3"]);
     expect(order(mine)).toEqual(["%9"]);
+
+    const lead = (id: string, attempt = "1", dead = false, root = "/p") =>
+      pane(id, "@1", { ...cook, role: "lead", root, number: "", attempt, dead });
+    expect(order(mine, lead("%5"))).toEqual(["%5", "%9"]);
+    expect(order(lead("%5"), mine, at("%1", "1"), at("%2", "2"))).toEqual([
+      ...["%2", "%5", "%1", "%9"],
+    ]);
+    // A lead is never the large one beside a leg, even beside a dead one.
+    expect(order(lead("%5"), at("%1", "1", "1", true))).toEqual(["%1", "%5"]);
+    // The live lead comes before one that has exited, and before the newer of two.
+    expect(order(lead("%5", "2", true), lead("%6"), lead("%7"))).toEqual(["%7", "%6", "%5"]);
+    // One of another project with the same effort is just another pane.
+    expect(order(lead("%5", "1", false, "/q"), at("%1", "1"))).toEqual(["%1", "%5"]);
+    // What was just launched is large, even below a cook whose leg has left the plan.
+    const panes = [at("%3", "3"), at("%4", "2")];
+    expect(orderPanes({ root: "/p", id: "a" }, panes, "%4").map(({ id }) => id)).toEqual([
+      ...["%4", "%3"],
+    ]);
   });
 });

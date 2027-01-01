@@ -3,9 +3,10 @@ import { type CheckResult, isOverdue, runCheck } from "./checks.ts";
 import { type Contract, type Effort, type Leg, load } from "./contract.ts";
 import { branches, type Worktree, worktrees } from "./git.ts";
 import { findPr, type PrLookup, type PullRequest } from "./github.ts";
-import { listPanes, type Pane } from "./tmux.ts";
+import { isLead, listPanes, type Pane } from "./tmux.ts";
 
-const PANE_STATES = ["starting", "working", "attention", "done"] as const;
+/** Only a lead is ever idle: its turn has ended, and a wait will wake it. */
+const PANE_STATES = ["starting", "working", "attention", "idle", "done"] as const;
 export type PaneState = (typeof PANE_STATES)[number] | "exited";
 
 export interface LegView {
@@ -20,6 +21,8 @@ export interface EffortView {
   phase: "not-started" | "active" | "legs-done" | "finished" | "worktree-missing";
   current: LegView | null;
   legs: LegView[];
+  /** The cook that leads the effort. Without one, or once it has exited, Soyer runs it. */
+  lead?: LegView["pane"];
   pr: PullRequest | "none" | "unknown";
   /** Where its branch is checked out, which may be the main checkout. */
   worktree: Worktree | null;
@@ -31,23 +34,27 @@ export interface ProjectView {
   warnings: string[];
 }
 
-/** The only place progress is worked out: from git, GitHub, tmux and the legs' checks. */
+/**
+ * The only place progress is worked out: from git, GitHub, tmux and the legs' checks. With `only`,
+ * the view has just that effort.
+ */
 export async function deriveState(
   root: string,
-  options: { checkBudgetMs: number },
+  options: { checkBudgetMs: number; only?: string },
 ): Promise<ProjectView> {
   const contract = await load(join(root, ".soyer", "contract.json"));
+  const efforts = contract.efforts.filter(({ id }) => id === (options.only ?? id));
   const [panes, known, trees, lookups] = await Promise.all([
     listPanes(),
     branches(root),
     worktrees(root),
-    Promise.all(contract.efforts.map((effort) => findPr(root, effort.branch))),
+    Promise.all(efforts.map((effort) => findPr(root, effort.branch))),
   ]);
   const own = panes.filter((pane) => pane.root === root);
   const deadline = Date.now() + options.checkBudgetMs;
 
   const derived = await Promise.all(
-    contract.efforts.map((effort, index) =>
+    efforts.map((effort, index) =>
       deriveEffort(effort, {
         pr: lookups[index]!.pr,
         hasBranch: known.has(effort.branch),
@@ -60,21 +67,21 @@ export async function deriveState(
   return {
     contract,
     efforts: derived.map((item) => item.view),
-    warnings: [...githubWarning(contract, lookups), ...derived.flatMap((item) => item.warnings)],
+    warnings: [...githubWarning(efforts, lookups), ...derived.flatMap((item) => item.warnings)],
   };
 }
 
 export function findEffort(view: ProjectView, id: string): EffortView {
   const found = view.efforts.find((item) => item.effort.id === id);
   if (found) return found;
-  const known = view.efforts.map((item) => item.effort.id).join(", ");
+  const known = view.contract.efforts.map((effort) => effort.id).join(", ");
   throw new Error(`there is no effort ${id}; the contract has ${known || "none yet"}`);
 }
 
-function githubWarning(contract: Contract, lookups: PrLookup[]): string[] {
+function githubWarning(efforts: Effort[], lookups: PrLookup[]): string[] {
   const reason = lookups.flatMap((lookup) => ("reason" in lookup ? [lookup.reason] : []))[0];
   if (reason === undefined) return [];
-  const ids = contract.efforts.filter((_, index) => lookups[index]!.pr === "unknown");
+  const ids = efforts.filter((_, index) => lookups[index]!.pr === "unknown");
   return [
     `GitHub could not be reached (${reason}). PRs are unknown for ${ids.map((effort) => effort.id).join(", ")}, ` +
       `so an effort that was merged may look active or not started`,
@@ -106,11 +113,13 @@ async function deriveEffort(
     const pane = paneView(panes.filter((candidate) => candidate.leg === leg.id));
     return { leg, number: index + 1, result: "not-run", ...(pane && { pane }) };
   });
+  const lead = paneView(panes.filter(isLead));
   const view = (phase: EffortView["phase"], current: LegView | null = null): EffortView => ({
     effort,
     phase,
     current,
     legs,
+    ...(lead && { lead }),
     pr,
     worktree,
   });

@@ -15,7 +15,9 @@ export interface PreToolUseInput {
 export type Verdict = { decision: "ask" | "deny"; reason: string } | null;
 
 export type Action = { dir: string } & (
-  { kind: "start" | "launch" | "finish"; effort: string } | { kind: "merge" | "worktree" }
+  | { kind: "start" | "launch"; effort: string; lead: boolean }
+  | { kind: "finish"; effort: string }
+  | { kind: "merge" | "worktree" }
 );
 
 /** Modes in which Claude Code would not show the user a prompt. */
@@ -48,11 +50,16 @@ async function describe(action: Action, root: string): Promise<string> {
     case "worktree":
       return "Delete this worktree, including any files in it that git ignores?";
     case "launch":
-      return `Launch a cook on the current leg of ${action.effort}?`;
+      return action.lead
+        ? `Launch a lead cook for ${action.effort}?`
+        : `Launch a cook on the current leg of ${action.effort}?`;
     case "finish":
       return `Finish ${action.effort}? This deletes its worktree, including any files in it that git ignores, and closes its panes.`;
     case "start":
-      return [`Start ${action.effort}?`, ...(await overlaps(root, action.effort))].join(" ");
+      return [
+        `Start ${action.effort}${action.lead ? " with a lead cook" : ""}?`,
+        ...(await overlaps(root, action.effort)),
+      ].join(" ");
   }
 }
 
@@ -126,7 +133,9 @@ function launches(words: string[], { named }: Known, dir: string): Action[] {
     if (next !== "start" && next !== "launch" && next !== "finish") return [];
     // A variable may hold something unknown. If the script names Soyer's CLI, assume it is that.
     if (!isSoyer(word, dir) && !(named && /^\$[^/]*$/.test(word))) return [];
-    return [{ kind: next, effort: words[index + 2] ?? "an effort", dir }];
+    const effort = words[index + 2] ?? "an effort";
+    if (next === "finish") return [{ kind: next, effort, dir }];
+    return [{ kind: next, effort, lead: words.slice(index + 3).includes("--lead"), dir }];
   });
 }
 

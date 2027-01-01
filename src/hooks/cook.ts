@@ -1,6 +1,6 @@
 import { identify, isLaunched, orchestratorOf, placeText } from "../cooks.ts";
 import { COMMAND, isTakeover } from "../render.ts";
-import { claimTelling, registerCook, tagPane } from "../tmux.ts";
+import { claimTelling, liveLead, registerCook, tagPane } from "../tmux.ts";
 import { answer, ownCook } from "./input.ts";
 
 const event = process.argv[2] ?? "";
@@ -35,5 +35,6 @@ await answer(event, async (input) => {
     await upToDate();
     return null;
   }
-  return { additionalContext: placeText(pane, orchestrator, COMMAND) };
+  const lead = liveLead(panes, pane.root, pane.effort);
+  return { additionalContext: placeText(pane, orchestrator, lead, COMMAND) };
 });

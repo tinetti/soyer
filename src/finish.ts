@@ -1,6 +1,11 @@
 import { removeWorktree } from "./git.ts";
 import { deriveState, findEffort } from "./state.ts";
-import { listPanes, tmux } from "./tmux.ts";
+import { isLead, listPanes, type Pane, tmux } from "./tmux.ts";
+import { releaseWait } from "./wait.ts";
+
+/** A lead that is idle only waits for news of legs, and none of them is busy either. */
+const isBusy = (pane: Pane) =>
+  !pane.dead && pane.state !== "done" && !(isLead(pane) && pane.state === "idle");
 
 /** Removes an effort's worktree, then closes Soyer's panes. The branch is kept. */
 export async function finish(root: string, id: string): Promise<string> {
@@ -9,10 +14,10 @@ export async function finish(root: string, id: string): Promise<string> {
     (await listPanes()).filter((pane) => pane.root === root && pane.effort === id);
 
   const panes = await ownPanes();
-  const busy = panes.find((pane) => !pane.dead && pane.state !== "done");
+  const busy = panes.find(isBusy);
   if (busy)
     throw new Error(
-      `the cook on ${busy.leg} in pane ${busy.id} is ${busy.state || "starting"}. ` +
+      `the ${isLead(busy) ? "lead" : `cook on ${busy.leg}`} in pane ${busy.id} is ${busy.state || "starting"}. ` +
         `Let it finish, or close it first`,
     );
   if (worktree?.path === root)
@@ -30,6 +35,7 @@ export async function finish(root: string, id: string): Promise<string> {
     await removeWorktree(root, worktree.path);
     done.push(`Removed the worktree ${worktree.path}. The branch ${effort.branch} is kept`);
   }
+  releaseWait(root, id);
   let closed = 0;
   for (const pane of await ownPanes()) {
     try {

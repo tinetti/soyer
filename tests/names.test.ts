@@ -1,5 +1,5 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import { effortId, sessionName } from "../src/names.ts";
+import { effortId, leadName, sessionName } from "../src/names.ts";
 import { closeAll, createFixture, effort, leg, TEST_TIMEOUT } from "./helpers/fixture.ts";
 
 setDefaultTimeout(TEST_TIMEOUT);
@@ -14,6 +14,8 @@ test("a session name has the effort, the leg's place and id, and later attempts"
   const item = effort("feat/login", [leg("plan"), leg("test"), leg("build")]);
   expect(sessionName(item, 3, 1)).toBe("feat-login/3-build");
   expect(sessionName(item, 3, 2)).toBe("feat-login/3-build.2");
+  expect(leadName("feat-login", 1)).toBe("feat-login/lead");
+  expect(leadName("feat-login", 2)).toBe("feat-login/lead.2");
 });
 
 test("workers get those names, and the window has the effort part", async () => {

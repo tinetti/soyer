@@ -1,7 +1,7 @@
 import { basename } from "node:path";
 import { claudesIn, processes, type ProcessTable } from "./processes.ts";
 import { paneState, type PaneState } from "./state.ts";
-import { isOrchestrator, listPanes, ownPane, type Pane } from "./tmux.ts";
+import { isLead, isOrchestrator, listPanes, ownPane, type Pane } from "./tmux.ts";
 
 /** A cook that Soyer launched belongs to its effort. Any other was opened by hand. */
 export const isLaunched = (pane: Pane) => pane.root !== "" && pane.effort !== "";
@@ -45,18 +45,24 @@ export const identify = (orchestrator: Pane | null): string =>
 const short = (name: string) => (name.length > 60 ? `${name.slice(0, 59)}…` : name);
 
 /** What a cook is told. It may have been the orchestrator, or had another one. */
-export function placeText(cook: Pane, orchestrator: Pane | null, command: string): string {
+export function placeText(
+  cook: Pane,
+  orchestrator: Pane | null,
+  lead: Pane | undefined,
+  command: string,
+): string {
+  if (isLead(cook)) return leadPlaceText(cook, orchestrator);
   const launched = isLaunched(cook);
   if (!orchestrator)
     return launched
       ? "Soyer: your project has no orchestrator now. You are still a cook: finish your leg and stop as usual."
       : "Soyer: there is no orchestrator in this tmux session now. Anything earlier in this conversation that named one, or made you the orchestrator, no longer applies.";
-  const { id, window, root } = orchestrator;
-  const scope = launched ? "your project" : "this tmux session";
+  const { root } = orchestrator;
   const leg = `${cook.number && `leg ${cook.number}, `}${short(cook.leg)}`;
-  const place = launched ? `${short(cook.effort)} > ${leg}` : "opened by hand";
+  const effort = `${short(cook.effort)}${lead ? ` > lead in pane ${lead.id}` : ""}`;
+  const place = launched ? `${effort} > ${leg}` : "opened by hand";
   return [
-    `Soyer, the orchestrator of ${scope}, is now the Claude session in pane ${id} (window ${short(window)}).`,
+    whereText(orchestrator, launched ? "your project" : "this tmux session"),
     `You are a cook: Soyer > ${place}.`,
     "Anything earlier in this conversation that made you the orchestrator, or named another one, no longer applies.",
     "Do not start, launch or finish efforts.",
@@ -66,8 +72,26 @@ export function placeText(cook: Pane, orchestrator: Pane | null, command: string
   ].join(" ");
 }
 
+const whereText = ({ id, window }: Pane, scope: string) =>
+  `Soyer, the orchestrator of ${scope}, is now the Claude session in pane ${id} (window ${short(window)}).`;
+
+/** A lead goes on running its effort, whoever the orchestrator is. */
+function leadPlaceText({ effort }: Pane, orchestrator: Pane | null): string {
+  const id = short(effort);
+  if (!orchestrator)
+    return `Soyer: your project has no orchestrator now. You are still the lead cook of ${id}: go on with it as usual.`;
+  return [
+    whereText(orchestrator, "your project"),
+    `You are a lead cook: Soyer > ${id} > lead.`,
+    "Anything earlier in this conversation that named another orchestrator no longer applies.",
+    `Go on running ${id}, and launch only its legs. Other efforts, finishing and changes to the plan belong in Soyer's pane.`,
+  ].join(" ");
+}
+
 export interface LaunchedCook {
   effort: string;
+  /** Whether it leads the effort. Then it has no leg. */
+  lead: boolean;
   leg: string;
   number: string;
   pane: string;
@@ -138,12 +162,15 @@ export function unregisteredWarning(panes: Pane[], table: ProcessTable): string[
 
 const launchedCook = (pane: Pane): LaunchedCook => ({
   effort: pane.effort,
+  lead: isLead(pane),
   leg: pane.leg,
   number: pane.number,
   pane: pane.id,
   state: paneState(pane),
 });
 
-/** By effort, with the newest leg first, as in its window. */
+/** By effort, with the lead first and then the newest leg. */
 const byPlace = (a: LaunchedCook, b: LaunchedCook) =>
-  a.effort.localeCompare(b.effort) || Number(b.number) - Number(a.number);
+  a.effort.localeCompare(b.effort) ||
+  Number(b.lead) - Number(a.lead) ||
+  Number(b.number) - Number(a.number);

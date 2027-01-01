@@ -139,6 +139,13 @@ export async function listPanes(): Promise<Pane[]> {
 export const isOrchestrator = (pane: Pane, root: string) =>
   !pane.dead && pane.role === "orchestrator" && pane.root === root;
 
+/** Whether a pane belongs to a lead cook, which runs one effort. Its session may have exited. */
+export const isLead = (pane: Pane) => pane.role === "lead";
+
+/** The lead cook that runs an effort now. */
+export const liveLead = (panes: Pane[], root: string, effort: string): Pane | undefined =>
+  panes.find((pane) => isLead(pane) && !pane.dead && pane.root === root && pane.effort === effort);
+
 /** Keeps tmux from expanding formats in a window name or a starting folder. */
 export const literal = (text: string) => text.replaceAll("#", "#{l:##}");
 

@@ -3,6 +3,7 @@ import { cookTree } from "./cooks.ts";
 import { readEvents } from "./events.ts";
 import { finish } from "./finish.ts";
 import { launch, start } from "./launch.ts";
+import { ledByCaller, refuseLead, settleLead } from "./lead.ts";
 import { organize } from "./organize.ts";
 import { takeOver } from "./orchestrator.ts";
 import { renderStatus } from "./render.ts";
@@ -18,38 +19,50 @@ async function place() {
   return found;
 }
 
-/** A command that acts on one effort. */
-const onEffort =
-  (command: string, act: (root: string, id: string) => Promise<string>) =>
+/** Launches a leg or a lead. The effort comes first, because that is where the guard reads it. */
+const launcher =
+  (command: string, act: typeof launch) =>
   async (...args: string[]) => {
-    const [id] = args;
-    if (!id || args.length > 1) throw new Error(`usage: ${command} <effort>`);
-    return act((await place()).root, id);
+    const [id, flag] = args;
+    if (!id || id.startsWith("-") || args.length > 2 || (flag !== undefined && flag !== "--lead"))
+      throw new Error(`usage: ${command} <effort> [--lead]`);
+    const { root } = await place();
+    const lead = flag !== undefined;
+    await refuseLead(root, command === "launch" && !lead ? id : undefined);
+    return act(root, id, { checkBudgetMs: CHECK_BUDGET_MS, lead });
   };
 
 const commands: Record<string, (...args: string[]) => Promise<string | void>> = {
   orchestrator: () => takeOver(process.cwd(), CHECK_BUDGET_MS),
   async apply() {
-    const { path } = await place();
+    const { root, path } = await place();
+    await refuseLead(root);
     const changed = await update(path, parseJson(await Bun.stdin.text()));
     return `Saved ${path}: ${changed.efforts.length} efforts, ${changed.decisions.length} decisions`;
   },
   async status() {
     const { root } = await place();
-    const [view, cooks] = await Promise.all([
+    const [view, cooks, led] = await Promise.all([
       deriveState(root, { checkBudgetMs: CHECK_BUDGET_MS }),
       cookTree(root),
+      ledByCaller(root),
     ]);
-    return renderStatus(view, readEvents(root), cooks);
+    return renderStatus(view, readEvents(root), cooks, led);
   },
   async organize() {
     const { text, complete } = await organize();
     if (!complete) process.exitCode = 1;
     return text;
   },
-  start: onEffort("start", (root, id) => start(root, id, CHECK_BUDGET_MS)),
-  launch: onEffort("launch", (root, id) => launch(root, id, CHECK_BUDGET_MS)),
-  finish: onEffort("finish", finish),
+  start: launcher("start", start),
+  launch: launcher("launch", launch),
+  async finish(...args) {
+    const [id] = args;
+    if (!id || args.length > 1) throw new Error("usage: finish <effort>");
+    const { root } = await place();
+    await refuseLead(root);
+    return finish(root, id);
+  },
   // Prints by itself, because it may only forget an event once that has been printed.
   wait: async () => wait((await place()).root, (text) => Bun.write(Bun.stdout, `${text}\n`)),
 };
@@ -58,6 +71,8 @@ const commands: Record<string, (...args: string[]) => Promise<string | void>> = 
 const internal: typeof commands = {
   settle: (root = "", effort = "", leg = "", pane = "", attempt = "", turn = "") =>
     settle({ root, effort, leg, pane, attempt, turn }),
+  "settle-lead": (root = "", effort = "", pane = "", attempt = "", turn = "") =>
+    settleLead({ root, effort, pane, attempt, turn }),
 };
 
 const name = process.argv[2] ?? "";
