@@ -5,6 +5,7 @@ import { orderPanes } from "../src/layout.ts";
 import { plan } from "../src/organize.ts";
 import type { Pane } from "../src/tmux.ts";
 import {
+  becomeSoyer,
   alive,
   closeAll,
   createFixture,
@@ -284,7 +285,7 @@ describe("Soyer's window", () => {
     const window = windowOf(fx, cooks[0]!);
     const next = cooks[1]!;
     await fx.fire(next, "UserPromptSubmit", { prompt: "/soyer:soyer" });
-    expect(fx.cli(["orchestrator"], { pane: next }).code).toBe(0);
+    expect(becomeSoyer(fx, { pane: next }).code).toBe(0);
     expect(nameOf(fx, next)).toBe("Soyer");
     organize(fx, next);
     expect(ids(fx, next)).toEqual([next]);

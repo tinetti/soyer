@@ -43,7 +43,7 @@
     "Soyer's first version also leaves gaps that will matter once it is used on real work. Promoting a second orchestrator is refused until the user finds and closes the first. Sessions opened by hand do not know that an orchestrator exists. And one orchestrator has to follow every leg of every effort itself."
   ],
   "goals": [
-    "One /soyer:soyer makes this pane the only orchestrator of its tmux session and its project within 10 seconds; the old orchestrator's Claude session exits and its pane stays.",
+    "One /soyer:soyer makes this pane the only orchestrator of its tmux session and its project, within 10 seconds of the user's approval if that ends a running one; the old orchestrator's Claude session exits and its pane stays.",
     "After a takeover, every cook is told who the orchestrator is and where it sits in the hierarchy: at its next prompt, or after its next tool call if it is busy, and once per change.",
     "One /soyer:organize puts every cook of the tmux session in its place, without restarting a Claude session or moving the user's focus to another pane.",
     "A lead cook can run an effort from its first leg to its last: the user approves each launch in the lead's pane, and Soyer hears only from the lead.",
@@ -54,6 +54,13 @@
       "criterion": "Taking over leaves exactly one orchestrator for the tmux session and for the project, including when the old ones are two different panes or in another tmux session; within 10 seconds each old Claude process has exited and its pane is still open, whether a shell or tmux itself started claude",
       "check": {
         "cmd": "bun test ./tests/takeover.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "A takeover that would end a running Soyer changes nothing until the user approves it in Claude Code's approval box, which names that Soyer's project, pane and window; the approval holds only for the Soyers it named, and where Claude Code cannot ask, it is denied",
+      "check": {
+        "cmd": "bun test ./tests/takeover-approval.test.ts",
         "expect": "exits 0"
       }
     },
@@ -79,7 +86,7 @@
       }
     },
     {
-      "criterion": "The registered hooks tell a cook the orchestrator's pane and its own place at session start, at its next prompt and after its next tool call, once per change and again after /clear or compaction; subagents and claude processes nested in a cook's pane are not registered or told",
+      "criterion": "The registered hooks tell a cook the orchestrator's pane and its own place at session start, at its next prompt and after its next tool call, once per change and again after /clear or compaction; one opened by hand hears it with its first prompt, unless that prompt is /soyer:soyer; subagents and claude processes nested in a cook's pane are not registered or told",
       "check": {
         "cmd": "bun test ./tests/awareness.test.ts",
         "expect": "exits 0"
@@ -226,7 +233,12 @@
       "reason": "A live test ended idle, busy and prompting sessions in about a second; typed keys would go to an open dialog, and the hook ends only the turn"
     },
     {
-      "decision": "Stop a busy orchestrator at once",
+      "decision": "Ask before ending a running Soyer, in the same approval box as finish",
+      "rejected": "Ending it as soon as /soyer:soyer is typed, as first built",
+      "reason": "Added on 2027-01-01: the user lost a running Soyer without being asked. Nothing is asked when no Soyer runs"
+    },
+    {
+      "decision": "Stop a busy orchestrator at once, once the user has approved",
       "rejected": "Waiting for its turn to end",
       "reason": "It may be stuck, which is a reason to replace it"
     },

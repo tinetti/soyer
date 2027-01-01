@@ -217,6 +217,13 @@ export async function until(
   }
 }
 
+/** Runs /soyer:soyer in a pane, and says yes if it asks whether to end a running Soyer. */
+export function becomeSoyer(fx: Fixture, options: ExecOptions): Output {
+  const asked = fx.cli(["orchestrator"], options);
+  const [, approved] = / (orchestrator --replace .*)$/m.exec(asked.stdout) ?? [];
+  return approved ? fx.cli(approved.split(" "), options) : asked;
+}
+
 /** Opens a claude that registers and becomes the orchestrator of the repo in `cwd`. */
 export async function openOrchestrator(
   fx: Fixture,
@@ -224,7 +231,7 @@ export async function openOrchestrator(
 ): Promise<OpenedCook & { stdout: string }> {
   const cook = await fx.openCook(options);
   await fx.fire(cook.pane, "UserPromptSubmit", { prompt: "/soyer:soyer", cwd });
-  const { code, stdout, stderr } = fx.cli(["orchestrator"], { pane: cook.pane, cwd });
+  const { code, stdout, stderr } = becomeSoyer(fx, { pane: cook.pane, cwd });
   if (code !== 0) throw new Error(`soyer orchestrator failed: ${stderr}`);
   return { ...cook, stdout };
 }

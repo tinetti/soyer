@@ -14,7 +14,7 @@ Soyer's first version also leaves gaps that will matter once it is used on real 
 
 ## Goals
 
-1. One /soyer:soyer makes this pane the only orchestrator of its tmux session and its project within 10 seconds; the old orchestrator's Claude session exits and its pane stays.
+1. One /soyer:soyer makes this pane the only orchestrator of its tmux session and its project, within 10 seconds of the user's approval if that ends a running one; the old orchestrator's Claude session exits and its pane stays.
 2. After a takeover, every cook is told who the orchestrator is and where it sits in the hierarchy: at its next prompt, or after its next tool call if it is busy, and once per change.
 3. One /soyer:organize puts every cook of the tmux session in its place, without restarting a Claude session or moving the user's focus to another pane.
 4. A lead cook can run an effort from its first leg to its last: the user approves each launch in the lead's pane, and Soyer hears only from the lead.
@@ -23,10 +23,11 @@ Soyer's first version also leaves gaps that will matter once it is used on real 
 ## Success Criteria
 
 - [ ] Taking over leaves exactly one orchestrator for the tmux session and for the project, including when the old ones are two different panes or in another tmux session; within 10 seconds each old Claude process has exited and its pane is still open, whether a shell or tmux itself started claude — check: `bun test ./tests/takeover.test.ts` → exits 0
+- [ ] A takeover that would end a running Soyer changes nothing until the user approves it in Claude Code's approval box, which names that Soyer's project, pane and window; the approval holds only for the Soyers it named, and where Claude Code cannot ask, it is denied — check: `bun test ./tests/takeover-approval.test.ts` → exits 0
 - [ ] A takeover ends the old orchestrator's background wait, so the new one can start its own and gets every event not yet reported — check: `bun test ./tests/takeover-wait.test.ts` → exits 0
 - [ ] A takeover signals only a process confirmed to be the old orchestrator's claude; if it does not exit, the command fails and says so, and there are never two orchestrators — check: `bun test ./tests/takeover-safety.test.ts` → exits 0
 - [ ] A cook that Soyer launched is refused when it runs /soyer:soyer, and nothing changes — check: `bun test ./tests/takeover-refusal.test.ts` → exits 0
-- [ ] The registered hooks tell a cook the orchestrator's pane and its own place at session start, at its next prompt and after its next tool call, once per change and again after /clear or compaction; subagents and claude processes nested in a cook's pane are not registered or told — check: `bun test ./tests/awareness.test.ts` → exits 0
+- [ ] The registered hooks tell a cook the orchestrator's pane and its own place at session start, at its next prompt and after its next tool call, once per change and again after /clear or compaction; one opened by hand hears it with its first prompt, unless that prompt is /soyer:soyer; subagents and claude processes nested in a cook's pane are not registered or told — check: `bun test ./tests/awareness.test.ts` → exits 0
 - [ ] organize gives Soyer its own window and each effort a window with the active leg large on the left and finished legs on the right, and gathers hand-opened cooks in one window; every process keeps its pid, the focused pane stays focused, panes not running Claude stay in their window, and a second run changes nothing — check: `bun test ./tests/organize.test.ts` → exits 0
 - [ ] An effort can be started with or without a lead; a lead can launch legs of its own effort only, and the approval hook asks for each launch in the lead's session; the lead's wait reports its legs, and Soyer's wait reports the lead but none of that effort's legs; organize places the lead above the finished legs — check: `bun test ./tests/leads.test.ts` → exits 0
 - [ ] Status lists every cook once, under its parent, with its pane and state, including hand-opened cooks — check: `bun test ./tests/tree.test.ts` → exits 0
@@ -68,7 +69,8 @@ Soyer's first version also leaves gaps that will matter once it is used on real 
 - **One orchestrator per tmux session and one per project; a takeover replaces whichever is in the way** — rejected: One per tmux session only, or one that spans projects. The plan must never have two writers, and it belongs to a project
 - **The old orchestrator's Claude session exits and its pane stays** — rejected: Closing the pane, or letting it step down and keep running. What was on screen stays readable. A live test resumed a busy session with its earlier turns; only one stopped moments after its first prompt had nothing saved
 - **End the old orchestrator with SIGTERM to its claude process** — rejected: Typing /exit with tmux send-keys, or a hook that returns continue: false. A live test ended idle, busy and prompting sessions in about a second; typed keys would go to an open dialog, and the hook ends only the turn
-- **Stop a busy orchestrator at once** — rejected: Waiting for its turn to end. It may be stuck, which is a reason to replace it
+- **Ask before ending a running Soyer, in the same approval box as finish** — rejected: Ending it as soon as /soyer:soyer is typed, as first built. Added on 2027-01-01: the user lost a running Soyer without being asked. Nothing is asked when no Soyer runs
+- **Stop a busy orchestrator at once, once the user has approved** — rejected: Waiting for its turn to end. It may be stuck, which is a reason to replace it
 - **A cook is any Claude session with the plugin in the orchestrator's tmux session, or one that belongs to its project** — rejected: Only launched sessions, or launched ones plus opt-in. The user asked for every other agent to be aware
 - **Tell cooks through additionalContext from hooks** — rejected: Cross-session messaging. A live test reached a working session within its turn, with no approvals and no extra turns
 - **Say cook instead of worker in everything the user or a session reads; names inside the code stay** — rejected: Keeping worker, as version one decided. The user chose the term; effort, leg and approval stay as they are
