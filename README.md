@@ -128,6 +128,27 @@ Soyer, or the lead, then tells you what happened, proposes the next step and sta
 - If Claude Code asks before each wait, allow the command it shows, but only when it ends in `wait`. Launches still ask.
 - If you interrupt a cook with Esc, Claude Code tells nobody, so its label does not change until its next prompt.
 
+## The count
+
+When a session becomes Soyer, its tmux session gets a count at the end of the status line, after whatever you have there:
+
+```
+2 need you · 1 running
+```
+
+You see it from every window of that tmux session, and it is up to date within 5 seconds, even while no wait is running. It covers the cooks that Soyer launched, in any tmux session, and the Claude sessions that you opened by hand in Soyer's own. Soyer itself and other projects' cooks are left out.
+
+| Counts as | When a cook                                                                                                           |
+| --------- | --------------------------------------------------------------------------------------------------------------------- |
+| need you  | asks a question or for a permission, stops without finishing, exits early or never starts. Opened by hand: also stops |
+| running   | is starting or working, or its check is running                                                                       |
+| neither   | is done, is a lead that waits for its legs, or was opened by hand and has had no prompt yet                           |
+
+- **A visit clears it.** Once you have looked at a cook's pane, it no longer counts, whether or not you answered. It counts again when it needs you for something new. A cook that stops while you are looking at it never counts.
+- Claude Code tells nobody when you approve or deny a prompt, or interrupt with Esc. So an approved command is not in the running count until it ends, and an interrupted session stays in it until its next prompt.
+- Your tmux config file and other tmux sessions are not changed. If another tmux session takes over, this one gets its status line back. When Soyer only exits, the count stays, because the cooks go on.
+- If it says `Soyer: count stopped`, for example after an update, run `/clear` in Soyer's pane or `/soyer:soyer` again.
+
 ## Approvals
 
 In a project with a Soyer plan, Claude Code asks you before any session, not only Soyer:

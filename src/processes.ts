@@ -59,3 +59,12 @@ export function claudeAbove(pid: number, panePid: number, table: ProcessTable): 
   }
   return [];
 }
+
+/** Whether a process exists, for when ps is too slow or cannot say. */
+export function exists(pid: number): boolean {
+  try {
+    return pid > 0 && process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+}

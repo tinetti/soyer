@@ -4,7 +4,7 @@ import { about, writeEvent } from "../events.ts";
 import { settleLeadArgs } from "../lead.ts";
 import { settleArgs } from "../settle.ts";
 import { changeState, isLead, listPanes, ownPane } from "../tmux.ts";
-import { answer } from "./input.ts";
+import { answer, promptCode } from "./input.ts";
 
 const PLUGIN_ROOT = join(import.meta.dir, "..", "..");
 const event = process.argv[2] ?? "";
@@ -43,7 +43,8 @@ await answer(event, async (input) => {
         input.notification_type === "permission_prompt" ||
         (event === "PermissionRequest" && input.tool_name === "AskUserQuestion");
       const when = repeats ? "#{!=:#{@soyer_state},attention}" : "1";
-      if ((await changeState(pane.id, "attention", { when })) !== null)
+      const need = { code: promptCode(event, input), since: Math.floor(Date.now() / 1000) };
+      if ((await changeState(pane.id, "attention", { when, need })) !== null)
         writeEvent(root, { kind: "waiting", ...about(pane), ...question(input) });
       break;
     }

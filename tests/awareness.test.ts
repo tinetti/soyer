@@ -274,6 +274,7 @@ test("a cook with nothing to hear costs no bun", async () => {
   await openOrchestrator(fx);
   const cook = await fx.openCook();
   await starts(fx, cook.pane);
+  await prompted(fx, cook.pane);
   fx.restrictPath(["tmux"]);
   const bun = join(fx.root, "only", "bun");
   await Bun.write(bun, `#!/bin/sh\necho started >&2\n`);
