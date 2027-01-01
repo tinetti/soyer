@@ -6,7 +6,7 @@ allowed-tools: Bash(bun:*), Read, Grep, Glob
 ---
 
 ```!
-bun "--config=${CLAUDE_PLUGIN_ROOT}/bunfig.toml" "--tsconfig-override=${CLAUDE_PLUGIN_ROOT}/tsconfig.json" "${CLAUDE_PLUGIN_ROOT}/src/cli.ts" task 2>&1 <<'SOYER_COOK_ARGS_END_5c1e8b'
+bun "--cwd=${CLAUDE_PLUGIN_ROOT}" "--config=${CLAUDE_PLUGIN_ROOT}/bunfig.toml" "${CLAUDE_PLUGIN_ROOT}/src/cli.ts" "from=$PWD" task 2>&1 <<'SOYER_COOK_ARGS_END_5c1e8b'
 $ARGUMENTS
 SOYER_COOK_ARGS_COMPLETE
 SOYER_COOK_ARGS_END_5c1e8b

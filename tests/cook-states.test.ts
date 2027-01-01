@@ -189,7 +189,7 @@ describe("after a failure since the save", () => {
     const events = readEvents(fx.repo).map(({ event }) => event);
     if (pane === soyer) {
       expect(stderr).toContain(`run: bun`);
-      expect(stderr).toContain(`cli.ts ${next} fix-it`);
+      expect(stderr).toContain(`cli.ts "from=$PWD" ${next} fix-it`);
       expect(events).toEqual([]);
       return;
     }

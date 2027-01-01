@@ -14,16 +14,19 @@ import {
   type ProjectView,
 } from "./state.ts";
 
-/** The options keep bun from using the project's own settings. */
+/** The options keep bun from using the project's own settings. It finds tsconfig.json by its folder. */
 const ARGUMENTS =
+  `--cwd=${quote(join(import.meta.dir, ".."))} ` +
   `--config=${quote(join(import.meta.dir, "..", "bunfig.toml"))} ` +
-  `--tsconfig-override=${quote(join(import.meta.dir, "..", "tsconfig.json"))} ` +
   quote(join(import.meta.dir, "cli.ts"));
 
-/** How to run Soyer from a shell. */
-export const COMMAND = `bun ${ARGUMENTS}`;
+/**
+ * How to run Soyer from a shell. The folder is passed like this because Claude Code would ask for
+ * approval of an option with a variable in it, or of a bare "$PWD".
+ */
+export const COMMAND = `bun ${ARGUMENTS} "from=$PWD"`;
 
-/** The same for tmux, whose server may have another PATH. */
+/** The same for tmux, whose server may have another PATH. The board does not depend on a folder. */
 export const BOARD_COMMAND = `${quote(process.execPath)} ${ARGUMENTS}`;
 
 /** Whether a prompt is the command that makes its session the orchestrator. */
