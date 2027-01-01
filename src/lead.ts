@@ -2,6 +2,7 @@ import { CHECK_LIMIT_MS } from "./checks.ts";
 import type { Contract, Effort } from "./contract.ts";
 import { type WorkerEvent, writeEvent } from "./events.ts";
 import {
+  ASKING,
   COMMAND,
   quote,
   renderDecisions,
@@ -34,6 +35,7 @@ export function renderLeadBrief(contract: Contract, effort: Effort): string {
 const renderLeadRules = (
   effort: string,
 ) => `- Launch the legs in order without asking, and say here in this pane what you launched. Ask before you relaunch a cook that exited, because the user may have closed it.
+- ${ASKING}
 - Progress is worked out live. To see it, run:
   ${COMMAND} status
 - To launch the current leg, or relaunch it if its cook exited, run:

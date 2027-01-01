@@ -25,13 +25,13 @@ Cooks:
   - opened by hand: pane %9 in window notes, open
 ```
 
-Each cook is told which pane Soyer is in and where the cook itself belongs: when its session starts, and after `/clear` or compaction. If another session becomes Soyer, cooks hear it at their next prompt, or after their next tool call if they are busy, once per change. Subagents, and a `claude` that runs inside a cook, are not cooks.
+Each cook is told which pane Soyer is in and where the cook itself belongs: when its session starts, and after `/clear` or compaction. A session that you opened by hand hears it with its first prompt. If that prompt is `/soyer:soyer`, it is not told, because it is about to become Soyer. If another session becomes Soyer, cooks hear it at their next prompt, or after their next tool call if they are busy, once per change. Subagents, and a `claude` that runs inside a cook, are not cooks.
 
 A session that started before Soyer was installed or updated becomes a cook at its next prompt. Until then, status counts it in a warning.
 
 ## Taking over
 
-A tmux session has one Soyer, and so does a project. `/soyer:soyer` makes the session you type it in Soyer, and replaces any other that is in the way, within 10 seconds:
+A tmux session has one Soyer, and so does a project. `/soyer:soyer` makes the session you type it in Soyer, and replaces any other that is in the way. If that would end a running Claude session, Claude Code's approval box comes up first and names the Soyer that would end: its project, pane and window. Nothing changes before your yes. After a no, the old Soyer stays and the new session does not become Soyer. Once you approve, it takes up to 10 seconds:
 
 - The old Soyer's Claude session exits, even if it is busy. Its pane stays open, and `claude --resume` in the project's folder brings its conversation back, as a cook.
 - Its background wait ends. News that it had not reported yet goes to the new Soyer.
@@ -45,7 +45,7 @@ After updating Soyer from a version without this, run `/soyer:soyer` once more i
 
 ## Launching
 
-Soyer proposes each step, and runs one of these when you agree:
+Once you have agreed to the plan, Soyer runs these as it goes along. It asks you before `finish`, and before it relaunches a cook that exited:
 
 | Action            | What it does                                                                                                                                         |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -132,13 +132,13 @@ Soyer, or the lead, then tells you what happened, goes ahead with the next step 
 In a project with a Soyer plan, Claude Code asks you before any session, not only Soyer:
 
 - finishes an effort. It shows the goal, the PR and what the cook on each leg last said
-- makes itself Soyer through the shell, in any project. Typing `/soyer:soyer` yourself does not ask
+- makes itself Soyer through the shell, in any project. Typing `/soyer:soyer` yourself asks only if it would end a running Soyer
 - merges a pull request, with `gh pr merge` or the merge endpoint through `gh api`. It shows which PR, its checks and size, and what the cooks on it last said
 - deletes a worktree, with `git worktree remove`, `rm -r` under `.worktrees/`, or the `ExitWorktree` tool
 
 Starting an effort and launching its legs do not ask, because they delete nothing.
 
-This holds for the actions above in auto mode, and for commands you have allow-listed. In `bypassPermissions` and `dontAsk` modes, where Claude Code would not ask, they are denied.
+This holds for the actions above in auto mode, and for commands you have allow-listed. In `bypassPermissions` and `dontAsk` modes, where Claude Code would not ask, they are denied. To replace a running Soyer from such a session, quit the old one first, then type `/soyer:soyer` again.
 
 **This is a guardrail, not a security boundary.** It recognises these forms of the commands. A script, an alias or another tool that merges or deletes is not caught. If the check itself fails, the call is blocked.
 

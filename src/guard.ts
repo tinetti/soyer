@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { type Effort, load } from "./contract.ts";
 import { findPr, type PrDetails, viewPr } from "./github.ts";
+import { nameSoyer, runningRivals } from "./orchestrator.ts";
 import { renderPr } from "./render.ts";
 import { readReport } from "./reports.ts";
 import { type Command, parseCommands } from "./shell.ts";
@@ -29,6 +30,8 @@ export type Action = { dir: string } & (
 
 /** Modes in which Claude Code would not show the user a prompt. */
 const UNATTENDED = ["bypassPermissions", "dontAsk"];
+/** Well inside the hook's own limit, because a hook that runs out of time blocks nothing. */
+const TAKEOVER_LIMIT_MS = 10_000;
 
 /** Enough for the main point of a cook's report. The prompt also has to show the command. */
 const REPORT_LENGTH = 300;
@@ -62,10 +65,20 @@ async function describe(action: Action, root: string): Promise<string> {
     case "worktree":
       return "Delete this worktree, including any files in it that git ignores?";
     case "takeover":
-      return "Make this session Soyer? This ends any other Claude session that is Soyer for this project or tmux session.";
+      return describeTakeover(action.dir);
     case "finish":
       return describeFinish(action.effort, root);
   }
+}
+
+/** Says whose session would end. If that can't be told, or takes too long, it still asks. */
+async function describeTakeover(dir: string): Promise<string> {
+  const unknown = Bun.sleep(TAKEOVER_LIMIT_MS).then(() => null);
+  const running = await Promise.race([runningRivals(dir).catch(() => null), unknown]);
+  if (!running)
+    return "Make this session Soyer? This ends any other Claude session that is Soyer for this project or tmux session.";
+  if (running.length === 0) return "Make this session Soyer? No other Soyer is running.";
+  return `Make this session Soyer? This ends ${running.map(nameSoyer).join(", and ")}, even if it is busy. claude --resume brings its conversation back.`;
 }
 
 /** What an effort was for and what its cooks said, for a user who has been busy with others. */

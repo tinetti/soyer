@@ -3,8 +3,9 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "no
 import { join } from "node:path";
 import type { Effort } from "../src/contract.ts";
 import { readEvents, writeEvent } from "../src/events.ts";
-import { COMMAND } from "../src/render.ts";
+import { ASKING, COMMAND } from "../src/render.ts";
 import {
+  becomeSoyer,
   type Background,
   closeAll,
   createFixture,
@@ -476,6 +477,7 @@ test("the lead is briefed again after clear, compact and resume, with what is li
     const text = (await brief(source))!;
     expect(text).toContain("You are the lead cook of one effort");
     expect(text).toContain("Never just wait for a cook");
+    expect(text).toContain(ASKING);
     expect(text).toContain("leg 1 of 2, plan (The plan leg)");
     expect(text).toContain(`cook ${leg} is working`);
     expect(text).toContain("start a wait now");
@@ -507,7 +509,7 @@ test("a takeover leaves leads and their waits alone, and tells them", async () =
   const wait = await waitIn(fx, lead, "feat-a");
   const next = (await fx.openCook()).pane;
   await fx.fire(next, "SessionStart", { source: "startup" });
-  expect(fx.cli(["orchestrator"], { pane: next })).toMatchObject({ code: 0 });
+  expect(becomeSoyer(fx, { pane: next })).toMatchObject({ code: 0 });
   expect(fx.tmux("display-message", "-p", "-t", soyer, "#{pane_dead}")).toBe("1");
   expect(fx.option(lead, "@soyer_role")).toBe("lead");
   const text = told(await fx.fire(lead, "PostToolUse", { tool_name: "Bash" }))!;

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   alive,
+  becomeSoyer,
   closeAll,
   createFixture,
   effort,
@@ -17,8 +18,11 @@ import {
 setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
 
-const starts = async (fx: Fixture, pane: string, source = "startup") =>
-  told(await fx.fire(pane, "SessionStart", { source }));
+/** What a session has been told by the time it answers: a compacted one goes on without a prompt. */
+const starts = async (fx: Fixture, pane: string, source = "startup") => {
+  const start = told(await fx.fire(pane, "SessionStart", { source }));
+  return start ?? (source === "compact" ? null : prompted(fx, pane));
+};
 const prompted = async (fx: Fixture, pane: string, prompt = "hi") =>
   told(await fx.fire(pane, "UserPromptSubmit", { prompt, session_title: "Mine" }));
 const usedTool = async (fx: Fixture, pane: string, input = {}) =>
@@ -37,7 +41,7 @@ test("the hook is registered for every start, every prompt and every tool call",
   }
 });
 
-test("a cook opened after the orchestrator hears its place at the start, and once", async () => {
+test("a cook opened after the orchestrator hears its place at its first prompt, and once", async () => {
   const fx = createFixture();
   const soyer = await openOrchestrator(fx);
   const cook = await fx.openCook();
@@ -96,11 +100,25 @@ test("the orchestrator is registered but never told, also as it takes over", asy
   const own = await fx.openCook();
   expect(await prompted(fx, own.pane, "/soyer:soyer")).toBeNull();
   expect(fx.option(own.pane, "@soyer_cook")).toBe(String(own.pid));
-  expect(fx.cli(["orchestrator"], { pane: own.pane }).code).toBe(0);
+  expect(becomeSoyer(fx, { pane: own.pane }).code).toBe(0);
   expect(await usedTool(fx, own.pane)).toBeNull();
   expect(await prompted(fx, own.pane)).toBeNull();
   expect(await starts(fx, own.pane, "clear")).toStartWith("You are Soyer");
 });
+
+for (const source of ["startup", "resume", "clear"])
+  test(`a session that takes over right after its ${source} is never told it is a cook`, async () => {
+    const fx = createFixture();
+    await openOrchestrator(fx);
+    const own = await fx.openCook();
+    if (source === "clear") await starts(fx, own.pane);
+    // Claude Code puts what this hook says after the first prompt, so it would contradict the brief.
+    expect(told(await fx.fire(own.pane, "SessionStart", { source }))).toBeNull();
+    expect(await prompted(fx, own.pane, "/soyer:soyer")).toBeNull();
+    expect(becomeSoyer(fx, { pane: own.pane }).stdout).toContain("You are Soyer");
+    expect(await usedTool(fx, own.pane)).toBeNull();
+    expect(await prompted(fx, own.pane)).toBeNull();
+  });
 
 test("a replaced orchestrator that is resumed hears that it is a cook now", async () => {
   const fx = createFixture();

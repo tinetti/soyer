@@ -38,7 +38,7 @@ test("the old wait ends, a new one starts, and every event is reported once", as
   await waiting(fx.repo, old.pid);
   const own = await fx.openCook();
   done(fx, "feat-before");
-  const takeover = fx.background(["orchestrator"], { pane: own.pane });
+  const takeover = fx.background(["orchestrator", "--replace", soyer.pane], { pane: own.pane });
   await until("the old wait is released", () => !existsSync(pidFile(fx.repo)));
   done(fx, "feat-during");
   const { code, stdout } = await takeover.done;
