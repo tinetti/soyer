@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "no
 import { join } from "node:path";
 import type { Effort } from "../src/contract.ts";
 import { readEvents, writeEvent } from "../src/events.ts";
-import { COMMAND } from "../src/render.ts";
+import { ASKING, COMMAND } from "../src/render.ts";
 import {
   type Background,
   closeAll,
@@ -493,6 +493,7 @@ test("the lead is briefed again after clear, compact and resume, with what is li
     const text = (await brief(source))!;
     expect(text).toContain("You are the lead cook of one effort");
     expect(text).toContain("Never just wait for a cook");
+    expect(text).toContain(ASKING);
     expect(text).toContain("leg 1 of 2, plan (The plan leg)");
     expect(text).toContain(`cook ${leg} is working`);
     expect(text).toContain("start a wait now");
