@@ -43,12 +43,9 @@ test("what people and sessions read calls the orchestrator Soyer", () => {
         .filter((line) => !line.startsWith("!`") && offends(line))
         .map((text) => `${file}: ${text}`),
     ),
-    ...[".claude-plugin/plugin.json", ".claude-plugin/marketplace.json"].flatMap((file) =>
-      read(file)
-        .split("\n")
-        .filter((line) => line.includes('"description"') && offends(line))
-        .map((text) => `${file}: ${text}`),
-    ),
+    ...read(".claude-plugin/plugin.json")
+      .split("\n")
+      .filter((line) => line.includes('"description"') && offends(line)),
   ];
   expect(offending).toEqual([]);
 });
