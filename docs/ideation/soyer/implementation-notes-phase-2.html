@@ -1,0 +1,186 @@
+<!doctype html>
+<!--
+  Implementation-notes shell — copied VERBATIM by execute-spec on the first logged entry.
+  This file is the single owner of the implementation-notes format. Do not restate its
+  structure or styles elsewhere; change the format here and every future phase inherits it.
+  Copier substitutes: 2 (phase number, twice), Soyer, 2026-12-31, Approved launches and hard stops —
+  then deletes the example entry and appends real ones inside <main class="doc-content">
+      <section class="note-entry">
+        <h3>Start — branch without a worktree</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec says <code>start</code> refuses anything but <code>not-started</code>, but its failure table says to use an existing branch that has no worktree, which status calls <code>worktree-missing</code>.</dd>
+          <dt>Decision</dt>
+          <dd><code>start</code> accepts both. For an existing branch it runs the checks and launches the current leg, not leg 1. A registration left by a folder deleted by hand is removed first.</dd>
+          <dt>Alternative</dt>
+          <dd>Refusing, which leaves no way to continue such an effort.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Launch — a live worker in any state</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec refuses for <code>starting</code>, <code>working</code> and <code>attention</code>, and does not mention <code>done</code> or later legs.</dd>
+          <dt>Decision</dt>
+          <dd>Any live worker on the current or a later leg blocks a launch, matching what status already tells the orchestrator. So does a non-idle worker whose leg has left the plan.</dd>
+          <dt>Alternative</dt>
+          <dd>Launching beside an idle worker, which puts two sessions in one worktree.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Launch — a check that times out</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>Not covered.</dd>
+          <dt>Decision</dt>
+          <dd><code>launch</code> goes ahead and says that the leg may already be done.</dd>
+          <dt>Alternative</dt>
+          <dd>Refusing, which would block an effort for good if its check is slow.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Launch — the main checkout</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The user may have the effort's branch checked out there.</dd>
+          <dt>Decision</dt>
+          <dd><code>start</code>, <code>launch</code> and <code>finish</code> all refuse, and say to switch branch.</dd>
+          <dt>Alternative</dt>
+          <dd>Running a worker in the folder the user works in.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Launch — the base branch</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec asks for the freshly fetched default branch.</dd>
+          <dt>Decision</dt>
+          <dd>The remote is asked which branch is the default, because the local <code>origin/HEAD</code> can be unset or old. If it can't be reached, <code>start</code> refuses. Without an <code>origin</code>: <code>main</code>, then <code>master</code>, then the current commit.</dd>
+          <dt>Alternative</dt>
+          <dd>Falling back to an old copy of the remote branch.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Layout — swapping without moving the focus</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec relies on <code>swap-pane -d</code> keeping the focus.</dd>
+          <dt>Decision</dt>
+          <dd>tmux 3.6b moves it when the active pane is the target. The active pane is therefore always the source. Zoom is restored afterwards, since tmux undoes it when it applies a layout.</dd>
+          <dt>Alternative</dt>
+          <dd>Selecting the old pane again afterwards, which flickers.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Layout — arranging before the split</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>A window the user rearranged may have no room for another pane.</dd>
+          <dt>Decision</dt>
+          <dd>The layout is applied before the split as well as after, so the main pane has the full height.</dd>
+          <dt>Alternative</dt>
+          <dd>Failing with tmux's "no space for new pane".</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Layout — window tags</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The effort's window has to be found even when all of Soyer's panes in it are closed.</dd>
+          <dt>Decision</dt>
+          <dd>The window carries <code>@soyer_window_root</code> and <code>@soyer_window_effort</code>. Different names are needed: a pane without its own <code>@soyer_effort</code> would inherit the window's, and <code>finish</code> would close the user's panes.</dd>
+          <dt>Alternative</dt>
+          <dd>Finding it by name, which could match a window the user made.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Guard — reading commands</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec asks for a match anywhere in a compound command.</dd>
+          <dt>Decision</dt>
+          <dd>Added <code>src/shell.ts</code>, a small parser for quotes, substitutions and heredocs. A commit message or plan that mentions <code>gh pr merge</code> does not prompt, which matters because a false match is denied in some modes.</dd>
+          <dt>Alternative</dt>
+          <dd>Regular expressions over the whole command.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Guard — the shell filter</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>A worker's folder and transcript path always contain <code>worktree</code>, so the filter as specified would start bun on each of its Bash calls.</dd>
+          <dt>Decision</dt>
+          <dd>The filter looks only at the tool's input, plus any <code>rm</code> run from inside <code>.worktrees/</code>.</dd>
+          <dt>Alternative</dt>
+          <dd>Matching the whole hook input.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Guard — rm inside a worktree</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec covers <code>rm -r</code> on a path under <code>.worktrees/</code>.</dd>
+          <dt>Decision</dt>
+          <dd>A path that names <code>.worktrees</code> prompts at any depth. A relative path prompts only if it leads to a worktree or to <code>.worktrees</code> itself, so a worker can run <code>rm -r build</code>.</dd>
+          <dt>Alternative</dt>
+          <dd>Prompting for every recursive delete a worker makes.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Guard — which copy of Soyer</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec says "this plugin's <code>src/cli.ts</code>".</dd>
+          <dt>Decision</dt>
+          <dd>Any copy counts if the plugin manifest beside it is named soyer, because an update leaves older copies that still work. A path with a shell variable is assumed to be Soyer.</dd>
+          <dt>Alternative</dt>
+          <dd>Comparing with this copy's path only.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Guard — which project</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec looks at the session's project.</dd>
+          <dt>Decision</dt>
+          <dd>The folder a command moves to with <code>cd</code> or <code>git -C</code> is checked too. Bare repos and submodules count as no project, so merges there are not blocked.</dd>
+          <dt>Alternative</dt>
+          <dd>The session's folder alone, which misses a session started elsewhere.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Finish — detached worktree</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>Not covered.</dd>
+          <dt>Decision</dt>
+          <dd><code>finish</code> refuses if the worktree is not on its branch, as during a rebase, because commits could become unreachable.</dd>
+          <dt>Alternative</dt>
+          <dd>Leaving it to git, which removes a clean detached worktree.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Finish — until phase 3</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>Nothing yet moves a worker out of <code>starting</code>.</dd>
+          <dt>Decision</dt>
+          <dd><code>finish</code> refuses while a worker's session is open; quitting it is enough. The README says so. Tests set the state themselves.</dd>
+          <dt>Alternative</dt>
+          <dd>Relaxing the rule for one phase.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Manual checks outstanding</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec lists two checks in a live session.</dd>
+          <dt>Decision</dt>
+          <dd><strong>Not done; to be listed in the PR description.</strong> Answer a real <code>start</code> prompt in auto mode, and decline a real <code>gh pr merge</code>. Also confirm that <code>ExitWorktree</code> sends <code>action: "remove"</code>, and what <code>bypassPermissions</code> does with the hook's <code>deny</code>.</dd>
+          <dt>Alternative</dt>
+          <dd>Treating the hook's output as proof of what Claude Code does with it.</dd>
+        </dl>
+      </section>
+    </main>
+  </body>
+</html>

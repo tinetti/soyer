@@ -1,0 +1,232 @@
+<!doctype html>
+<!--
+  Implementation-notes shell — copied VERBATIM by execute-spec on the first logged entry.
+  This file is the single owner of the implementation-notes format. Do not restate its
+  structure or styles elsewhere; change the format here and every future phase inherits it.
+  Copier substitutes: 3 (phase number, twice), Soyer, 2026-12-31, Noticing workers and checking legs —
+  then deletes the example entry and appends real ones inside <main class="doc-content">.
+-->
+<html lang="en" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Implementation Notes — Phase 3</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f3;
+        --fg: #191b1d;
+        --muted: #50555a;
+        --border: #dededf;
+        --accent: #2b46c7;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #131417;
+          --fg: #e9e9e4;
+          --muted: #a8aaa6;
+          --border: #2d3036;
+          --accent: #93a7ff;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0 auto;
+        max-width: 46rem;
+        padding: 2rem 1.25rem 4rem;
+        background: var(--bg);
+        color: var(--fg);
+        font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .doc-header { border-bottom: 1px solid var(--border); padding-bottom: 1rem; margin-bottom: 2rem; }
+      .doc-header h1 { margin: 0 0 0.25rem; font-size: 1.5rem; }
+      .doc-meta { margin: 0; color: var(--muted); font-size: 0.875rem; }
+      .note-entry { border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; }
+      .note-entry h3 { margin: 0 0 0.75rem; font-size: 1.05rem; color: var(--accent); }
+      .note-entry dl { margin: 0; }
+      .note-entry dt { font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-top: 0.75rem; }
+      .note-entry dt:first-child { margin-top: 0; }
+      .note-entry dd { margin: 0.15rem 0 0; }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.9em;
+        background: color-mix(in srgb, var(--fg) 8%, transparent);
+        padding: 0.1em 0.3em;
+        border-radius: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="doc-header">
+      <h1>Implementation Notes — Phase 3</h1>
+      <p class="doc-meta">Soyer · 2026-12-31 · Noticing workers and checking legs</p>
+    </header>
+    <main class="doc-content">
+      <section class="note-entry">
+        <h3>Settling — one atomic step</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec compares the turn counter and then sets the state. A prompt typed between the two would leave a false “safe to close”.</dd>
+          <dt>Decision</dt>
+          <dd>tmux checks the counter, the attempt and the pane id, and sets the state, in one <code>if-shell -F</code>. The pane id is part of the condition because tmux evaluates it even when the target pane is gone.</dd>
+          <dt>Alternative</dt>
+          <dd>Reading, comparing and then writing from bun.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Turn counter — more than prompts</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec increases <code>@soyer_turn</code> on <code>UserPromptSubmit</code> only. That misses a relaunch in the same pane, a second <code>Stop</code>, and turns that go on without a prompt.</dd>
+          <dt>Decision</dt>
+          <dd>Every worker event increases it, it never restarts, and <code>@soyer_attempt</code> is compared too. A second <code>Stop</code> supersedes the first one's check, which still runs to its end.</dd>
+          <dt>Alternative</dt>
+          <dd>The spec's counter alone.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>PostToolUse — also leaves done and settling</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec's table acts only on <code>attention</code>.</dd>
+          <dt>Decision</dt>
+          <dd>It sets <code>working</code> from any other state, and while a check is running. A tool call after <code>Stop</code> means that the turn went on, for example because of another plugin's <code>Stop</code> hook. The shell still leaves at once when the state is plain <code>working</code>.</dd>
+          <dt>Alternative</dt>
+          <dd>Following the table, which could show “safe to close” on a busy worker.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Settling — a tag of its own</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>A worker can stop and quit while its check runs. The wait would report <code>exited</code>, and then <code>done</code>.</dd>
+          <dt>Decision</dt>
+          <dd><code>@soyer_settling</code> holds the time the check started. The state stays <code>working</code>, so status does not run the same check at the same time, and the wait does not report such a pane until the check's time limit has passed. If the check then fails, both <code>needs-attention</code> and <code>exited</code> are reported, since both are true.</dd>
+          <dt>Alternative</dt>
+          <dd>Accepting two contradictory reports.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Settling — pane closed during the check</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>Not covered.</dd>
+          <dt>Decision</dt>
+          <dd>A passing leg is still reported as done. A failing one is dropped, because the user closed that pane.</dd>
+          <dt>Alternative</dt>
+          <dd>Reporting both, or neither.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Settling — errors and environment</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>Nobody sees a detached process.</dd>
+          <dt>Decision</dt>
+          <dd>An unreadable contract, a leg that left the plan or a missing worktree becomes a <code>needs-attention</code> event. The check runs without the <code>SOYER_*</code> variables: a check that runs <code>claude -p</code> would otherwise be taken for the worker, and start its own check without end.</dd>
+          <dt>Alternative</dt>
+          <dd>Passing the environment on unchanged.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Hooks — events added and left out</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The table lists <code>SessionEnd</code> with “No change”, and asks for a live check of <code>AskUserQuestion</code>.</dd>
+          <dt>Decision</dt>
+          <dd><code>SessionEnd</code> is not registered, as it would do nothing. <code>PreToolUse</code> for <code>AskUserQuestion</code> is registered without the live check: <code>waiting</code> is written only when the state changes, so a second event for one question does no harm. <code>PostToolUseFailure</code> is registered like <code>PostToolUse</code>, for a permitted tool that fails. The phase 2 test that expected a single <code>PreToolUse</code> entry now looks for the guard's entry.</dd>
+          <dt>Alternative</dt>
+          <dd>Registering a hook that does nothing, or starting a real Claude session from this run.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Next step — from the contract's order</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The wait must print the next command, and working out live state can take over 10 seconds because of <code>gh</code>.</dd>
+          <dt>Decision</dt>
+          <dd>After <code>done</code> it names the next leg in the plan. After the last leg it says to run status. <code>launch</code> works out the current leg itself, so a wrong hint can't launch the wrong leg.</dd>
+          <dt>Alternative</dt>
+          <dd>Calling <code>deriveState</code>, which could break the 30-second goal.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Wait — orphans and taking over</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>A wait that outlives its Claude session would block new ones without waking anybody.</dd>
+          <dt>Decision</dt>
+          <dd>The pid file decides who waits: a wait stops when the file no longer names it. <code>SessionStart</code> for <code>startup</code> and <code>resume</code> deletes the file, so the re-brief says to start a new one. A pid counts only if <code>ps</code> shows a Soyer wait. Until the next session starts, an orphan could still print an event that nobody reads; status is unaffected.</dd>
+          <dt>Alternative</dt>
+          <dd>Watching the parent process, which is a shell that may outlive Claude Code.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Wait — which pane</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec says to stop when the orchestrator's pane is gone.</dd>
+          <dt>Decision</dt>
+          <dd>The pane is found by its tag at the start, and only that one counts, even if another pane is promoted later.</dd>
+          <dt>Alternative</dt>
+          <dd>The wait's own <code>TMUX_PANE</code>.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Relaunch — tags and start in one step</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>Tags were set one by one before <code>respawn-pane</code>. A wait looking at that moment sees a dead pane with a new worker's tags, and reports it as exited.</dd>
+          <dt>Decision</dt>
+          <dd>The tags and <code>respawn-pane</code> are now one tmux command. A relaunch also clears <code>reported</code> and <code>settling</code>.</dd>
+          <dt>Alternative</dt>
+          <dd>A delay before reporting.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Status — events not reported yet</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The failure table says that status and the re-brief show kept events, but not how.</dd>
+          <dt>Decision</dt>
+          <dd>Both list them, marked as possibly out of date, and leave them for the wait. Each event is one line, with the check's output joined by <code>|</code>.</dd>
+          <dt>Alternative</dt>
+          <dd>Letting status delete them.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Known limit — interrupted workers</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>Claude Code does not run <code>Stop</code> when the user interrupts a turn.</dd>
+          <dt>Decision</dt>
+          <dd>Accepted, and in the README: the label keeps its state until the next prompt. The user is at that pane when it happens.</dd>
+          <dt>Alternative</dt>
+          <dd>Registering <code>Notification</code> for <code>idle_prompt</code>, which the spec does not mention and which was not tested.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Phase 1 files</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd><code>bunfig.toml</code> and <code>tests/fixture.test.ts</code> were written in phase 1 but are in neither earlier commit. Every shipped command needs <code>bunfig.toml</code>.</dd>
+          <dt>Decision</dt>
+          <dd>They are listed with this phase's files so that they are committed. This phase did not change them.</dd>
+          <dt>Alternative</dt>
+          <dd>Leaving a fresh clone broken.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Manual checks outstanding</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec lists three checks with real workers, plus the <code>AskUserQuestion</code> one.</dd>
+          <dt>Decision</dt>
+          <dd><strong>Not done; to be listed in the PR description.</strong> Finish one leg, leave one at a permission prompt and quit a third. Run <code>/clear</code> with a wait running. Quit and resume the orchestrator. Ask a question with <code>AskUserQuestion</code>. Also confirm that <code>PostToolUseFailure</code> fires for a permitted tool that fails.</dd>
+          <dt>Alternative</dt>
+          <dd>Treating the scripted worker as proof of what Claude Code does.</dd>
+        </dl>
+      </section>
+    </main>
+  </body>
+</html>

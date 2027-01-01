@@ -1,0 +1,188 @@
+<!doctype html>
+<!--
+  Implementation-notes shell — copied VERBATIM by execute-spec on the first logged entry.
+  This file is the single owner of the implementation-notes format. Do not restate its
+  structure or styles elsewhere; change the format here and every future phase inherits it.
+  Copier substitutes: 1 (phase number, twice), Soyer, 2026-12-31, Contract, promote and status —
+  then deletes the example entry and appends real ones inside <main class="doc-content">.
+-->
+<html lang="en" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Implementation Notes — Phase 1</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f3;
+        --fg: #191b1d;
+        --muted: #50555a;
+        --border: #dededf;
+        --accent: #2b46c7;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #131417;
+          --fg: #e9e9e4;
+          --muted: #a8aaa6;
+          --border: #2d3036;
+          --accent: #93a7ff;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0 auto;
+        max-width: 46rem;
+        padding: 2rem 1.25rem 4rem;
+        background: var(--bg);
+        color: var(--fg);
+        font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .doc-header { border-bottom: 1px solid var(--border); padding-bottom: 1rem; margin-bottom: 2rem; }
+      .doc-header h1 { margin: 0 0 0.25rem; font-size: 1.5rem; }
+      .doc-meta { margin: 0; color: var(--muted); font-size: 0.875rem; }
+      .note-entry { border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; }
+      .note-entry h3 { margin: 0 0 0.75rem; font-size: 1.05rem; color: var(--accent); }
+      .note-entry dl { margin: 0; }
+      .note-entry dt { font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-top: 0.75rem; }
+      .note-entry dt:first-child { margin-top: 0; }
+      .note-entry dd { margin: 0.15rem 0 0; }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.9em;
+        background: color-mix(in srgb, var(--fg) 8%, transparent);
+        padding: 0.1em 0.3em;
+        border-radius: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="doc-header">
+      <h1>Implementation Notes — Phase 1</h1>
+      <p class="doc-meta">Soyer · 2026-12-31 · Contract, promote and status</p>
+    </header>
+    <main class="doc-content">
+      <section class="note-entry">
+        <h3>Contract — what null means</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec has <code>locate()</code> return null without saying when.</dd>
+          <dt>Decision</dt>
+          <dd>Null means outside a git repo. A missing contract still returns its path, because promote needs it. Bare repos and submodules are refused with an error.</dd>
+          <dt>Alternative</dt>
+          <dd>Null for a missing file too, which would make the two cases look the same.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Contract — tracked files</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec says to refuse a contract that git tracks.</dd>
+          <dt>Decision</dt>
+          <dd>Refuse if git tracks anything whose first path part folds to <code>.soyer</code> (case and Unicode compatibility forms), including a symlink.</dd>
+          <dt>Alternative</dt>
+          <dd>Matching only <code>.soyer/contract.json</code>, or git's <code>:(icase)</code>. macOS treats other spellings as the same folder, so both can be bypassed.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Contract — strictness</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec lists fields but not what to do with others.</dd>
+          <dt>Decision</dt>
+          <dd>Unknown fields are errors, and <code>apply</code> refuses an effort whose id belongs to a different branch.</dd>
+          <dt>Alternative</dt>
+          <dd>Ignoring unknown fields. A typo such as <code>decision</code> would then silently save nothing.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Hooks — which session is the orchestrator</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec identifies it by pane tag alone.</dd>
+          <dt>Decision</dt>
+          <dd>The session's folder must also belong to the tagged project, so a different project opened later in the same pane gets no brief.</dd>
+          <dt>Alternative</dt>
+          <dd>Using the tag alone.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Hooks — bun's starting folder</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>Not covered.</dd>
+          <dt>Decision</dt>
+          <dd><code>hooks/run.sh</code> changes to the plugin folder before starting bun. Bun runs <code>bunfig.toml</code> preloads and reads <code>.env</code> from the current folder, so a cloned repo could otherwise run code. The CLI has to start in the user's folder, so it is covered by the next entry instead.</dd>
+          <dt>Alternative</dt>
+          <dd>Starting bun in the project folder.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Hooks — one extra file</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec lists two hook files.</dd>
+          <dt>Decision</dt>
+          <dd>Added <code>src/hooks/input.ts</code> for what both share: reading the input, writing the answer and finding the orchestrator.</dd>
+          <dt>Alternative</dt>
+          <dd>Repeating it in each hook.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Checks — leftover processes</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec covers killing the process group on timeout only.</dd>
+          <dt>Decision</dt>
+          <dd>The group is also killed when a check exits, so a background process it left can't block or outlive it.</dd>
+          <dt>Alternative</dt>
+          <dd>Waiting for the leftover process to close its output.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>State — worktree missing</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec does not say which leg is current.</dd>
+          <dt>Decision</dt>
+          <dd>None is shown, since no check can run.</dd>
+          <dt>Alternative</dt>
+          <dd>Showing the first leg, which may be wrong.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>CLI — bun's own config</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec's command is <code>bun &lt;plugin root&gt;/src/cli.ts</code>. Started in the user's folder, bun would run that project's code, through <code>bunfig.toml</code> preloads or <code>tsconfig.json</code> path mappings, before Soyer can refuse a tracked contract, and load its <code>.env</code> into every check, so status and the re-brief could disagree.</dd>
+          <dt>Decision</dt>
+          <dd>Every shipped command adds <code>--config=&lt;plugin root&gt;/bunfig.toml</code>, a file that also sets <code>env = false</code>, and <code>--tsconfig-override=&lt;plugin root&gt;/tsconfig.json</code>. This changes the spec's command. Later phases should use <code>COMMAND</code> from <code>src/render.ts</code>.</dd>
+          <dt>Alternative</dt>
+          <dd><code>--no-env-file</code>, which leaves the preload and path-mapping gaps open.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Contract — concurrent apply</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec does not cover two <code>apply</code> commands at once.</dd>
+          <dt>Decision</dt>
+          <dd><code>update()</code> holds <code>.soyer/contract.json.lock</code> while it loads and saves, and waits up to 5 seconds. If a crash leaves the lock behind, the error names the file to delete.</dd>
+          <dt>Alternative</dt>
+          <dd>Removing old locks automatically, which can itself let two writers in.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Hooks — live session check outstanding</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec asks for one check of <code>sessionTitle</code> in a live session, and leaves open whether <code>UserPromptSubmit</code> receives the typed <code>/soyer:promote</code>.</dd>
+          <dt>Decision</dt>
+          <dd><strong>Not done; outstanding for manual testing, and to be listed in the PR description.</strong> The tests prove only what the hook prints. In a real session, run <code>/soyer:promote</code> and see whether the title becomes <code>Soyer (&lt;project&gt;)</code> at once, on the next prompt, or not at all. The <code>/rename</code> line is the fallback in every case.</dd>
+          <dt>Alternative</dt>
+          <dd>Treating the hook's output as proof that Claude Code applies it.</dd>
+        </dl>
+      </section>
+    </main>
+  </body>
+</html>

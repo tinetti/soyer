@@ -1,0 +1,80 @@
+{
+  "projectName": "Soyer",
+  "slug": "soyer",
+  "date": "2026-12-31",
+  "branch": "ideation/soyer",
+  "baseBranch": "main",
+  "strict": true,
+  "summary": {
+    "completed": [
+      "Contract, promote and status",
+      "Approved launches and hard stops",
+      "Noticing workers and checking legs"
+    ],
+    "noops": [],
+    "failed": [],
+    "skipped": [],
+    "results": [
+      {
+        "title": "Contract, promote and status",
+        "result": "PASS",
+        "reviewStatus": "passed",
+        "commitHash": "8264ebccf295bb4af65905235b8abf577ee7733d",
+        "summary": "Built phase 1: the plugin scaffold, contract file, leg check runner, deriveState(), the promote/apply/status subcommands and their two slash commands, and the SessionStart re-brief and session-title hooks. All validation commands pass (91 tests), and `claude plugin validate .` passes. Not tested in a live Claude Code session: whether UserPromptSubmit receives the typed /soyer:promote and whether sessionTitle renames the session (the /rename fallback is in place), plus the spec's manual install, promote, /clear check. One file is not in the spec: src/hooks/input.ts, shared by both hooks. Decisions the spec left open are in docs/ideation/soyer/implementation-notes-phase-1.html, including that bun's bunfig/.env protection covers the hooks but not the CLI. Nothing is committed; the new files are registered with git add -N. — The blocking cycle 1 finding is fixed: fixtures close newest first, each kills its own server using a tmux path and environment captured at creation, a failed kill throws, and tests/fixture.test.ts covers all of this. The next-step, .env, bun preload, missing-tmux test, session name and concurrent apply findings are also fixed, all but the missing-tmux one with new or extended tests; only the live sessionTitle check is still open, and the notes disclose it. The code matches the spec apart from deviations recorded in the notes, and I see nothing that blocks a commit, but I reviewed by reading only and did not run the tests, typecheck or lint, so confirm `bun run check` passes first.",
+        "findings": [
+          "low/spec-deviation src/hooks/prompt-submit.ts:11 — Partly persists from cycle 1: the spec's one-time live check of sessionTitle has not been done. The implementation notes now say so and list it as outstanding, and the /rename fallback is in place, so this does not block → List the live check as outstanding in the PR description, and do it during manual testing.",
+          "low/testing tests/helpers/fixture.ts:174 — The tmux server starts at line 161, but the fixture is only added to `open` at line 277. If `git init` or `git commit` fails in between, closeAll() does not know about the fixture, so its server, temporary folder and changed process.env are all left behind → Wrap the setup after new-session in try/catch and run the same cleanup on failure, or run the git setup before starting the server.",
+          "low/logic README.md:15 — Keeping the project's .env out of checks depends on `env = false` in bunfig.toml. From memory, not checked here, that setting only exists in recent bun releases, and an older bun would probably ignore it silently. .env would then load again, and status and the re-brief could disagree. The prerequisites give a minimum version for git but not for bun → Confirm which bun release added the setting and state it as the minimum in README Prerequisites, or also pass --no-env-file if the supported versions accept it."
+        ],
+        "warnings": [],
+        "reviewCycles": 2
+      },
+      {
+        "title": "Approved launches and hard stops",
+        "result": "PASS",
+        "reviewStatus": "passed",
+        "commitHash": "8fb439c1c43cefd760d0dc6442f4dd984219f28a",
+        "summary": "Built start, launch and finish, the pane layout, overlap warnings, and the PreToolUse guard that asks for approval (or denies in bypassPermissions/dontAsk) on launches, PR merges and worktree deletion. Type check, lint, format check and all 239 tests pass. ACTION NEEDED BEFORE COMMIT: bunfig.toml and tests/fixture.test.ts are phase 1 files that the phase 1 commit left out (intent-to-add only). I did not create or change them, so they are not in filesChanged, but every shipped command passes --config=bunfig.toml, so bunfig.toml must be committed too. Not done: the spec's two manual live-session checks (answering a real start prompt in auto mode, declining a real gh pr merge). Until phase 3, finish refuses while a worker's Claude session is open, because nothing moves workers out of 'starting'. src/shell.ts is one file beyond the spec's list; it and the other gap decisions are logged in docs/ideation/soyer/implementation-notes-phase-2.html. — The implementation follows the spec closely: start, launch, finish, layout, overlap and the guard all match, plain `git worktree remove` is never forced, and the worker script and window handling follow the bin/pane techniques. No critical or high findings; the two medium ones are guard false negatives (a CLI path held in a variable, and `<<` in arithmetic) that are worth closing but fall within the spec's stated 'guardrail, not a security boundary' limits. By reading alone it is ready to commit, but I did not run the tests, typecheck or lint because this review is limited to read-only git and file access, and the spec's two live-session checks are still outstanding according to the implementation notes.",
+        "findings": [
+          "medium/logic /Users/tinetti/Projects/soyer/.worktrees/ideation-soyer/src/guard.ts:156 — A Soyer action is missed when the CLI path is held in a variable. `S=/x/soyer/src/cli.ts; bun \"$S\" start feat-a` passes the shell filter, but isSoyer(\"$S\") fails its `src/cli.ts` suffix test, so the launch runs with no prompt. This form is plausible, because COMMAND in render.ts is very long and a model may shorten it. The README's limits list scripts, aliases and other tools, but not variables → When the script text contains `src/cli.ts`, treat a word containing `$` followed by start/launch/finish as Soyer (or resolve simple assignments). Add test cases to tests/guard-launch.test.ts. At minimum, document the gap in the README.",
+          "medium/logic /Users/tinetti/Projects/soyer/.worktrees/ideation-soyer/src/shell.ts:57 — `<<` inside arithmetic is parsed as a heredoc. In `x=$((1 << 2))\\ngh pr merge 3`, the parser registers a heredoc ending in `2` and swallows every following line as its body, so the merge gets no prompt. The guard fails open here (found by reading the code, not by running it) → Recognise `$((` and `((` and skip to the matching `))`, still collecting substitutions inside. Add this case to the merge list in tests/guard-stops.test.ts.",
+          "low/logic /Users/tinetti/Projects/soyer/.worktrees/ideation-soyer/src/guard.ts:150 — Assigned paths are also missed for deletion: `W=.worktrees/feat-a; rm -rf \"$W\"` returns nothing, because any path with `$` that does not itself name .worktrees is dropped → If the script mentions `.worktrees` and a recursive rm has a `$` operand, ask. Otherwise state the limit in the README.",
+          "low/spec-deviation /Users/tinetti/Projects/soyer/.worktrees/ideation-soyer/src/guard.ts:148 — The spec covers `rm -r` on a path under .worktrees/. From inside one worktree, `rm -rf ../feat-b/src` deletes part of another worktree without a prompt, while the same absolute path does prompt. The implementation notes log the relative-path rule, which is needed for `rm -r build`, but not this cross-worktree case → Also match when the resolved target is under a .worktrees entry other than the one containing the current folder.",
+          "low/logic /Users/tinetti/Projects/soyer/.worktrees/ideation-soyer/src/shell.ts:173 — substitutions() escapes `\"` without considering a preceding backslash. A heredoc body containing `\\\"` becomes `\\\\\"`, which closes the quote, so plain text after it is parsed as commands. An unquoted `apply <<EOF` with escaped JSON quotes and the words `gh pr merge` could then prompt, or be denied in bypassPermissions → Read heredoc bodies directly with readExpanding() and no closing character, instead of re-quoting the text.",
+          "low/logic /Users/tinetti/Projects/soyer/.worktrees/ideation-soyer/src/layout.ts:48 — If a set-option call fails after the pane was created, openWindow throws and leaves a live worker, while start reports `no worker was launched` (launch.ts:45). If the window tags were not set either, a later launch would open a second window → On failure, kill the new pane before rethrowing, as create() already does when tagging fails.",
+          "low/logic /Users/tinetti/Projects/soyer/.worktrees/ideation-soyer/src/layout.ts:81 — create() tags the pane `starting` after the worker process has started, while reusePane() deliberately tags first so that nothing the worker reports is overwritten. Once phase 3 hooks write @soyer_state, a fast worker's state could be overwritten → Have worker.sh set the initial state before exec, or open the pane with a placeholder, tag it, then respawn the worker in it."
+        ],
+        "warnings": [],
+        "reviewCycles": 1
+      },
+      {
+        "title": "Noticing workers and checking legs",
+        "result": "PASS",
+        "reviewStatus": "passed",
+        "commitHash": "4cf7b677d68261bea6be924a321297463b5d2806",
+        "summary": "Worker hooks now keep each pane's state current. When a worker stops, a detached `settle` runs the leg's check and stores an event, and `soyer wait` reports it with the next step. Pane labels, the re-brief, status and the README were updated to match. Type check, lint, format and the full test suite (266 tests) pass. verify.mjs reports pass=11 fail=0 but exits 1, only because phase 3 is not committed yet. bunfig.toml and tests/fixture.test.ts are unchanged phase 1 files that were never committed; they are listed so they get committed now, because every shipped command needs bunfig.toml. The spec's live checks with real Claude workers were NOT done, including whether AskUserQuestion fires an attention event, so PreToolUse was registered for it as the spec's fallback. Spec deviations, such as PostToolUse also withdrawing `done` and SessionEnd not being registered, are logged in implementation-notes-phase-3.html. — The implementation follows the spec closely: the turn, attempt and state changes are atomic in tmux, events are written by rename and removed only after printing, and the departures from the spec are recorded in the implementation notes. There are no critical or high findings, so it can be committed; the two worth fixing first are a pane stuck on 'working' if settle dies, and a second permission prompt that may go unreported after a denial. This was a review by reading only: I did not run the tests, type check or lint, and the spec's manual checks with real workers are still outstanding.",
+        "findings": [
+          "medium/logic src/settle.ts:51 — If the settle process dies, or its changeState/listPanes call throws (for example the 5-second tmux timeout on a machine loaded by the check), no label is set and no event is written, because stdio is ignored. The Stop hook already set the pane to 'working', so it stays there. deriveState skips the check for 'working' panes (src/state.ts:130), so status says 'wait for the worker' until its next event, `finish` refuses, and wait's inspect (src/wait.ts:98-103) only looks at dead or starting panes. The spec says status must never go wrong because a notification was lost. → Retry or catch the final tmux step and still write an event, and treat a live pane whose @soyer_settling is older than the check limit as needing attention in inspect and deriveState.",
+          "medium/logic src/hooks/worker-state.ts:34 — The 'waiting' event is de-duplicated on the pane state alone, so a new prompt is not reported if the state is still 'attention' from an earlier one. This can happen when the user denies a permission and Claude's next action needs permission again: if no PostToolUse or PostToolUseFailure fires on the denial (not confirmed for real Claude Code), nothing resets the state and the orchestrator is never told of the second prompt. → De-duplicate only the trailing Notification (and the PermissionRequest that follows PreToolUse for AskUserQuestion), or compare a per-prompt key such as the tool_use_id. Add a test with two PermissionRequests and no PostToolUse between them.",
+          "medium/spec-deviation hooks/hooks.json:123 — SessionEnd is in the spec's worker-state table, and Testing Requirements says to assert that every event in the table is registered. It is not registered, and the test list at tests/watch.test.ts:60-71 leaves it out without comment. The table gives it 'No change', so behaviour is unaffected, and the implementation notes record the decision. → Register it as a no-op, or amend the spec table and testing line to say it is deliberately unregistered.",
+          "medium/spec-deviation hooks/hooks.json:57 — The spec asks for a live-session check of whether an open AskUserQuestion dialog triggers an attention event, with PreToolUse added only if it does not. PreToolUse was registered without that check, and the notes list it and the three manual checks as outstanding. The fallback is safe, but no real worker has exercised these hooks. → Run the live checks before merging, or list them as outstanding in the PR description, including whether PostToolUseFailure fires after a failed or denied tool.",
+          "medium/testing tests/watch.test.ts:104 — `expect(finish.stdout).not.toContain(\"Closed 2\")` is close to vacuous: it passes for any failure of `finish`, including a crash, because stdout is then empty. It does not show why finish stops here. → Assert the exit code and the specific stderr reason (probably the untracked .done files), or commit those files and assert that finish succeeds.",
+          "low/performance src/settle.ts:44 — A superseded check runs to its end, for up to 10 minutes. Each further Stop starts another check in the same worktree, so slow checks can overlap and fail falsely on shared ports, locks or build output. The spec only requires the stale result to be discarded. → Poll isCurrent while the check runs and kill the check's process group once the turn or attempt has changed.",
+          "low/logic src/hooks/session-start.ts:10 — A nested `claude -p` run from the orchestrator's pane inherits TMUX_PANE and fires SessionStart with source 'startup', which deletes the live wait's pid file and ends a valid wait. It mostly recovers, because the ended wait wakes the orchestrator, but the message at src/wait.ts:57 does not say what to do next. → Skip the release for nested sessions if they can be detected, or make that message say to run status and start a wait if none is running.",
+          "low/testing tests/watch.test.ts:196 — The spec's experiment list includes a killed worker, but the exit tests only use quit(), a clean `exit 0`. → Add a case that sends SIGKILL to the pane's process and expects the same 'exited' report."
+        ],
+        "warnings": [],
+        "reviewCycles": 1
+      }
+    ]
+  },
+  "verify": {
+    "line": "VERIFY soyer: commits=3/3 pass=11 fail=0 judgment=1",
+    "exitCode": 0
+  },
+  "notesFiles": [
+    "implementation-notes-phase-1.html",
+    "implementation-notes-phase-2.html",
+    "implementation-notes-phase-3.html"
+  ]
+}
