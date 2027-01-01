@@ -119,6 +119,38 @@ test("finds the command when a variable holds the path", () => {
     expect([command, decide(fx, command)]).toEqual([command, null]);
 });
 
+test("finds the command when a variable holds the action too", () => {
+  const fx = project();
+  const cli = `${PLUGIN_ROOT}/src/cli.ts`;
+  for (const command of [
+    `CMD="bun ${cli} start"; $CMD feat-a`,
+    `CMD="bun ${cli} start feat-a"\n$CMD`,
+    `export CMD='bun "${cli}" start feat-a' && eval "$CMD"`,
+    `CMD="bun ${cli} start"; sh -c "\${CMD} feat-a"`,
+    `export CMD="bun ${cli} start"; bash <<'EOF'\n$CMD feat-a\nEOF`,
+    `CMD="bun ${cli}"; CMD="$CMD start"; $CMD feat-a`,
+    `CMD="bun ${cli}"; CMD+=" start"; $CMD feat-a`,
+    `ACTION=start; EFFORT=feat-a; bun ${cli} $ACTION $EFFORT`,
+    `CLI=${cli}; EFFORT=feat-a; bun "$CLI" start "$EFFORT"`,
+  ]) {
+    const verdict = decide(fx, command);
+    expect([command, verdict?.permissionDecision]).toEqual([command, "ask"]);
+    expect(verdict.permissionDecisionReason).toBe("Start feat-a?");
+  }
+  for (const command of [
+    `CMD="bun ${cli} status"; $CMD`,
+    `CMD="bun ${cli} start"; CMD="bun ${cli} status"; $CMD`,
+    `A='$B ${cli}' B='$A x' eval '$A'; $B`,
+  ])
+    expect([command, decide(fx, command)]).toEqual([command, null]);
+});
+
+test("variables that keep doubling do not stall the guard", () => {
+  const doubling = 'A="$A$A"; '.repeat(60);
+  const command = `A=xxxxxxxx; ${doubling} bun ${PLUGIN_ROOT}/src/cli.ts start feat-a $A`;
+  expect(decide(project(), command).permissionDecision).toBe("ask");
+});
+
 test("another project's own src/cli.ts is not Soyer", () => {
   const fx = project();
   mkdirSync(join(fx.repo, "src"));

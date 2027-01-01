@@ -85,8 +85,22 @@ export function recognise(input: PreToolUseInput): Action[] {
 
 const SHELLS = ["sh", "bash", "zsh", "dash", "ksh"];
 
-/** `named` says whether a script around this one has already named Soyer's CLI. */
-function inScript(script: string, from: string, named = false): Action[] {
+/** What a script has shown so far. The scripts inside it share this. */
+interface Known {
+  /** Whether it has named Soyer's CLI. */
+  named: boolean;
+  /** What its variables hold, or null in a command whose variables are already filled in. */
+  values: Map<string, string> | null;
+}
+
+/** A script can double a variable over and over. Longer values are not followed. */
+const VALUE_LIMIT = 10_000;
+
+function inScript(
+  script: string,
+  from: string,
+  known: Known = { named: false, values: new Map() },
+): Action[] {
   const actions: Action[] = [];
   let dir = from;
   for (const command of parseCommands(script)) {
@@ -95,34 +109,69 @@ function inScript(script: string, from: string, named = false): Action[] {
       const to = words.slice(1).find((word) => !word.startsWith("-"));
       if (to && !to.includes("$")) dir = locate(to, dir);
     }
-    named ||= words.some((word) => namesSoyer(word, dir));
+    known.named ||= words.some((word) => namesSoyer(word, dir));
     // Anywhere in the command, so that env, sudo, xargs and the like need no special care.
     for (const [index, word] of words.entries())
-      actions.push(...inWords(basename(word), words.slice(index + 1), command, dir, named));
-    for (const [index, word] of words.entries()) {
-      const next = words[index + 1];
-      if (next !== "start" && next !== "launch" && next !== "finish") continue;
-      // What a variable holds is not worked out: if the script names Soyer's CLI, assume it is that.
-      if (isSoyer(word, dir) || (named && /^\$[^/]*$/.test(word)))
-        actions.push({ kind: next, effort: words[index + 2] ?? "an effort", dir });
-    }
+      actions.push(...inWords(basename(word), words.slice(index + 1), command, dir, known));
+    const filled = fillIn(words, known, dir);
+    actions.push(...(filled.length > 0 ? filled : launches(words, known, dir)));
+    for (const word of words) remember(word, known);
   }
   return actions;
 }
+
+function launches(words: string[], { named }: Known, dir: string): Action[] {
+  return words.flatMap((word, index): Action[] => {
+    const next = words[index + 1];
+    if (next !== "start" && next !== "launch" && next !== "finish") return [];
+    // A variable may hold something unknown. If the script names Soyer's CLI, assume it is that.
+    if (!isSoyer(word, dir) && !(named && /^\$[^/]*$/.test(word))) return [];
+    return [{ kind: next, effort: words[index + 2] ?? "an effort", dir }];
+  });
+}
+
+/**
+ * The launches in a command once its variables are filled in, as in `CMD="soyer start"; $CMD x`.
+ * Only launches, because the text of a commit or PR in a variable may well mention a merge.
+ */
+function fillIn(words: string[], { named, values }: Known, dir: string): Action[] {
+  if (!named || !values) return [];
+  // An assignment by itself runs nothing.
+  const before = words.filter((word) => !/^\w+\+?=/.test(word)).join(" ");
+  const after = expand(before, values);
+  if (after === before) return [];
+  return inScript(after, dir, { named, values: null }).filter(
+    ({ kind }) => kind !== "merge" && kind !== "worktree",
+  );
+}
+
+function remember(word: string, { values }: Known): void {
+  const [, name, append, text] = /^(\w+)(\+?)=(.*)$/s.exec(word) ?? [];
+  if (!values || name === undefined) return;
+  const value = (append ? (values.get(name) ?? "") : "") + expand(text!, values);
+  if (value.length > VALUE_LIMIT) values.delete(name);
+  else values.set(name, value);
+}
+
+const expand = (text: string, values: Map<string, string>) =>
+  text.replace(
+    /\$(?:(\w+)|\{(\w+)\})/g,
+    (reference, plain, braced) => values.get(plain ?? braced) ?? reference,
+  );
 
 function inWords(
   program: string,
   args: string[],
   { stdin }: Command,
   dir: string,
-  named: boolean,
+  known: Known,
 ): Action[] {
-  if (program === "eval") return inScript(args.join(" "), dir, named);
+  if (program === "eval") return inScript(args.join(" "), dir, known);
   if (SHELLS.includes(program)) {
     const option = args.findIndex((arg) => /^-[a-z]*c[a-z]*$/i.test(arg));
     const script = args.slice(option + 1).find((arg) => !arg.startsWith("-"));
-    if (option !== -1 && script !== undefined) return inScript(script, dir, named);
-    return stdin === undefined ? [] : inScript(stdin, dir, named);
+    if (option !== -1 && script !== undefined) return inScript(script, dir, known);
+    return stdin === undefined ? [] : inScript(stdin, dir, known);
   }
   if (program === "gh") {
     const [group, action] = operands(args, ["-R", "--repo", "--hostname"]);
@@ -164,7 +213,7 @@ function isInWorktrees(path: string, dir: string): boolean {
 
 /** Whether a word is or contains the path of Soyer's CLI, as in `CLI="bun /path/src/cli.ts"`. */
 const namesSoyer = (word: string, dir: string) =>
-  [word, ...word.split(/\s+/)].some((part) => isSoyer(part.replace(/^\w+=/, ""), dir));
+  [word, ...word.split(/[\s'"]+/)].some((part) => isSoyer(part.replace(/^\w+=/, ""), dir));
 
 /** Whether a path is a copy of Soyer's CLI. If the shell would have to work it out, assume so. */
 function isSoyer(path: string, dir: string): boolean {
