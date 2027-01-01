@@ -48,7 +48,7 @@ for (const [how, shell] of [
     expect(first).toContain(`pane ${old.pane} in window Soyer`);
     expect(first).toContain("claude --resume");
     expect(text).toContain("You are Soyer");
-    expect(text).toEndWith("/rename Soyer (demo)\n");
+    expect(text).not.toContain("/rename");
   });
 
 test("replaces both the project's orchestrator elsewhere and the session's own", async () => {
