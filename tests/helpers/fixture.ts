@@ -157,7 +157,8 @@ export interface Fixture {
   /** Creates `.worktrees/<id>` on the effort's branch, without launching anything. */
   addWorktree(effort: Effort): string;
   writeContract(contract: Partial<Contract>): void;
-  setPr(branch: string, state: "OPEN" | "MERGED" | "CLOSED"): void;
+  /** The head is the commit that the PR ends with. */
+  setPr(branch: string, state: "OPEN" | "MERGED" | "CLOSED", head?: string): void;
   ghCalls(): string[];
   failGh(message: string | null): void;
   /** Makes gh hang when it is asked about a branch, or not. */
@@ -501,8 +502,8 @@ export function createFixture(name = "demo"): Fixture {
       };
       writeFileSync(fixture.contractPath, JSON.stringify(full));
     },
-    setPr(branch, state) {
-      const pr = { number: 7, state, url: "https://example.test/pull/7" };
+    setPr(branch, state, headRefOid) {
+      const pr = { number: 7, state, url: "https://example.test/pull/7", headRefOid };
       writeFileSync(join(stub, `pr-${branch.replaceAll("/", "-")}.json`), JSON.stringify([pr]));
     },
     ghCalls: () => readFileSync(join(stub, "gh-calls"), "utf8").trim().split("\n"),

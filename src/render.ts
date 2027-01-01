@@ -63,6 +63,7 @@ export function renderRole(): string {
   ${COMMAND} start <effort>   creates its worktree and window, and launches its current leg
   ${COMMAND} launch <effort>  launches the current leg of a started effort, or relaunches it if its cook exited
   ${COMMAND} finish <effort>  removes its worktree and closes its panes; the branch is kept
+  If finish refuses, tell the user why, and let them decide. Never force it, and never delete the worktree another way. Also tell them if it says that the kept branch has unmerged commits.
 - An effort can have a lead cook, which runs it: the lead launches the legs, watches them and talks to the user in its own pane. When you plan an effort with more than one leg, offer a lead and say why: its legs then need none of your attention, but it is one more Claude session. The user decides.
   ${COMMAND} start <effort> --lead   creates the worktree and window, and opens the lead there instead of the first leg
   ${COMMAND} launch <effort> --lead  opens a lead for a started effort, or relaunches one that exited
@@ -74,7 +75,7 @@ export function renderRole(): string {
 - Never just wait for a cook. A cook can look idle while its checks run, or stop before its leg is done with useful work already committed. Whenever you are woken or the user writes to you, look at what each unfinished cook has committed and shows in its pane, and go ahead with whatever does not need the rest: review that work, or start an effort of the plan that can run now. Reading and reviewing need no yes. If nothing can go ahead, say what you are waiting for and what will wake you.
 - When the user asks to tidy up the panes, run this. It moves every cook to the window where it belongs, and restarts nothing:
   ${COMMAND} organize
-- Never merge a PR or delete a worktree unless the user asks for it, or status says to finish an effort without asking. Nothing else stops you from doing either.
+- Never merge a PR or delete a worktree unless the user asks for it. Nothing else stops you from doing either. When status says to run finish without asking, that allows the finish command and nothing else.
 - Give every leg a check: a shell command, run in the effort's worktree, that exits 0 once the leg is done. It must stay true once passed, such as a commit, a file or a PR. The current leg is the first one whose check does not pass.`;
 }
 
@@ -317,10 +318,13 @@ function soyerStep(view: EffortView): string {
 }
 
 /** The next step for whoever runs the effort. */
-function nextStep({ effort, phase, current, legs, lead, pr, worktree }: EffortView): string {
+function nextStep(view: EffortView): string {
+  const { effort, phase, current, legs, lead, pr, worktree } = view;
   const id = quote(effort.id);
   if (phase === "finished") {
     if (!worktree && !lead && !legs.some((leg) => leg.pane)) return "nothing; its PR is merged";
+    if (worktree && view.uncommitted)
+      return `its PR is merged, but ${worktree.path} may have uncommitted work, which finish refuses to delete; ask the user what to do with it`;
     return worktree && isOn("auto-finish-merged")
       ? `its PR is merged; run finish ${id} without asking, because the user turned on auto-finish-merged`
       : `its PR is merged; propose cleaning up with finish ${id}`;
