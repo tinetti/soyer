@@ -59,7 +59,7 @@ test("start creates the worktree, the window and the first worker", async () => 
   expect(worker!.args).toHaveLength(4);
   expect(result.stdout).toContain(worker!.pane);
   expect(fx.git(["branch", "--show-current"], worktree)).toBe("feat/a");
-  expect(windows(fx)).toEqual(["soyer*", "feat-a", "last"]);
+  expect(windows(fx)).toEqual(["Soyer*", "feat-a", "last"]);
   const pane = worker!.pane;
   expect(fx.tmux("show-options", "-w", "-v", "-t", pane, "automatic-rename")).toBe("off");
   expect(fx.option(pane, "remain-on-exit")).toBe("on");
@@ -114,7 +114,7 @@ test("handles project and branch names that tmux or a shell would misread", asyn
     effort: id,
   });
   expect(worker.args[1]).toBe(`${id}/1-plan`);
-  expect(windows(fx)).toEqual(["soyer*", id]);
+  expect(windows(fx)).toEqual(["Soyer*", id]);
 });
 
 test("branches from the remote's default branch, freshly fetched", () => {
@@ -148,7 +148,7 @@ test("refuses when the remote cannot be reached, and creates nothing", () => {
   refused(fx, ["start", "feat-a"], "missing.git");
   expect(existsSync(join(fx.repo, ".worktrees"))).toBe(false);
   expect(fx.git(["branch", "--list", "feat/a"])).toBe("");
-  expect(windows(fx)).toEqual(["soyer*"]);
+  expect(windows(fx)).toEqual(["Soyer*"]);
 });
 
 test("ignores .worktrees/ in git's own file, once, and never in .gitignore", () => {
@@ -210,11 +210,11 @@ test("if the worker cannot be launched, the worktree stays and launch continues"
   writeFileSync(briefs, "in the way");
   refused(fx, ["start", "feat-a"], "worktree", "launch feat-a");
   expect(existsSync(join(fx.repo, ".worktrees", "feat-a"))).toBe(true);
-  expect(windows(fx)).toEqual(["soyer*"]);
+  expect(windows(fx)).toEqual(["Soyer*"]);
   rmSync(briefs);
   expect(fx.cli(["launch", "feat-a"]).code).toBe(0);
   expect((await fx.workers(1))[0]!.leg).toBe("plan");
-  expect(windows(fx)).toEqual(["soyer*", "feat-a"]);
+  expect(windows(fx)).toEqual(["Soyer*", "feat-a"]);
 });
 
 test("launch opens the next leg beside the finished one", async () => {
@@ -293,7 +293,7 @@ test("a window that is gone is recreated after the orchestrator's", async () => 
   fx.tmux("kill-window", "-t", (await fx.workers(1))[0]!.pane);
   expect(fx.cli(["launch", "feat-a"]).code).toBe(0);
   await fx.workers(2);
-  expect(windows(fx)).toEqual(["soyer*", "feat-a", "last"]);
+  expect(windows(fx)).toEqual(["Soyer*", "feat-a", "last"]);
 });
 
 test("a window that only shares the effort's name is not used", async () => {
@@ -302,7 +302,7 @@ test("a window that only shares the effort's name is not used", async () => {
   fx.cli(["start", "feat-a"]);
   await fx.workers(1);
   expect(fx.geometry(mine)).toHaveLength(1);
-  expect(windows(fx)).toEqual(["soyer*", "feat-a", "feat-a"]);
+  expect(windows(fx)).toEqual(["Soyer*", "feat-a", "feat-a"]);
 });
 
 test("a worker whose brief is missing fails where the user can see it", async () => {

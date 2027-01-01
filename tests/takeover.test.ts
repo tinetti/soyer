@@ -44,7 +44,7 @@ for (const [how, shell] of [
     expect(alive(own.pid)).toBe(true);
     expect(show(fx, old.pane, "#{pane_id} #{pane_dead}")).toBe(`${old.pane} ${shell ? 0 : 1}`);
     const [first] = text.split("\n");
-    expect(first).toContain(`pane ${old.pane} in window soyer`);
+    expect(first).toContain(`pane ${old.pane} in window Soyer`);
     expect(first).toContain("claude --resume");
     expect(text).toContain("You are Soyer");
     expect(text).toEndWith("/rename Soyer (demo)\n");
@@ -138,11 +138,11 @@ test("the window name moves along, also between panes of one window", async () =
   const own = await openOrchestrator(fx);
   const naming = (pane: string) =>
     fx.tmux("show-options", "-w", "-A", "-v", "-t", pane, "automatic-rename");
-  expect(show(fx, own.pane, "#{window_name}")).toBe("soyer");
+  expect(show(fx, own.pane, "#{window_name}")).toBe("Soyer");
   expect([naming(old.pane), naming(own.pane)]).toEqual(["on", "off"]);
   const beside = fx.tmux("split-window", "-d", "-P", "-F", "#{pane_id}", "-t", own.pane, "sh");
   takeOver(fx, beside);
-  expect(show(fx, beside, "#{window_name}")).toBe("soyer");
+  expect(show(fx, beside, "#{window_name}")).toBe("Soyer");
   expect(naming(beside)).toBe("off");
   expect(alive(own.pid)).toBe(false);
 });

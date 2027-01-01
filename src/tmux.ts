@@ -43,7 +43,7 @@ export interface Pane {
 }
 
 /** The name of the orchestrator's window. */
-export const WINDOW = "soyer";
+export const WINDOW = "Soyer";
 
 const FIELDS = [
   "#{pane_id}",
