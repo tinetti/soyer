@@ -45,7 +45,7 @@ After updating Soyer from a version without this, run `/soyer:soyer` once more i
 
 ## Launching
 
-Once you have agreed to the plan, Soyer runs these as it goes along. It asks you before `finish`, and before it relaunches a cook that exited:
+Once you have agreed to the plan, Soyer runs these as it goes along. It asks you before `finish`, unless you [turned that off](#settings) for merged efforts, and before it relaunches a cook that exited:
 
 | Action            | What it does                                                                                                                                         |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -211,16 +211,36 @@ The cook that has waited longest comes first, so prefix, `S`, Enter takes you to
 
 In a project with a Soyer plan, Claude Code asks you before any session, not only Soyer:
 
-- finishes an effort. It shows the goal, the PR and what the cook on each leg last said
+- finishes an effort, unless you [turned that off](#settings) and its PR is merged. It shows the goal, the PR and what the cook on each leg last said
+- turns on one of Soyer's [settings](#settings) through the shell, in any project. Typing `/soyer:config` yourself does not ask
 - makes itself Soyer through the shell, in any project. Typing `/soyer:soyer` yourself asks only if it would end a running Soyer
 - merges a pull request, with `gh pr merge` or the merge endpoint through `gh api`. It shows which PR, its checks and size, and what the cooks on it last said
 - deletes a worktree, with `git worktree remove`, `rm -r` under `.worktrees/`, or the `ExitWorktree` tool
 
 Starting an effort and launching its legs do not ask, because they delete nothing.
 
-This holds for the actions above in auto mode, and for commands you have allow-listed. In `bypassPermissions` and `dontAsk` modes, where Claude Code would not ask, they are denied. To replace a running Soyer from such a session, quit the old one first, then type `/soyer:soyer` again.
+This holds for the actions above in auto mode, and for commands you have allow-listed. In `bypassPermissions` and `dontAsk` modes, where Claude Code would not ask, they are denied, apart from a `finish` that your settings allow. To replace a running Soyer from such a session, quit the old one first, then type `/soyer:soyer` again.
 
 **This is a guardrail, not a security boundary.** It recognises these forms of the commands. A script, an alias or another tool that merges or deletes is not caught. If the check itself fails, the call is blocked.
+
+## Settings
+
+`/soyer:config` shows Soyer's settings, and `/soyer:config <setting> on` or `off` changes one. They hold in all your projects, and are stored in `~/.config/soyer/settings.json`, or under `$XDG_CONFIG_HOME` if you set that.
+
+| Setting              | While it is on                                                                                                |
+| -------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `auto-finish-merged` | Once an effort's PR is merged, Soyer finishes it without asking: it removes the worktree and closes its panes |
+
+It is off until you turn it on. Even then, Soyer's approval box comes up, and says why, if:
+
+- GitHub cannot be reached, or does not say that the PR is merged
+- the worktree is at another commit than the last one of the merged PR, or is not on its branch
+- the worktree has uncommitted changes or untracked files
+- `finish` is not the only command in the call
+
+**Files that git ignores, such as `.env.local`, are deleted with the worktree, and with this setting on nobody asks you first.** The branch is kept.
+
+The setting only takes Soyer's own question away. Claude Code may still ask, depending on your permission mode and rules. A session that edits the settings file directly is not caught.
 
 ## Prerequisites
 
@@ -247,8 +267,9 @@ To get a new version, run `/plugin marketplace update tinetti` and `/plugin upda
 | `/soyer:soyer`    | Makes this session Soyer in place of any other, names its tmux window `Soyer`, and turns the conversation so far into a plan |
 | `/soyer:status`   | Shows every effort, its current leg, the next step, past decisions, all cooks and warnings                                   |
 | `/soyer:organize` | Moves every cook in this tmux session to the window where it belongs                                                         |
+| `/soyer:config`   | Shows Soyer's [settings](#settings), or turns one on or off                                                                  |
 
-Run them inside tmux, and the first two in a git repo. After `/clear` or a resume, Soyer is briefed again automatically.
+Run the first three inside tmux, and the first two in a git repo. After `/clear` or a resume, Soyer is briefed again automatically.
 
 ## Safety
 

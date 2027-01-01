@@ -80,6 +80,12 @@ export async function headOf(worktree: string): Promise<string> {
   return (await git(worktree, "rev-parse", "--verify", "HEAD")).trimEnd();
 }
 
+/** Whether a worktree has uncommitted changes or untracked files, whatever its settings hide. */
+export async function hasChanges(worktree: string): Promise<boolean> {
+  const args = ["--porcelain", "--untracked-files=normal", "--ignore-submodules=none"];
+  return (await git(worktree, "status", ...args)) !== "";
+}
+
 /** Makes git ignore .worktrees/ without touching any file of the project. */
 export async function ignoreWorktrees(root: string): Promise<void> {
   const ignored = await run(["git", "check-ignore", "-q", ".worktrees/"], { cwd: root });

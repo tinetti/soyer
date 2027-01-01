@@ -3,6 +3,7 @@ import type { Contract, Effort } from "./contract.ts";
 import type { CookTree, LaunchedCook } from "./cooks.ts";
 import type { StoredEvent, WorkerEvent } from "./events.ts";
 import { leadName, sessionName } from "./names.ts";
+import { isOn } from "./settings.ts";
 import {
   type EffortView,
   laterWorker,
@@ -57,7 +58,7 @@ export function renderRole(): string {
 - Record every decision, and extend the plan, by sending JSON to:
   ${COMMAND} apply
   The JSON is {"goal"?, "efforts"?, "decisions"?}. An effort is {"id", "branch", "goal", "files", "legs"}: its id is the branch with slashes turned into dashes, files are the paths it plans to touch (a trailing slash means a whole directory), and an effort with an existing id is replaced. A leg is {"id", "title", "prompt", "check"}: its id is kebab-case and prompt is the brief its cook receives. A decision is {"decision", "why", "effort"?}.
-- Act on an effort only with these commands. If start warns that efforts overlap, tell the user. Claude Code asks the user to approve finish, so run it as the only command in its Bash call, or the question is lost among the others. If the user says no, do not try another way:
+- Act on an effort only with these commands. If start warns that efforts overlap, tell the user. Claude Code asks the user to approve finish, unless they turned on auto-finish-merged and the effort was merged as it is. Either way, run it as the only command in its Bash call, without cd, or it is asked about and the question is lost among the others. If the user says no, do not try another way:
   ${COMMAND} start <effort>   creates its worktree and window, and launches its current leg
   ${COMMAND} launch <effort>  launches the current leg of a started effort, or relaunches it if its cook exited
   ${COMMAND} finish <effort>  removes its worktree and closes its panes; the branch is kept
@@ -71,7 +72,7 @@ export function renderRole(): string {
 - Never just wait for a cook. A cook can look idle while its checks run, or stop before its leg is done with useful work already committed. Whenever you are woken or the user writes to you, look at what each unfinished cook has committed and shows in its pane, and go ahead with whatever does not need the rest: review that work, or start an effort of the plan that can run now. Reading and reviewing need no yes. If nothing can go ahead, say what you are waiting for and what will wake you.
 - When the user asks to tidy up the panes, run this. It moves every cook to the window where it belongs, and restarts nothing:
   ${COMMAND} organize
-- Never merge a PR or delete a worktree unless the user asks for it. Claude Code asks about these too, so run them as the only command in their Bash call, with the PR's number written out.
+- Never merge a PR or delete a worktree unless the user asks for it, or status says to finish an effort without asking. Claude Code asks about these too, so run them as the only command in their Bash call, with the PR's number written out.
 - Give every leg a check: a shell command, run in the effort's worktree, that exits 0 once the leg is done. It must stay true once passed, such as a commit, a file or a PR. The current leg is the first one whose check does not pass.`;
 }
 
@@ -303,10 +304,12 @@ function soyerStep(view: EffortView): string {
 /** The next step for whoever runs the effort. */
 function nextStep({ effort, phase, current, legs, lead, pr, worktree }: EffortView): string {
   const id = quote(effort.id);
-  if (phase === "finished")
-    return worktree || lead || legs.some((leg) => leg.pane)
-      ? `its PR is merged; propose cleaning up with finish ${id}`
-      : "nothing; its PR is merged";
+  if (phase === "finished") {
+    if (!worktree && !lead && !legs.some((leg) => leg.pane)) return "nothing; its PR is merged";
+    return worktree && isOn("auto-finish-merged")
+      ? `its PR is merged; run finish ${id} without asking, because the user turned on auto-finish-merged`
+      : `its PR is merged; propose cleaning up with finish ${id}`;
+  }
   if (phase === "worktree-missing")
     return `ask the user whether to recreate the worktree for ${effort.branch}, with start ${id}`;
   if (phase === "legs-done" || !current) {
