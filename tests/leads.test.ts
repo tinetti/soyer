@@ -99,6 +99,7 @@ describe("launching", () => {
           { decision: "Use sqlite", why: "It is there", effort: "feat-a" },
           { decision: "Skip the docs", why: "Later", effort: "feat-b" },
         ],
+        note: "Waiting for Dana",
       }),
     });
     const lead = await launch(["start", "feat-a", "--lead"]);
@@ -119,6 +120,10 @@ describe("launching", () => {
     ])
       expect(brief).toContain(text);
     expect(brief).not.toContain("Skip the docs");
+    // The note is Soyer's own.
+    expect(fx.cli(["status"], { pane: soyer }).stdout).toContain("Waiting for Dana");
+    for (const text of [brief, fx.cli(["status"], { pane: lead.pane }).stdout])
+      expect(text).not.toContain("Waiting for Dana");
     for (const [name, value] of Object.entries({
       ...{ role: "lead", root: fx.repo, effort: "feat-a", leg: "", attempt: "1" },
       ...{ state: "starting", settling: "", reported: "" },
@@ -130,6 +135,7 @@ describe("launching", () => {
 
     const plain = await launch(["start", "feat-b"]);
     expect(plain).toMatchObject({ leg: "plan", lead: "" });
+    expect(plain.args.at(-1)).not.toContain("Waiting for Dana");
     expect(fx.option(plain.pane, "@soyer_role")).toBe("");
     expect(status(fx, "feat-b", soyer)).not.toContain("Lead");
   });
@@ -471,6 +477,7 @@ test("the lead is briefed again after clear, compact and resume, with what is li
   await begin(fx, leg);
   writeEvent(fx.repo, { kind: "still-checking", effort: "feat-a", leg: "plan", pane: leg });
   writeEvent(fx.repo, { kind: "still-checking", effort: "feat-b", leg: "plan", pane: "%99" });
+  fx.cli(["apply"], { pane: soyer, input: JSON.stringify({ note: "Waiting for Dana" }) });
   const brief = async (source: string, input = {}) =>
     told(await fx.fire(lead, "SessionStart", { source, ...input }));
   for (const source of ["clear", "compact", "resume"]) {
@@ -483,6 +490,7 @@ test("the lead is briefed again after clear, compact and resume, with what is li
     expect(text).toContain("start a wait now");
     expect(text).toContain("feat-a/1-plan has stopped");
     expect(text).not.toContain("feat-b");
+    expect(text).not.toContain("Waiting for Dana");
     // Its place, which must not take the job away from it.
     expect(text).toContain(`in pane ${soyer} `);
     expect(text).toContain("You are a lead cook: Soyer > feat-a > lead.");

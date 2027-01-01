@@ -206,6 +206,18 @@ test("shows efforts, next steps and decisions", () => {
   expect(stdout).toContain("2026-01-02 (fix-b): Use bun. Why: It is fast");
 });
 
+test("shows the note with its age, before the decisions", () => {
+  const { fx } = started();
+  const decisions = [{ at: "2026-01-02", decision: "Use bun", why: "It is fast" }];
+  const at = new Date(Date.now() - 3 * 3600_000 - 60_000).toISOString();
+  fx.writeContract({ decisions, note: { at, text: "Waiting for CI.\nThen merge." } });
+  const { stdout } = fx.cli(["status"]);
+  const shown = "Where things stand (note saved 3h ago):\nWaiting for CI.\nThen merge.\n\n";
+  expect(stdout).toContain(`${shown}Decisions:`);
+  fx.writeContract({ decisions });
+  expect(fx.cli(["status"]).stdout).not.toContain("Where things stand");
+});
+
 test("refuses without a contract, outside a repo, and with a tracked contract", () => {
   const { fx, worktree } = started(effort("feat/a", [leg("plan", "touch ran")]));
   fx.git(["add", "-f", ".soyer/contract.json"]);

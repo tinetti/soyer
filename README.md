@@ -9,6 +9,8 @@ You agree on the plan, and Soyer launches the cooks for it. When a cook stops, i
 - A plan has **efforts**, one per branch. Each effort has **legs**, done in order.
 - Each leg has a **check**: a shell command, run in the effort's worktree, that exits 0 once the leg is done. The current leg is the first one whose check does not pass.
 - The plan is stored in `.soyer/contract.json` in the main checkout, and git ignores it. Before Soyer decides anything, it works progress out afresh from git, GitHub, tmux and the checks, so it stays right when you merge a PR or close a pane yourself.
+- Soyer also keeps one **note** in the plan on where things stand, because `/clear`, compaction and a takeover lose what was only said. It holds what Soyer is waiting for, what it agreed with sessions that it did not launch, approvals you gave that it has not used yet, and questions that you still have to answer. Each new note replaces the last one, and its age is shown with it. Cooks and leads do not get it.
+- **What survives `/clear`:** the goal, the efforts and their legs, the decisions, the note, and progress, which is worked out afresh. Anything else that was only said in the conversation is lost, so ask Soyer to put it in the note if it matters.
 - The last result of each check and the last known PR of each effort are kept in `.soyer/progress/`, only so that [the plan and its cooks](#the-plan-and-its-cooks) show at once. They are refreshed when a cook stops and when you open that list. Deleting the folder is safe: the checks run again, and nothing else is lost.
 
 ## Cooks
@@ -45,7 +47,7 @@ After updating Soyer from a version without this, run `/soyer:soyer` once more i
 
 ## Launching
 
-Once you have agreed to the plan, Soyer runs these as it goes along. It asks you before `finish`, and before it relaunches a cook that exited:
+Once you have agreed to the plan, Soyer runs these as it goes along. It asks you before `finish`, unless you [turned that off](#settings) for merged efforts, and before it relaunches a cook that exited:
 
 | Action            | What it does                                                                                                                                         |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -266,16 +268,36 @@ The cook that has waited longest comes first, so prefix, `S`, Enter takes you to
 
 In a project with a Soyer plan, Claude Code asks you before any session, not only Soyer:
 
-- finishes an effort. It shows the goal, the PR and what the cook on each leg last said
+- finishes an effort, unless you [turned that off](#settings) and its PR is merged. It shows the goal, the PR and what the cook on each leg last said
+- turns on one of Soyer's [settings](#settings) through the shell, in any project. Typing `/soyer:config` yourself does not ask
 - makes itself Soyer through the shell, in any project. Typing `/soyer:soyer` yourself asks only if it would end a running Soyer
 - merges a pull request, with `gh pr merge` or the merge endpoint through `gh api`. It shows which PR, its checks and size, and what the cooks on it last said
 - deletes a worktree, with `git worktree remove`, `rm -r` under `.worktrees/`, or the `ExitWorktree` tool
 
 Starting an effort and launching its legs do not ask, because they delete nothing.
 
-This holds for the actions above in auto mode, and for commands you have allow-listed. In `bypassPermissions` and `dontAsk` modes, where Claude Code would not ask, they are denied. To replace a running Soyer from such a session, quit the old one first, then type `/soyer:soyer` again.
+This holds for the actions above in auto mode, and for commands you have allow-listed. In `bypassPermissions` and `dontAsk` modes, where Claude Code would not ask, they are denied, apart from a `finish` that your settings allow. To replace a running Soyer from such a session, quit the old one first, then type `/soyer:soyer` again.
 
 **This is a guardrail, not a security boundary.** It recognises these forms of the commands. A script, an alias or another tool that merges or deletes is not caught. If the check itself fails, the call is blocked.
+
+## Settings
+
+`/soyer:config` shows Soyer's settings, and `/soyer:config <setting> on` or `off` changes one. They hold in all your projects, and are stored in `~/.config/soyer/settings.json`, or under `$XDG_CONFIG_HOME` if you set that.
+
+| Setting              | While it is on                                                                                                |
+| -------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `auto-finish-merged` | Once an effort's PR is merged, Soyer finishes it without asking: it removes the worktree and closes its panes |
+
+It is off until you turn it on. Even then, Soyer's approval box comes up, and says why, if:
+
+- GitHub cannot be reached, or does not say that the PR is merged
+- the worktree is at another commit than the last one of the merged PR, or is not on its branch
+- the worktree has uncommitted changes or untracked files
+- `finish` is not the only command in the call
+
+**Files that git ignores, such as `.env.local`, are deleted with the worktree, and with this setting on nobody asks you first.** The branch is kept.
+
+The setting only takes Soyer's own question away. Claude Code may still ask, depending on your permission mode and rules. A session that edits the settings file directly is not caught.
 
 ## Prerequisites
 
@@ -301,10 +323,11 @@ To get a new version, run `/plugin marketplace update tinetti` and `/plugin upda
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `/soyer:soyer`    | Makes this session Soyer in place of any other, names its tmux window `Soyer`, and turns the conversation so far into a plan |
 | `/soyer:cook`     | Starts a cook from a prompt, [in its own branch, worktree and window](#starting-a-cook-yourself)                             |
-| `/soyer:status`   | Shows every effort, its current leg, the next step, past decisions, all cooks and warnings                                   |
+| `/soyer:status`   | Shows every effort, its current leg, the next step, the note on where things stand, past decisions, all cooks and warnings   |
 | `/soyer:organize` | Moves every cook in this tmux session to the window where it belongs                                                         |
+| `/soyer:config`   | Shows Soyer's [settings](#settings), or turns one on or off                                                                  |
 
-Run them inside tmux, and all but the last in a git repo. After `/clear` or a resume, Soyer is briefed again automatically.
+Run the first four inside tmux, and the first three in a git repo. After `/clear` or a resume, Soyer is briefed again automatically.
 
 ## Safety
 

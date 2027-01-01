@@ -1,6 +1,14 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { alive, closeAll, createFixture, TEST_TIMEOUT, until } from "./helpers/fixture.ts";
+import { join } from "node:path";
+import {
+  alive,
+  closeAll,
+  createFixture,
+  PLUGIN_ROOT,
+  TEST_TIMEOUT,
+  until,
+} from "./helpers/fixture.ts";
 
 setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
@@ -12,6 +20,18 @@ async function expectGone(pid: number): Promise<void> {
   for (let i = 0; i < 80 && alive(pid); i++) await Bun.sleep(25);
   expect(alive(pid)).toBe(false);
 }
+
+test("a suite that runs inside a cook's session does not inherit its settings", () => {
+  const script =
+    `await import(${JSON.stringify(join(PLUGIN_ROOT, "tests/helpers/fixture.ts"))});` +
+    `console.log(Object.keys(process.env).filter((key) => /^(SOYER_|TMUX)/.test(key)).join());`;
+  const cook = { SOYER_ROOT: "/x", SOYER_EFFORT: "a", SOYER_LEG: "b", SOYER_LEAD: "", TMUX: "x" };
+  const { stdout, exitCode } = Bun.spawnSync([process.execPath, "-e", script], {
+    env: { ...process.env, ...cook },
+  });
+  expect(exitCode).toBe(0);
+  expect(stdout.toString().trim()).toBe("");
+});
 
 test("closing two open fixtures kills both servers and restores the environment", async () => {
   const before = { ...process.env };

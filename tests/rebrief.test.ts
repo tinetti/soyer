@@ -66,6 +66,17 @@ describe("SessionStart", () => {
     expect(rebrief(fx)).toContain("Skip the cache");
   });
 
+  test("repeats the note that was saved last, when promoting too", () => {
+    const { fx } = promoted();
+    for (const note of ["Waiting for Dana", "Waiting for CI"])
+      expect(fx.cli(["apply"], { input: JSON.stringify({ note }) }).code).toBe(0);
+    for (const text of [rebrief(fx), rebrief(fx, "compact"), fx.cli(["orchestrator"]).stdout]) {
+      expect(text).toContain("Where things stand (note saved <1m ago):\nWaiting for CI\n");
+      expect(text).not.toContain("Waiting for Dana");
+      expect(text).toContain("check the note against the live state");
+    }
+  });
+
   test("says whether a wait is running, and when to start one", async () => {
     const { fx } = promoted();
     const running = "a wait is already running";

@@ -31,6 +31,11 @@ describe("validate", () => {
     }
   });
 
+  test("accepts a note", () => {
+    const value = contract({ note: { at: "2026-01-01T12:00:00.000Z", text: "Waiting for CI" } });
+    expect(validate(JSON.parse(JSON.stringify(value)))).toEqual(value);
+  });
+
   const good = effort("feat/a");
   const cases: [string, unknown, string][] = [
     ["not an object", [], "contract must be an object"],
@@ -79,6 +84,13 @@ describe("validate", () => {
       { ...contract(), decisions: [{ at: "2026-01-01", decision: "x" }] },
       "decisions[0].why",
     ],
+    ["a note that is only text", { ...contract(), note: "x" }, "note must be an object"],
+    [
+      "a note without text",
+      { ...contract(), note: { at: "2026-01-01T12:00:00.000Z", text: " " } },
+      "note.text",
+    ],
+    ["a note without a time", { ...contract(), note: { at: "noon", text: "x" } }, "note.at"],
   ];
   for (const [name, value, message] of cases)
     test(`rejects ${name}`, () => expect(() => validate(value)).toThrow(message));
@@ -184,8 +196,29 @@ describe("apply", () => {
     expect(apply(contract(), {})).toEqual(contract());
   });
 
+  test("a note replaces the earlier one, and is dated now", () => {
+    const before = contract({ note: { at: "2020-01-01T00:00:00.000Z", text: "old" } });
+    const started = Date.now();
+    const { note } = apply(before, { note: "Waiting for CI\nThen merge" });
+    expect(note!.text).toBe("Waiting for CI\nThen merge");
+    expect(Date.parse(note!.at)).toBeGreaterThanOrEqual(started);
+    expect(Date.parse(note!.at)).toBeLessThanOrEqual(Date.now());
+  });
+
+  test("a change without a note leaves the saved one alone", () => {
+    const before = contract({ note: { at: "2020-01-01T00:00:00.000Z", text: "old" } });
+    expect(apply(before, { goal: "New goal" }).note).toEqual(before.note);
+  });
+
+  test("an empty note removes the saved one", () => {
+    const before = contract({ note: { at: "2020-01-01T00:00:00.000Z", text: "old" } });
+    for (const note of ["", " \n"]) expect(apply(before, { note })).toEqual(contract());
+  });
+
   test("rejects bad changes by name", () => {
     expect(() => apply(contract(), { decision: [] })).toThrow("decision is not a known field");
+    for (const note of [null, 1, { at: "2020-01-01T00:00:00.000Z", text: "x" }])
+      expect(() => apply(contract(), { note })).toThrow("note must be a string");
     expect(() => apply(contract(), { efforts: "x" })).toThrow("efforts must be a list");
     expect(() => apply(contract(), { efforts: [effort("a/b-c"), effort("a-b/c")] })).toThrow(
       "repeats",

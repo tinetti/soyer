@@ -5,6 +5,8 @@ export interface PullRequest {
   number: number;
   state: "OPEN" | "MERGED" | "CLOSED";
   url: string;
+  /** Its last commit, if that was looked up. */
+  headRefOid?: string;
 }
 
 export type PrLookup = { pr: PullRequest | "none" } | { pr: "unknown"; reason: string };
@@ -53,7 +55,8 @@ export async function findPr(
   branch: string,
   signal?: AbortSignal,
 ): Promise<PrLookup> {
-  const args = ["--head", branch, "--state", "all", "--limit", "1", "--json", "number,state,url"];
+  const fields = "number,state,url,headRefOid";
+  const args = ["--head", branch, "--state", "all", "--limit", "1", "--json", fields];
   const result = await run(["gh", "pr", "list", ...args], { cwd: root, signal });
   if (result.timedOut) return { pr: "unknown", reason: "gh timed out" };
   if (result.code !== 0)

@@ -11,6 +11,7 @@ import { takeOver } from "./orchestrator.ts";
 import { popup } from "./popup.ts";
 import { renderStatus } from "./render.ts";
 import { settle } from "./settle.ts";
+import { config } from "./settings.ts";
 import { deriveState } from "./state.ts";
 import { task } from "./task.ts";
 import { wait } from "./wait.ts";
@@ -77,6 +78,7 @@ const commands: Record<string, (...args: string[]) => Promise<string | void>> = 
     await refuseLead(root);
     return finish(root, id);
   },
+  config: async (...args) => config(...args),
   // Prints by itself, because it may only forget an event once that has been printed.
   wait: async () => wait((await place()).root, (text) => Bun.write(Bun.stdout, `${text}\n`)),
 };

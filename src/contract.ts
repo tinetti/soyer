@@ -43,12 +43,20 @@ export interface Decision {
   effort?: string;
 }
 
+/** What Soyer would otherwise only know from its conversation. */
+export interface Note {
+  /** When it was saved, as an ISO date and time. */
+  at: string;
+  text: string;
+}
+
 export interface Contract {
   version: 1;
   project: string;
   goal: string;
   efforts: Effort[];
   decisions: Decision[];
+  note?: Note;
 }
 
 /** Where the project's contract belongs, whether or not it exists. Null outside a git repo. */
@@ -182,9 +190,12 @@ export function parseJson(text: string): unknown {
   }
 }
 
-/** Adds or replaces efforts by id, appends decisions dated today, and may set the goal. */
+/**
+ * Adds or replaces efforts by id, appends decisions dated today, and may set the goal. A note
+ * replaces the earlier one, and an empty one removes it.
+ */
 export function apply(contract: Contract, change: unknown): Contract {
-  const fields = object(change, "the change", ["goal", "efforts", "decisions"]);
+  const fields = object(change, "the change", ["goal", "efforts", "decisions", "note"]);
   const efforts = [...contract.efforts];
   if (fields.efforts !== undefined) {
     for (const [index, effort] of effortList(fields.efforts).entries()) {
@@ -206,11 +217,20 @@ export function apply(contract: Contract, change: unknown): Contract {
           const decision = object(value, path, ["decision", "why", "effort"]);
           return { at: today(), ...decision };
         });
+  if (fields.note !== undefined && typeof fields.note !== "string")
+    throw new Error("note must be a string");
+  const note =
+    fields.note === undefined
+      ? contract.note
+      : fields.note.trim()
+        ? { at: new Date().toISOString(), text: fields.note }
+        : undefined;
   return validate({
     ...contract,
     goal: fields.goal ?? contract.goal,
     efforts,
     decisions: [...contract.decisions, ...added],
+    note,
   });
 }
 
@@ -221,7 +241,14 @@ function today(): string {
 }
 
 export function validate(value: unknown): Contract {
-  const fields = object(value, "contract", ["version", "project", "goal", "efforts", "decisions"]);
+  const fields = object(value, "contract", [
+    "version",
+    "project",
+    "goal",
+    "efforts",
+    "decisions",
+    "note",
+  ]);
   if (fields.version !== 1) throw new Error("version must be 1");
   if (typeof fields.goal !== "string") throw new Error("goal must be a string");
   return {
@@ -230,6 +257,7 @@ export function validate(value: unknown): Contract {
     goal: fields.goal,
     efforts: effortList(fields.efforts),
     decisions: list(fields.decisions, "decisions").map(decisionAt),
+    ...(fields.note === undefined ? {} : { note: savedNote(fields.note) }),
   };
 }
 
@@ -300,6 +328,13 @@ function decisionAt(value: unknown, index: number): Decision {
     why: text(fields.why, `${path}.why`),
     ...(fields.effort === undefined ? {} : { effort: text(fields.effort, `${path}.effort`) }),
   };
+}
+
+function savedNote(value: unknown): Note {
+  const fields = object(value, "note", ["at", "text"]);
+  const at = text(fields.at, "note.at");
+  if (Number.isNaN(Date.parse(at))) throw new Error("note.at must be a date and time");
+  return { at, text: text(fields.text, "note.text") };
 }
 
 /** The rules of `git check-ref-format --branch`. */
