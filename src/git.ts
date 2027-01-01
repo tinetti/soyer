@@ -28,7 +28,8 @@ async function gitWithin(
   const result = await run(["git", ...args], { cwd, timeoutMs });
   if (result.code === 0) return result.stdout;
   const reason = result.timedOut ? "timed out" : result.stderr.trim();
-  throw new Error(`git ${args[0]} failed in ${cwd}: ${reason}`);
+  const command = args[0] === "-c" ? args[2] : args[0];
+  throw new Error(`git ${command} failed in ${cwd}: ${reason}`);
 }
 
 /** The main checkout that cwd belongs to, or null outside a git repo. */
@@ -105,12 +106,6 @@ export async function headOf(worktree: string): Promise<string> {
   return (await git(worktree, "rev-parse", "--verify", "HEAD")).trimEnd();
 }
 
-/** Whether a worktree has uncommitted changes or untracked files, whatever its settings hide. */
-export async function hasChanges(worktree: string): Promise<boolean> {
-  const args = ["--porcelain", "--untracked-files=normal", "--ignore-submodules=none"];
-  return (await git(worktree, "status", ...args)) !== "";
-}
-
 /** Makes git ignore .worktrees/ without touching any file of the project. */
 export async function ignoreWorktrees(root: string): Promise<void> {
   const ignored = await run(["git", "check-ignore", "-q", ".worktrees/"], { cwd: root });
@@ -143,9 +138,10 @@ export async function addWorktree(
   await gitWithin(CHECKOUT_LIMIT_MS, root, "worktree", "add", "-q", ...args);
 }
 
-/** Fails if the worktree has uncommitted changes. */
+/** Fails if the worktree has uncommitted changes or untracked files, whatever its settings hide. */
 export async function removeWorktree(root: string, path: string): Promise<void> {
-  await gitWithin(CHECKOUT_LIMIT_MS, root, "worktree", "remove", path);
+  const shown = ["-c", "status.showUntrackedFiles=normal"];
+  await gitWithin(CHECKOUT_LIMIT_MS, root, ...shown, "worktree", "remove", path);
 }
 
 /** The commit that new branches start from: origin's default branch as it is now. */

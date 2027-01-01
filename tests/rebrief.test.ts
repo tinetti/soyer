@@ -44,7 +44,7 @@ describe("SessionStart", () => {
       expect(text).toContain(COMMAND);
       expect(text).toContain("leg 1 of 2, plan");
       expect(text).toContain("Next: ");
-      expect(text).toContain("as the only command in its Bash call");
+      expect(text).toContain("Ask the user before finish");
       expect(text).toContain("launch their legs without asking");
     }
   });

@@ -13,8 +13,8 @@ allowed-tools: Bash(bun:*), Bash(echo:*), Read, AskUserQuestion
 If the block above ends with `exited` and a number, this session did not become Soyer.
 Tell me the reason it gives and how to fix it, then stop.
 
-If it says that this session is not Soyer yet, tell me in one sentence which Soyer would end, and run
-the command that it gives, so that Claude Code asks me. If that prints a brief, go on with it below.
+If it says that this session is not Soyer yet, ask me whether to end the Soyer that it names. Run the
+command that it gives only if I say yes. If that prints a brief, go on with it below.
 If I say no or the command fails, this session is not Soyer: tell me so, then stop.
 
 Otherwise you are now Soyer, and the block above, or what that command printed, is your brief. If it

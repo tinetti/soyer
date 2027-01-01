@@ -1,5 +1,5 @@
 {
-  "description": "Soyer: re-briefs and names the Soyer session, asks before takeovers, finishing, merges and worktree deletion, follows its cooks, and tells them who Soyer is",
+  "description": "Soyer: re-briefs and names the Soyer session, follows its cooks, and tells them who Soyer is",
   "hooks": {
     "SessionStart": [
       {
@@ -80,16 +80,6 @@
       }
     ],
     "PreToolUse": [
-      {
-        "matcher": "Bash|ExitWorktree",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh\"",
-            "timeout": 60
-          }
-        ]
-      },
       {
         "matcher": "AskUserQuestion",
         "hooks": [

@@ -33,7 +33,7 @@ A session that started before Soyer was installed or updated becomes a cook at i
 
 ## Taking over
 
-A tmux session has one Soyer, and so does a project. `/soyer:soyer` makes the session you type it in Soyer, and replaces any other that is in the way. If that would end a running Claude session, Claude Code's approval box comes up first and names the Soyer that would end: its project, pane and window. Nothing changes before your yes. After a no, the old Soyer stays and the new session does not become Soyer. Once you approve, it takes up to 10 seconds:
+A tmux session has one Soyer, and so does a project. `/soyer:soyer` makes the session you type it in Soyer, and replaces any other that is in the way. If that would end a running Claude session, the new session asks you first and names the Soyer that would end: its project, pane and window. Nothing changes before your yes. After a no, the old Soyer stays and the new session does not become Soyer. Once you agree, it takes up to 10 seconds:
 
 - The old Soyer's Claude session exits, even if it is busy. Its pane stays open, and `claude --resume` in the project's folder brings its conversation back, as a cook. If its window was called `Soyer`, and the pane does not go back to a shell, the window is now called `Previous Soyer`. At its next prompt, the resumed session is renamed from `Soyer (<project>)` to `Previous Soyer (<project>)`.
 - Its background wait ends. News that it had not reported yet goes to the new Soyer.
@@ -271,21 +271,18 @@ Soyer has the top row, and is in neither count. The cursor starts on the cook th
 - The key stays when Soyer exits or moves. To remove it, run `tmux unbind-key S`. Soyer binds it again when it next starts.
 - With tmux's status line off, there is no count, and the list does not open either.
 
-## Approvals
+## What Soyer asks you
 
-In a project with a Soyer plan, Claude Code asks you before any session, not only Soyer:
+Soyer is told to ask you, in its own pane, before it:
 
-- finishes an effort, unless you [turned that off](#settings) and its PR is merged. It shows the goal, the PR and what the cook on each leg last said
-- turns on one of Soyer's [settings](#settings) through the shell, in any project. Typing `/soyer:config` yourself does not ask
-- makes itself Soyer through the shell, in any project. Typing `/soyer:soyer` yourself asks only if it would end a running Soyer
-- merges a pull request, with `gh pr merge` or the merge endpoint through `gh api`. It shows which PR, its checks and size, and what the cooks on it last said
-- deletes a worktree, with `git worktree remove`, `rm -r` under `.worktrees/`, or the `ExitWorktree` tool
+- finishes an effort, unless you [turned that off](#settings) and its PR is merged
+- merges a pull request or deletes a worktree that you did not ask it to
+- relaunches a cook that exited
+- ends a running Soyer to take its place
 
 Starting an effort and launching its legs do not ask, because they delete nothing.
 
-This holds for the actions above in auto mode, and for commands you have allow-listed. In `bypassPermissions` and `dontAsk` modes, where Claude Code would not ask, they are denied, apart from a `finish` that your settings allow. To replace a running Soyer from such a session, quit the old one first, then type `/soyer:soyer` again.
-
-**This is a guardrail, not a security boundary.** It recognises these forms of the commands. A script, an alias or another tool that merges or deletes is not caught. If the check itself fails, the call is blocked.
+**These are instructions, not a block.** Soyer adds no approval boxes of its own, so nothing stops a session that ignores them, and other sessions are not told them. What Claude Code asks depends on your permission mode and rules. To always be asked about a command, add a rule to `permissions.ask` in your Claude Code settings, such as `Bash(gh pr merge:*)`.
 
 ## Settings
 
@@ -295,16 +292,11 @@ This holds for the actions above in auto mode, and for commands you have allow-l
 | -------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `auto-finish-merged` | Once an effort's PR is merged, Soyer finishes it without asking: it removes the worktree and closes its panes |
 
-It is off until you turn it on. Even then, Soyer's approval box comes up, and says why, if:
+It is off until you turn it on. Even then, `finish` refuses if the worktree has uncommitted changes or untracked files, or is not on its branch. Commits made after the merge stay on the branch, which is kept.
 
-- GitHub cannot be reached, or does not say that the PR is merged
-- the worktree is at another commit than the last one of the merged PR, or is not on its branch
-- the worktree has uncommitted changes or untracked files
-- `finish` is not the only command in the call
+**Files that git ignores, such as `.env.local`, are deleted with the worktree, and with this setting on nobody asks you first.**
 
-**Files that git ignores, such as `.env.local`, are deleted with the worktree, and with this setting on nobody asks you first.** The branch is kept.
-
-The setting only takes Soyer's own question away. Claude Code may still ask, depending on your permission mode and rules. A session that edits the settings file directly is not caught.
+The setting only takes Soyer's own question away. Claude Code may still ask, depending on your permission mode and rules.
 
 ## Prerequisites
 
