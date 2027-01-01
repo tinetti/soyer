@@ -6,7 +6,7 @@ import { addPane, openWindow, reusePane, type Worker } from "./layout.ts";
 import { renderLeadPrompt } from "./lead.ts";
 import { leadName, sessionName } from "./names.ts";
 import { overlapWarnings } from "./overlap.ts";
-import { renderDecisions } from "./render.ts";
+import { ASKING, renderDecisions } from "./render.ts";
 import { deriveState, type EffortView, findEffort } from "./state.ts";
 import { isLead, isOrchestrator, listPanes, liveLead, ownPane, type Pane } from "./tmux.ts";
 
@@ -244,6 +244,7 @@ function renderBrief(contract: Contract, effort: Effort, number: number): string
     leg.prompt,
     ...renderDecisions(contract, effort),
     `The leg is done when this command, run from the top of the worktree, exits 0:\n\n${leg.check}`,
+    ASKING,
     "Do only this leg. When it is done, or if you are stuck, say so and stop.",
   ];
   return `${sections.join("\n\n")}\n`;

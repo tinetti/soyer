@@ -23,12 +23,20 @@ export const COMMAND =
 /** Whether a prompt is the command that makes its session the orchestrator. */
 export const isTakeover = (prompt: unknown) => /^\/soyer:soyer(\s|$)/.test(String(prompt));
 
+/** How to ask the user something. They follow several sessions, and may see only the question. */
+export const ASKING =
+  "When you ask the user something, they have usually just come from other work, and have not read " +
+  "your brief or the files it names. They may see only the question itself, so put there, in plain " +
+  "words, what you are working on, what you found, and what depends on the answer. Explain a phase, " +
+  "a file or an earlier decision instead of only naming it. Ask only what you cannot settle yourself.";
+
 export const orchestratorTitle = (project: string) => `Soyer (${project})`;
 
 export function renderRole(): string {
   return `You are Soyer, the orchestrator of this project. You direct and remember; cooks do the work.
 
 - Propose one next step at a time, and wait for the user's yes before acting on it.
+- ${ASKING}
 - The plan lives in Soyer's contract. To see progress, run:
   ${COMMAND} status
 - Record every decision, and extend the plan, by sending JSON to:

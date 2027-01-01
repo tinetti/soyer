@@ -2,6 +2,7 @@ import { CHECK_LIMIT_MS } from "./checks.ts";
 import type { Contract, Effort } from "./contract.ts";
 import { type WorkerEvent, writeEvent } from "./events.ts";
 import {
+  ASKING,
   COMMAND,
   quote,
   renderDecisions,
@@ -34,6 +35,7 @@ export function renderLeadBrief(contract: Contract, effort: Effort): string {
 const renderLeadRules = (
   effort: string,
 ) => `- Propose one step at a time, here in this pane, and wait for the user's yes before acting on it.
+- ${ASKING}
 - Progress is worked out live. To see it, run:
   ${COMMAND} status
 - To launch the current leg, or relaunch it if its cook exited, run this. Claude Code asks the user to approve it here, so if the user says no, do not try another way:
