@@ -8,8 +8,8 @@ Soyer launches a cook only after you approve it. When a cook stops, its work is 
 
 - A plan has **efforts**, one per branch. Each effort has **legs**, done in order.
 - Each leg has a **check**: a shell command, run in the effort's worktree, that exits 0 once the leg is done. The current leg is the first one whose check does not pass.
-- The plan is stored in `.soyer/contract.json` in the main checkout, and git ignores it. Progress is currently worked out each time from git, GitHub, tmux and the checks, so it stays right when you merge a PR or close a pane yourself.
-- Storing progress is encouraged where it makes Soyer faster or more useful, such as keeping check and PR results for a status board. Refresh what is stored when the work changes, and show its age when it may be out of date.
+- The plan is stored in `.soyer/contract.json` in the main checkout, and git ignores it. Before Soyer decides anything, it works progress out afresh from git, GitHub, tmux and the checks, so it stays right when you merge a PR or close a pane yourself.
+- The last result of each check and the last known PR of each effort are kept in `.soyer/progress/`, only so that [the plan and its cooks](#the-plan-and-its-cooks) show at once. They are refreshed when a cook stops and when you open that list. Deleting the folder is safe: the checks run again, and nothing else is lost.
 
 ## Cooks
 
@@ -149,36 +149,60 @@ You see it from every window of that tmux session, and it is up to date within 5
 - Your tmux config file is not changed, nor the status line of other tmux sessions. If another tmux session takes over, this one gets its status line back. When Soyer only exits, the count stays, because the cooks go on.
 - If it says `Soyer: count stopped`, for example after an update, run `/clear` in Soyer's pane or `/soyer:soyer` again.
 
-## The list of cooks
+## The plan and its cooks
 
-Press your tmux prefix and then `S`, in any window of Soyer's tmux session, to see who needs you and go there:
+Press your tmux prefix and then `S`, in any window of Soyer's tmux session, to see who needs you and how far the plan is, and to go to a cook:
 
 ```
-Soyer: my-app                     2 need you · 1 running
+Soyer: my-app                     1 need you · 1 running
 
 NEEDS YOU
-> ! feat-login / 3 build   asked a question        4m
-  ! window editor          stopped                 1m
-  · fix-cache / 2 tests    check failed · seen    12m
+> ! feat-login / 3 build   asked a question           4m
 
-COOKS
-    feat-export / lead     waiting for its legs
-    feat-export / 1 plan   working
+PLAN                                      checked 2m ago
+  feat-login               no PR
+    ✓ 1 design
+    ✓ 2 tests
+    ! 3 build              asked a question
+    ○ 4 pr
+  fix-cache                PR #42 open
+    ✓ 1 repro
+    ▸ 2 tests              working
+  feat-search              not started
+    ○ 1 plan
+  ✓ feat-export            PR #40 merged
+
+OTHER COOKS
+    old-effort / 1 plan    done
 
 OPENED BY HAND
     window notes           open
 
-Enter go to pane   Esc close
+Enter go to pane   r refresh   Esc close
 ```
 
-It lists the same cooks as the count, and is up to date within a second or two. The cook that has waited longest comes first, so prefix, `S`, Enter takes you to it. One that you have visited stays listed as `seen`.
+The cook that has waited longest comes first, so prefix, `S`, Enter takes you to it. One that you have visited stays listed as `seen`. Then comes the plan in its own order, with a lead on its effort's line. Cooks whose effort or leg is not in the plan any more, or whose effort is merged, are under `OTHER COOKS`. What the cooks do is up to date within a second or two.
 
-| Key                   | What it does                                           |
-| --------------------- | ------------------------------------------------------ |
-| Up, Down, `k`, `j`    | Move to another cook                                   |
-| Enter                 | Go to its pane, also in another window or tmux session |
-| Escape, `q`, `Ctrl-C` | Close the list                                         |
+| Mark | The leg                                                    |
+| ---- | ---------------------------------------------------------- |
+| `✓`  | is done: its check passed                                  |
+| `▸`  | is the current one                                         |
+| `!`  | has a cook that needs you                                  |
+| `○`  | is to come                                                 |
+| `?`  | has not been checked yet, which the refresh is about to do |
 
+| Key                   | What it does                                                      |
+| --------------------- | ----------------------------------------------------------------- |
+| Up, Down, `k`, `j`    | Move to another cook, or scroll if there is none in view that way |
+| Enter                 | Go to its pane, also in another window or tmux session            |
+| `r`                   | Look up the PRs and check the current legs again                  |
+| Escape, `q`, `Ctrl-C` | Close the list, and stop the checks that it started               |
+
+- **The plan shows saved results first**, and `checked 2m ago` is the age of the oldest one on show. Opening the list looks up every PR, and runs a check again only if the leg's command or the worktree's commit has changed since, or if it has no result yet. `r` also runs the check of each current leg again. A leg that passed is not checked again before the next commit, so `/soyer:status`, which runs every check, may know better.
+- No check runs while a cook works on that effort. Its own check runs when it stops, and the list shows the result.
+- All checks of a refresh share 60 seconds. One that takes longer shows as `check did not finish`.
+- These checks run with the environment of your tmux server, not that of the cook. If one fails only here, a tool may be missing from that `PATH`.
+- If GitHub, git or the plan cannot be read, the list says why and shows what it has.
 - **The key belongs to your whole tmux server.** It works in the tmux session of every Soyer. In the others it only says that Soyer is not running there.
 - If you use prefix `S` for something else, Soyer leaves it alone, and tells you the command that binds another key.
 - The key stays when Soyer exits or moves. To remove it, run `tmux unbind-key S`. Soyer binds it again when it next starts.

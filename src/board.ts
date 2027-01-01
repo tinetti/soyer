@@ -4,7 +4,7 @@ import { exists } from "./processes.ts";
 import { isLead, type Pane, tagPane, type TmuxClient } from "./tmux.ts";
 
 /** Why a cook needs the user. The codes are kept in tags. */
-const REASONS = {
+export const REASONS = {
   question: "asked a question",
   permission: "wants permission",
   dialog: "shows a dialog",

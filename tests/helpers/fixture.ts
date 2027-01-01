@@ -32,12 +32,15 @@ delete process.env.TMUX_PANE;
 
 const GH_STUB = `#!/bin/sh
 stub="$(dirname "$0")/../stub"
+echo "$*" >> "$stub/gh-calls"
 if [ -f "$stub/gh-fails" ]; then cat "$stub/gh-fails" >&2; exit 1; fi
 case "$1 $2" in
   "auth status") exit 0 ;;
   "pr list")
     while [ $# -gt 0 ]; do [ "$1" = --head ] && head="$2"; shift; done
-    file="$stub/pr-$(printf %s "$head" | tr / -).json"
+    name="$(printf %s "$head" | tr / -)"
+    [ -f "$stub/gh-hangs-$name" ] && exec sleep 60
+    file="$stub/pr-$name.json"
     if [ -f "$file" ]; then cat "$file"; else echo "[]"; fi ;;
   *) echo "stub gh: unexpected $*" >&2; exit 1 ;;
 esac
@@ -138,6 +141,10 @@ export interface Fixture {
   writeContract(contract: Partial<Contract>): void;
   setPr(branch: string, state: "OPEN" | "MERGED" | "CLOSED"): void;
   failGh(message: string | null): void;
+  /** Makes gh hang when it is asked about a branch, or not. */
+  hangGh(branch: string, hangs?: boolean): void;
+  /** How often gh was asked about a branch. */
+  ghCalls(branch: string): number;
   /** Replaces PATH with only the named tools and the basic ones that scripts use. */
   restrictPath(tools: string[]): void;
   exec(argv: string[], options?: ExecOptions): Output;
@@ -470,6 +477,17 @@ export function createFixture(name = "demo"): Fixture {
       const file = join(stub, "gh-fails");
       if (message === null) rmSync(file, { force: true });
       else writeFileSync(file, message);
+    },
+    hangGh(branch, hangs = true) {
+      const file = join(stub, `gh-hangs-${branch.replaceAll("/", "-")}`);
+      if (hangs) writeFileSync(file, "");
+      else rmSync(file, { force: true });
+    },
+    ghCalls(branch) {
+      const file = join(stub, "gh-calls");
+      if (!existsSync(file)) return 0;
+      const calls = readFileSync(file, "utf8").split("\n");
+      return calls.filter((call) => call.startsWith(`pr list --head ${branch} `)).length;
     },
     restrictPath(tools) {
       const only = join(root, "only");

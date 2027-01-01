@@ -7,7 +7,7 @@ import {
   boardRows,
   type BoardRow,
   keepCursor,
-  moveCursor,
+  move,
   renderBoard,
 } from "../src/render-board.ts";
 import {
@@ -26,7 +26,8 @@ setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
 
 const NOW = 1_000_000;
-const HELP = "Enter go to pane   Esc close";
+const HELP = "Enter go to pane   r refresh   Esc close";
+const SHORT_HELP = "Enter go  r refresh  Esc close";
 
 const waiting = (text: string, since: number, seen = false): CookStatus => ({
   kind: "needs",
@@ -179,10 +180,12 @@ describe("the cursor", () => {
 
   test("moves over cooks only, and stops at the ends", () => {
     const list = rows("%1", "%2", "%3");
-    expect(moveCursor(list, "%1", 1)).toBe("%2");
-    expect(moveCursor(list, "%3", 1)).toBe("%3");
-    expect(moveCursor(list, "%1", -1)).toBe("%1");
-    expect(moveCursor(rows(), undefined, 1)).toBeUndefined();
+    const from = (cursor: string | undefined, by: 1 | -1, of = list) =>
+      move(of, 24, { cursor, scroll: 0 }, by);
+    expect(from("%1", 1)).toEqual({ cursor: "%2", scroll: 0 });
+    expect(from("%3", 1)).toEqual({ cursor: "%3", scroll: 0 });
+    expect(from("%1", -1)).toEqual({ cursor: "%1", scroll: 0 });
+    expect(from(undefined, 1, rows())).toEqual({ cursor: undefined, scroll: 0 });
   });
 
   test("starts at the first cook, follows its pane and else stays near", () => {
@@ -196,8 +199,8 @@ describe("the cursor", () => {
 });
 
 test("keys are read from whole, joined and split input", () => {
-  expect(parseKeys("\x1b[A\x1bOBkj\rq\x03")).toEqual({
-    keys: ["up", "down", "up", "down", "enter", "close", "close"],
+  expect(parseKeys("\x1b[A\x1bOBkj\rrq\x03")).toEqual({
+    keys: ["up", "down", "up", "down", "enter", "refresh", "close", "close"],
     rest: "",
   });
   // Typed before the terminal was set up.
@@ -304,7 +307,8 @@ test("the popup shows the project's own name once it has read the plan", async (
   const client = fx.attachClient();
   client.keys("C-b", "S");
   await showsOnScreen(client, "Soyer: My App");
-  expect(client.screen()).toContain("There are no cooks");
+  expect(client.screen()).toMatch(/feat-a +PR unknown|feat-a +not started/);
+  expect(client.screen()).not.toContain("There are no cooks");
   client.keys("Enter");
   await Bun.sleep(300);
   expect(client.screen()).toContain(HELP);
@@ -395,12 +399,13 @@ test("the popup follows its cooks, and a refresh keeps how long one has waited",
 
   // It changes its section, and the cursor goes with it.
   fx.tag(first, { state: "working", need: "", since: "" });
-  await showsOnScreen(client, "COOKS");
+  await showsOnScreen(client, "OTHER COOKS");
   await cursorAt(client, "feat-a / 1 plan");
   fx.tmux("kill-pane", "-t", first);
   await cursorAt(client, "feat-b / 1 plan");
   fx.tmux("kill-pane", "-t", second);
-  await showsOnScreen(client, "There are no cooks");
+  await until("no cook is left", () => !client.screen().includes("feat-b"), 5000);
+  expect(client.screen()).toContain("The plan has no efforts yet");
 });
 
 test("a pane that closes just before Enter is reported", async () => {
@@ -434,7 +439,7 @@ test("the popup fits itself to a terminal that shrinks", async () => {
     },
     5000,
   );
-  await showsOnScreen(client, HELP);
+  await showsOnScreen(client, SHORT_HELP);
 });
 
 test("the popup ends with its client, and when Soyer leaves the session", async () => {

@@ -3,7 +3,8 @@ import type { NeedCode } from "./board.ts";
 import { CHECK_LIMIT_MS, type CheckResult, runCheck } from "./checks.ts";
 import { load } from "./contract.ts";
 import { type WorkerEvent, writeEvent } from "./events.ts";
-import { worktrees } from "./git.ts";
+import { headOf, worktrees } from "./git.ts";
+import { saveCheck } from "./progress.ts";
 import { findWorktree } from "./state.ts";
 import { changeState, listPanes } from "./tmux.ts";
 
@@ -110,7 +111,14 @@ async function check(job: Job, timeoutMs: number): Promise<Problem | null> {
     if (!effort || !leg) throw new Error("the leg is no longer in the plan");
     const worktree = findWorktree(job.root, effort, await worktrees(job.root));
     if (!worktree) throw new Error(`no worktree has ${effort.branch} checked out`);
-    return describe(await runCheck(leg, worktree.path, timeoutMs));
+    // Without the commit, nobody could tell later whether the result is out of date.
+    const commit = await headOf(worktree.path).catch(() => null);
+    const result = await runCheck(leg, worktree.path, timeoutMs);
+    if (commit !== null)
+      saveCheck(job.root, effort.id, leg.id, {
+        ...{ check: leg.check, commit, result: result.kind, at: Date.now() },
+      });
+    return describe(result);
   } catch (error) {
     const reason = error instanceof Error ? error.message : error;
     return { code: "check-broken", text: `its check could not run: ${reason}` };

@@ -7,6 +7,8 @@ export interface RunOptions {
   tailBytes?: number;
   /** Kill anything the command left running when it exits. */
   killLeftovers?: boolean;
+  /** Kills the command, and anything it started, once nobody needs the result any more. */
+  signal?: AbortSignal;
 }
 
 export interface RunResult {
@@ -19,7 +21,9 @@ export interface RunResult {
 
 /** Runs a command in its own process group with stdin closed. Never throws. */
 export function run(argv: [string, ...string[]], options: RunOptions = {}): Promise<RunResult> {
-  const { cwd, timeoutMs = 10_000, tailBytes, killLeftovers = false } = options;
+  const { cwd, timeoutMs = 10_000, tailBytes, killLeftovers = false, signal } = options;
+  if (signal?.aborted)
+    return Promise.resolve({ code: -1, stdout: "", stderr: "", timedOut: false });
   return new Promise((resolve) => {
     const [command, ...args] = argv;
     const child = spawn(command, args, {
@@ -42,14 +46,18 @@ export function run(argv: [string, ...string[]], options: RunOptions = {}): Prom
     };
     const finish = (code: number, timedOut = false, error = "") => {
       clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
       resolve({ code, stdout: stdout.text(), stderr: stderr.text() + error, timedOut });
     };
-    const timer = setTimeout(() => {
+    const stop = (timedOut: boolean) => {
       killGroup();
       child.stdout.destroy();
       child.stderr.destroy();
-      finish(-1, true);
-    }, timeoutMs);
+      finish(-1, timedOut);
+    };
+    const abort = () => stop(false);
+    const timer = setTimeout(() => stop(true), timeoutMs);
+    signal?.addEventListener("abort", abort);
 
     child.on("error", (error) => finish(127, false, error.message));
     child.on("exit", () => {
