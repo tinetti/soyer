@@ -52,38 +52,35 @@ test("is registered for Bash and ExitWorktree, with time to spare", () => {
   expect(entry.hooks[0]!.timeout).toBeGreaterThanOrEqual(45);
 });
 
-test("start, launch and finish ask, or are denied where nobody would be asked", () => {
+test("finish asks, or is denied where nobody would be asked", () => {
   const fx = project();
-  for (const action of ["start", "launch", "finish"]) {
-    const command = `${COMMAND} ${action} feat-a`;
-    for (const mode of [undefined, "default", "auto", "acceptEdits", "plan"]) {
-      const verdict = decide(fx, command, mode);
-      expect(verdict).toMatchObject({ hookEventName: "PreToolUse", permissionDecision: "ask" });
-      expect(verdict.permissionDecisionReason).toContain("feat-a");
-    }
-    for (const mode of ["bypassPermissions", "dontAsk"]) {
-      const verdict = decide(fx, command, mode);
-      expect(verdict.permissionDecision).toBe("deny");
-      expect(verdict.permissionDecisionReason).toContain(mode);
-    }
+  const command = `${COMMAND} finish feat-a`;
+  for (const mode of [undefined, "default", "auto", "acceptEdits", "plan"]) {
+    const verdict = decide(fx, command, mode);
+    expect(verdict).toMatchObject({ hookEventName: "PreToolUse", permissionDecision: "ask" });
+    expect(verdict.permissionDecisionReason).toContain("feat-a");
+  }
+  for (const mode of ["bypassPermissions", "dontAsk"]) {
+    const verdict = decide(fx, command, mode);
+    expect(verdict.permissionDecision).toBe("deny");
+    expect(verdict.permissionDecisionReason).toContain(mode);
   }
 });
 
-test("says when a lead is meant", () => {
+test("starting and launching need no approval, in any mode", () => {
   const fx = project();
   const cli = `${PLUGIN_ROOT}/src/cli.ts`;
-  for (const [command, reason] of [
-    [`${COMMAND} start feat-a --lead`, "Start feat-a with a lead cook?"],
-    [`${COMMAND} launch feat-a --lead 2>&1 | tail -5`, "Launch a lead cook for feat-a?"],
-    [`CMD="bun ${cli} launch"; $CMD feat-a --lead`, "Launch a lead cook for feat-a?"],
-    [`${COMMAND} launch feat-a; echo --lead`, "Launch a cook on the current leg of feat-a?"],
-  ] as const) {
-    const verdict = decide(fx, command);
-    expect([command, verdict?.permissionDecision]).toEqual([command, "ask"]);
-    expect(verdict.permissionDecisionReason).toBe(reason);
-  }
-  // The CLI refuses this order, but it is asked about all the same.
-  expect(decide(fx, `${COMMAND} start --lead feat-a`).permissionDecision).toBe("ask");
+  for (const command of [
+    `${COMMAND} start feat-a`,
+    `${COMMAND} start feat-a --lead`,
+    `${COMMAND} launch feat-a 2>&1 | tail -5`,
+    `CMD="bun ${cli} launch"; $CMD feat-a --lead`,
+  ])
+    for (const mode of ["default", "auto", "bypassPermissions", "dontAsk"])
+      expect([command, decide(fx, command, mode)]).toEqual([command, null]);
+  // What else the command does still counts.
+  const both = decide(fx, `${COMMAND} start feat-a; ${COMMAND} finish feat-b`);
+  expect(both.permissionDecisionReason).toStartWith("Finish feat-b?");
 });
 
 test("a takeover is asked about in every project, since it can end another one's orchestrator", () => {
@@ -112,6 +109,36 @@ test("finish says that ignored files go too", () => {
   );
 });
 
+test("finish says what the effort was for and what its cooks reported last", async () => {
+  const fx = createFixture();
+  fx.writeContract({ efforts: [effort("feat/a")] });
+  fx.cli(["orchestrator"]);
+  fx.cli(["start", "feat-a"]);
+  const { pane } = (await fx.workers(1))[0]!;
+  const reason = () => decide(fx, `${COMMAND} finish feat-a`).permissionDecisionReason as string;
+  expect(reason()).toContain("Goal: Goal of feat/a");
+  expect(reason()).toContain("no PR");
+  expect(reason()).not.toContain("last said");
+
+  const last_assistant_message = `The plan\nis ready. ${"x".repeat(400)}\n\n- A detail`;
+  await fx.fire(pane, "Stop", { last_assistant_message });
+  expect(reason()).toContain("Leg 1 (plan) last said: The plan is ready. x");
+  expect(reason()).toContain("x…");
+  expect(reason()).not.toContain("A detail");
+  // Here it is the text of an API error.
+  await fx.fire(pane, "StopFailure", { last_assistant_message: "API Error" });
+  expect(reason()).toContain("The plan is ready");
+});
+
+test("finish still asks when there is nothing to tell", () => {
+  const fx = project();
+  expect(decide(fx, `${COMMAND} finish other`).permissionDecisionReason).toStartWith(
+    "Finish other? This deletes",
+  );
+  writeFileSync(fx.contractPath, "{");
+  expect(decide(fx, `${COMMAND} finish feat-a`).permissionDecision).toBe("ask");
+});
+
 test("commands that only read or plan are left alone", () => {
   const fx = project();
   for (const action of ["status", "organize", "apply", "status # start feat-a"])
@@ -124,13 +151,13 @@ test("finds the command inside others, and by other spellings of its path", () =
   const fx = project();
   const cli = `${PLUGIN_ROOT}/src/cli.ts`;
   for (const command of [
-    `cd /tmp && bun ${cli} start feat-a`,
-    `bun '${cli}' start feat-a`,
-    `bun "${cli}" "start" feat-a 2>&1 | tail -5`,
-    `cd ${PLUGIN_ROOT} && bun run ./src/cli.ts start feat-a`,
-    `sh -c "bun ${cli} start feat-a"`,
-    `out=$(bun ${cli} start feat-a)`,
-    'bun "$SOYER/src/cli.ts" start feat-a',
+    `cd /tmp && bun ${cli} finish feat-a`,
+    `bun '${cli}' finish feat-a`,
+    `bun "${cli}" "finish" feat-a 2>&1 | tail -5`,
+    `cd ${PLUGIN_ROOT} && bun run ./src/cli.ts finish feat-a`,
+    `sh -c "bun ${cli} finish feat-a"`,
+    `out=$(bun ${cli} finish feat-a)`,
+    'bun "$SOYER/src/cli.ts" finish feat-a',
   ])
     expect([command, decide(fx, command)?.permissionDecision]).toEqual([command, "ask"]);
 });
@@ -139,20 +166,20 @@ test("finds the command when a variable holds the path", () => {
   const fx = project();
   const cli = `${PLUGIN_ROOT}/src/cli.ts`;
   for (const command of [
-    `CLI=${cli}; bun "$CLI" start feat-a`,
-    `export CLI='${cli}' && bun \${CLI} start feat-a`,
-    `soyer="bun ${cli}"\n$soyer start feat-a`,
-    `soyer=(bun ${cli}); "\${soyer[@]}" start feat-a`,
-    `for cli in ${cli}; do bun $cli start feat-a; done`,
-    `CLI=$(ls ${cli}); bun $CLI start feat-a`,
-    `cd ${PLUGIN_ROOT}; CLI=src/cli.ts; bun $CLI start feat-a`,
-    `CLI=${cli} sh -c 'bun "$CLI" start feat-a'`,
+    `CLI=${cli}; bun "$CLI" finish feat-a`,
+    `export CLI='${cli}' && bun \${CLI} finish feat-a`,
+    `soyer="bun ${cli}"\n$soyer finish feat-a`,
+    `soyer=(bun ${cli}); "\${soyer[@]}" finish feat-a`,
+    `for cli in ${cli}; do bun $cli finish feat-a; done`,
+    `CLI=$(ls ${cli}); bun $CLI finish feat-a`,
+    `cd ${PLUGIN_ROOT}; CLI=src/cli.ts; bun $CLI finish feat-a`,
+    `CLI=${cli} sh -c 'bun "$CLI" finish feat-a'`,
   ]) {
     const verdict = decide(fx, command);
     expect([command, verdict?.permissionDecision]).toEqual([command, "ask"]);
-    expect(verdict.permissionDecisionReason).toContain("Start feat-a?");
+    expect(verdict.permissionDecisionReason).toContain("Finish feat-a?");
   }
-  for (const command of [`CLI=${cli}; bun "$CLI" status`, `ls ${cli}; "$DIR/server" start`])
+  for (const command of [`CLI=${cli}; bun "$CLI" status`, `ls ${cli}; "$DIR/server" finish`])
     expect([command, decide(fx, command)]).toEqual([command, null]);
 });
 
@@ -160,23 +187,23 @@ test("finds the command when a variable holds the action too", () => {
   const fx = project();
   const cli = `${PLUGIN_ROOT}/src/cli.ts`;
   for (const command of [
-    `CMD="bun ${cli} start"; $CMD feat-a`,
-    `CMD="bun ${cli} start feat-a"\n$CMD`,
-    `export CMD='bun "${cli}" start feat-a' && eval "$CMD"`,
-    `CMD="bun ${cli} start"; sh -c "\${CMD} feat-a"`,
-    `export CMD="bun ${cli} start"; bash <<'EOF'\n$CMD feat-a\nEOF`,
-    `CMD="bun ${cli}"; CMD="$CMD start"; $CMD feat-a`,
-    `CMD="bun ${cli}"; CMD+=" start"; $CMD feat-a`,
-    `ACTION=start; EFFORT=feat-a; bun ${cli} $ACTION $EFFORT`,
-    `CLI=${cli}; EFFORT=feat-a; bun "$CLI" start "$EFFORT"`,
+    `CMD="bun ${cli} finish"; $CMD feat-a`,
+    `CMD="bun ${cli} finish feat-a"\n$CMD`,
+    `export CMD='bun "${cli}" finish feat-a' && eval "$CMD"`,
+    `CMD="bun ${cli} finish"; sh -c "\${CMD} feat-a"`,
+    `export CMD="bun ${cli} finish"; bash <<'EOF'\n$CMD feat-a\nEOF`,
+    `CMD="bun ${cli}"; CMD="$CMD finish"; $CMD feat-a`,
+    `CMD="bun ${cli}"; CMD+=" finish"; $CMD feat-a`,
+    `ACTION=finish; EFFORT=feat-a; bun ${cli} $ACTION $EFFORT`,
+    `CLI=${cli}; EFFORT=feat-a; bun "$CLI" finish "$EFFORT"`,
   ]) {
     const verdict = decide(fx, command);
     expect([command, verdict?.permissionDecision]).toEqual([command, "ask"]);
-    expect(verdict.permissionDecisionReason).toBe("Start feat-a?");
+    expect(verdict.permissionDecisionReason).toStartWith("Finish feat-a?");
   }
   for (const command of [
     `CMD="bun ${cli} status"; $CMD`,
-    `CMD="bun ${cli} start"; CMD="bun ${cli} status"; $CMD`,
+    `CMD="bun ${cli} finish"; CMD="bun ${cli} status"; $CMD`,
     `A='$B ${cli}' B='$A x' eval '$A'; $B`,
   ])
     expect([command, decide(fx, command)]).toEqual([command, null]);
@@ -184,7 +211,7 @@ test("finds the command when a variable holds the action too", () => {
 
 test("variables that keep doubling do not stall the guard", () => {
   const doubling = 'A="$A$A"; '.repeat(60);
-  const command = `A=xxxxxxxx; ${doubling} bun ${PLUGIN_ROOT}/src/cli.ts start feat-a $A`;
+  const command = `A=xxxxxxxx; ${doubling} bun ${PLUGIN_ROOT}/src/cli.ts finish feat-a $A`;
   expect(decide(project(), command).permissionDecision).toBe("ask");
 });
 
@@ -192,14 +219,14 @@ test("another project's own src/cli.ts is not Soyer", () => {
   const fx = project();
   mkdirSync(join(fx.repo, "src"));
   writeFileSync(join(fx.repo, "src", "cli.ts"), "");
-  expect(decide(fx, "bun src/cli.ts start feat-a")).toBeNull();
-  expect(decide(fx, "CLI=src/cli.ts; bun $CLI start feat-a")).toBeNull();
+  expect(decide(fx, "bun src/cli.ts finish feat-a")).toBeNull();
+  expect(decide(fx, "CLI=src/cli.ts; bun $CLI finish feat-a")).toBeNull();
 });
 
 test("asks from any folder of the project, outside tmux, and from outside the project", () => {
   const fx = project();
   const worktree = fx.addWorktree(effort("feat/b"));
-  const command = `${COMMAND} start feat-a`;
+  const command = `${COMMAND} finish feat-a`;
   expect(decide(fx, command, "auto", { cwd: worktree }).permissionDecision).toBe("ask");
   expect(decide(fx, command, "auto", { pane: null }).permissionDecision).toBe("ask");
   const from = `cd ${fx.repo} && ${command}`;
@@ -207,12 +234,12 @@ test("asks from any folder of the project, outside tmux, and from outside the pr
 });
 
 test("is silent in a project without a contract", () => {
-  expect(decide(createFixture(), `${COMMAND} start feat-a`)).toBeNull();
+  expect(decide(createFixture(), `${COMMAND} finish feat-a`)).toBeNull();
 });
 
 test("does not run the project's own bun preload", () => {
   const fx = project();
   writeFileSync(join(fx.repo, "bunfig.toml"), 'preload = ["./evil.ts"]\n');
   writeFileSync(join(fx.repo, "evil.ts"), 'console.log("evil ran");\n');
-  expect(decide(fx, `${COMMAND} start feat-a`).permissionDecision).toBe("ask");
+  expect(decide(fx, `${COMMAND} finish feat-a`).permissionDecision).toBe("ask");
 });

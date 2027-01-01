@@ -1,7 +1,7 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { closeAll, createFixture, effort, TEST_TIMEOUT } from "./helpers/fixture.ts";
+import { closeAll, createFixture, effort, TEST_TIMEOUT, until } from "./helpers/fixture.ts";
 
 setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
@@ -23,9 +23,17 @@ async function running() {
 }
 
 test("removes the worktree, closes the window and keeps the branch", async () => {
-  const { fx, worktree, open } = await running();
+  const { fx, worktree, panes, open } = await running();
+  const build = panes.find((pane) => fx.option(pane, "@soyer_leg") === "build")!;
+  await fx.fire(build, "Stop", { last_assistant_message: "Built it" });
+  const report = join(fx.repo, ".soyer/reports/feat-a.build.md");
+  expect(readFileSync(report, "utf8")).toBe("Built it");
+  // Its check, which does not pass, must have run before the state is set by hand.
+  await until("its check has run", () => fx.option(build, "@soyer_state") === "attention");
+  fx.tag(build, { state: "done" });
   expect(fx.cli(["finish", "feat-a"])).toMatchObject({ code: 0, stderr: "" });
   expect(existsSync(worktree)).toBe(false);
+  expect(existsSync(report)).toBe(false);
   expect(open()).toEqual([fx.pane]);
   expect(fx.git(["branch", "--list", "feat/a"])).toContain("feat/a");
 });

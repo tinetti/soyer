@@ -35,27 +35,21 @@ function project() {
   fx.writeContract({ efforts: [touching("feat/login", "src/"), nav] });
   fx.cli(["orchestrator"]);
   const warning = () => {
-    const input = {
-      tool_name: "Bash",
-      tool_input: { command: "bun src/cli.ts start feat-login" },
-    };
-    const inPlugin = input.tool_input.command.replace(
-      "src/cli.ts",
-      `${import.meta.dir}/../src/cli.ts`,
-    );
-    const { stdout } = fx.hook("PreToolUse", { ...input, tool_input: { command: inPlugin } });
-    return JSON.parse(stdout).hookSpecificOutput.permissionDecisionReason as string;
+    const { code, stdout } = fx.cli(["start", "feat-login"]);
+    expect(code).toBe(0);
+    return stdout;
   };
   return { fx, nav, warning };
 }
 
-test("an unfinished effort is named in the prompt and by start", () => {
+test("start names an unfinished effort that it overlaps", () => {
   const { fx, nav, warning } = project();
-  expect(warning()).toBe("Start feat-login?");
   fx.addWorktree(nav);
-  expect(warning()).toBe("Start feat-login? Overlaps fix-nav: src/nav.ts");
-  const { stdout } = fx.cli(["start", "feat-login"]);
-  expect(stdout).toContain("Overlaps fix-nav: src/nav.ts");
+  expect(warning()).toContain("Overlaps fix-nav: src/nav.ts");
+});
+
+test("an effort that has not started does not count", () => {
+  expect(project().warning()).not.toContain("Overlaps");
 });
 
 test("a branch whose worktree is gone still counts", () => {
@@ -68,12 +62,5 @@ test("a finished effort does not count", () => {
   const { fx, nav, warning } = project();
   fx.addWorktree(nav);
   fx.setPr("fix/nav", "MERGED");
-  expect(warning()).toBe("Start feat-login?");
-  expect(fx.cli(["start", "feat-login"]).stdout).not.toContain("Overlaps");
-});
-
-test("if overlaps cannot be worked out, the prompt says so", () => {
-  const { fx, warning } = project();
-  fx.git(["add", "-f", ".soyer/contract.json"]);
-  expect(warning()).toContain("Start feat-login? Overlaps are unknown");
+  expect(warning()).not.toContain("Overlaps");
 });

@@ -17,7 +17,7 @@ Soyer's first version also leaves gaps that will matter once it is used on real 
 1. One /soyer:soyer makes this pane the only orchestrator of its tmux session and its project, within 10 seconds of the user's approval if that ends a running one; the old orchestrator's Claude session exits and its pane stays.
 2. After a takeover, every cook is told who the orchestrator is and where it sits in the hierarchy: at its next prompt, or after its next tool call if it is busy, and once per change.
 3. One /soyer:organize puts every cook of the tmux session in its place, without restarting a Claude session or moving the user's focus to another pane.
-4. A lead cook can run an effort from its first leg to its last: the user approves each launch in the lead's pane, and Soyer hears only from the lead.
+4. A lead cook can run an effort from its first leg to its last: it launches the legs of the agreed plan without asking and says so in its own pane, and Soyer hears only from the lead.
 5. /soyer:status shows the cooks as a tree, including those opened by hand.
 
 ## Success Criteria
@@ -29,14 +29,14 @@ Soyer's first version also leaves gaps that will matter once it is used on real 
 - [ ] A cook that Soyer launched is refused when it runs /soyer:soyer, and nothing changes — check: `bun test ./tests/takeover-refusal.test.ts` → exits 0
 - [ ] The registered hooks tell a cook the orchestrator's pane and its own place at session start, at its next prompt and after its next tool call, once per change and again after /clear or compaction; one opened by hand hears it with its first prompt, unless that prompt is /soyer:soyer; subagents and claude processes nested in a cook's pane are not registered or told — check: `bun test ./tests/awareness.test.ts` → exits 0
 - [ ] organize gives Soyer its own window and each effort a window with the active leg large on the left and finished legs on the right, and gathers hand-opened cooks in one window; every process keeps its pid, the focused pane stays focused, panes not running Claude stay in their window, and a second run changes nothing — check: `bun test ./tests/organize.test.ts` → exits 0
-- [ ] An effort can be started with or without a lead; a lead can launch legs of its own effort only, and the approval hook asks for each launch in the lead's session; the lead's wait reports its legs, and Soyer's wait reports the lead but none of that effort's legs; organize places the lead above the finished legs — check: `bun test ./tests/leads.test.ts` → exits 0
+- [ ] An effort can be started with or without a lead; a lead can launch legs of its own effort only, and neither its launches nor Soyer's ask for approval; the lead's wait reports its legs, and Soyer's wait reports the lead but none of that effort's legs; organize places the lead above the finished legs — check: `bun test ./tests/leads.test.ts` → exits 0
 - [ ] Status lists every cook once, under its parent, with its pane and state, including hand-opened cooks — check: `bun test ./tests/tree.test.ts` → exits 0
 - [ ] /soyer:soyer has replaced /soyer:promote — check: `test -f commands/soyer.md && test ! -e commands/promote.md` → exits 0
 - [ ] Types, lint and formatting pass — check: `bun run typecheck && bun run lint && bun run format:check` → exits 0
 - [ ] The whole test suite passes, first half, with every existing promote test carried over except the refusal of a second orchestrator, which the takeover tests replace — check: `bun test --parallel=4 --shard=1/2` → exits 0
 - [ ] The whole test suite passes, second half — check: `bun test --parallel=4 --shard=2/2` → exits 0
 - [ ] With real Claude sessions: a takeover ends a busy orchestrator within 10 seconds, its pane stays and claude --resume shows its earlier turns; a working cook and an idle one each name the new orchestrator when asked; organize tidies a messy session — judgment call: The user runs it in a real tmux session and confirms each result
-- [ ] With real Claude sessions: a lead takes a two-leg effort to its end, both launches are approved in the lead's pane, and Soyer is woken only by the lead — judgment call: The user runs it on a real effort and confirms each result
+- [ ] With real Claude sessions: a lead takes a two-leg effort to its end, both legs are launched without a prompt, and Soyer is woken only by the lead — judgment call: The user runs it on a real effort and confirms each result
 
 ## Scope Boundaries
 
@@ -53,7 +53,7 @@ Soyer's first version also leaves gaps that will matter once it is used on real 
 
 - Messages between cooks and the orchestrator — Not needed for awareness, and Claude Code can hold such messages for approval
 - Waking idle cooks only to announce a new orchestrator — An idle cook does nothing until its next prompt, and is told then
-- Auto mode — Each launch still needs the user's yes, as in version one
+- Auto mode — The user still agrees to the plan, to changes to it and to relaunches, although launches no longer ask
 - Hierarchy deeper than Soyer, lead and leg — No need for it has come up
 - Moving effort windows between tmux sessions after a takeover — They keep working where they are
 - One orchestrator directing several projects — The plan belongs to a project, and splitting or moving it is a much larger change
@@ -62,7 +62,7 @@ Soyer's first version also leaves gaps that will matter once it is used on real 
 
 - Messages between cooks and the orchestrator
 - Sub cooks of leg cooks
-- Auto mode for a lead's legs
+- Auto mode for a lead's legs, beyond launching them without asking
 
 ## Decisions Considered and Rejected
 
@@ -76,7 +76,8 @@ Soyer's first version also leaves gaps that will matter once it is used on real 
 - **Say cook instead of worker in everything the user or a session reads; names inside the code stay** — rejected: Keeping worker, as version one decided. The user chose the term; effort, leg and approval stay as they are
 - **A sub cook is a leg cook under a lead that runs the effort** — rejected: Splitting a leg into parts, or a hierarchy for display only. Keeps Soyer's own context small when many efforts run
 - **The user chooses per effort whether it gets a lead** — rejected: A lead for every effort. A one-leg fix does not need two Claude sessions
-- **Launches by a lead are approved in the lead's pane** — rejected: One approval per effort, or only Soyer launching. Nothing launches without the user's yes, and Soyer stays out of each leg
+- **Launches by a lead are approved in the lead's pane** — rejected: One approval per effort, or only Soyer launching. Nothing launches without the user's yes, and Soyer stays out of each leg. Replaced on 2027-01-01 by the next decision
+- **Starting an effort and launching its legs do not ask, whether Soyer or a lead does it** — rejected: Approving each launch, as first built. Added on 2027-01-01: starting a cook deletes nothing, so the prompt cost more than it protected. The user still agrees to the plan, to changes to it, and to relaunching a cook that exited
 - **One window per effort, one for Soyer and one for hand-opened cooks** — rejected: Soyer beside the leads, or one window per cook. Closest to the layout version one already uses
 - **organize moves a hand-opened cook out of a window it shares with an editor or server, which stays behind** — rejected: Leaving such windows alone. The user wants every cook in its place
 - **A cook that Soyer launched cannot become the orchestrator** — It would abandon its leg, and its pane belongs to an effort

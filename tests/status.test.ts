@@ -165,9 +165,9 @@ test("an earlier check that stops passing is a warning, not a hidden fact", asyn
   const next = () => /Next: .*/.exec(fx.cli(["status"]).stdout)?.[0];
   expect(next()).toContain(`look at pane ${pane}`);
   expect(next()).toContain("leg 1 (plan)");
-  expect(next()).not.toContain("propose launching");
+  expect(next()).not.toContain("launch leg");
   fx.tmux("kill-pane", "-t", pane);
-  expect(next()).toContain("propose launching leg 1 (plan)");
+  expect(next()).toContain("launch leg 1 (plan)");
 });
 
 test("checks stop at the budget, and efforts are checked in parallel", async () => {
@@ -201,7 +201,7 @@ test("shows efforts, next steps and decisions", () => {
   const { stdout } = fx.cli(["status"]);
   expect(stdout).toContain("feat-a: active");
   expect(stdout).toContain("leg 2 of 3, build");
-  expect(stdout).toContain("Next: propose launching leg 2 (build)");
+  expect(stdout).toContain("Next: launch leg 2 (build)");
   expect(stdout).toContain("fix-b: not started");
   expect(stdout).toContain("2026-01-02 (fix-b): Use bun. Why: It is fast");
 });
