@@ -61,7 +61,7 @@ _Carried from the contract; consult before making gap decisions._
 
 ### Slash-command prompts
 
-Do this first, and try it with a real session before building on it.
+Do this first.
 
 ```typescript
 /** Whether Claude Code would run this prompt as a command. A second slash means a path. */
@@ -165,7 +165,7 @@ The cook cannot read files outside its own folder without asking the user, in `d
 
 ### Manual Testing
 
-With real sessions, from a hand-opened pane, before the contract's trial. Add the results to `docs/research/live-tests.md`.
+With real sessions, from a hand-opened pane, before the contract's trial. The session that runs the build does these, after the automated build. Add the results to `docs/research/live-tests.md`.
 
 - [ ] A cook that was given a slash command runs it, can say which leg it does, and still can after `/clear`
 - [ ] `< request` that refers to "the second option" names it in the prompt

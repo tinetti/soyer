@@ -13,7 +13,7 @@
 
 There is no approval mechanism. Since PR #13 the guard does not ask about `start` or `launch`, and it does not recognise `task` or `cook` either. Leave `src/guard.ts` alone. What avoids Claude Code's own Bash prompt is `allowed-tools: Bash(bun:*)` in the command file, **and the exact shape of both shell commands**. Claude Code refuses or asks about shapes that it cannot analyse, whatever is allowed. Two that fail in `default` and `acceptEdits` mode: anything after `<<'MARK'` on the same line, and a quote after an opening brace, so JSON. The shapes below were tried with `claude -p` 2.1.358 and a real model in `default`, `acceptEdits` and `auto` mode.
 
-**Do this before any other code:** build the command file with stubs for `task` and `cook`, and try it in an interactive session in those three modes (see Manual Testing). If a prompt appears, stop and ask the user.
+**This was also tried before the build**, in interactive sessions in those three modes, with stubs for `task` and `cook`: no prompt appeared, and the text arrived as typed (`docs/research/live-tests.md`). So keep both shapes exactly as they are below.
 
 ## Decisions Considered and Rejected
 
@@ -339,7 +339,7 @@ Also run the command file itself as Claude Code would: take its block, fill in `
 
 ### Manual Testing
 
-Do the first item with stubs, before any other code. Do the rest as soon as the command works. Use a throwaway project, a private tmux server and `--plugin-dir`, and add the results to `docs/research/live-tests.md`.
+The session that runs the build does these with the finished command. They are not part of the automated build. Use a throwaway project, a private tmux server and `--plugin-dir`, and add the results to `docs/research/live-tests.md`.
 
 - [ ] In interactive sessions in `default`, `acceptEdits` and `auto` mode, a plain prompt gets through both shell commands and no approval prompt appears
 - [ ] A prompt of several lines with both kinds of quotes, `$(...)`, `$1` and a backtick arrives as typed

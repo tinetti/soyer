@@ -38,3 +38,14 @@ Run on 2027-01-01 with Claude Code 2.1.358, tmux and macOS, using Haiku sessions
 | Does the approval box come up, although the command allows `Bash(bun:*)`? | A second session, while the first was Soyer. | Yes. It named the project, pane and window of the running Soyer, which went on running. |
 | What does a no do? | Chose No, then asked the session whether it was Soyer. | The old Soyer kept its role. The new session said that it was not Soyer, and where Soyer was. |
 | And a yes? | Typed `/soyer:soyer` again and chose Yes. | The old session exited and its pane stayed open, with its `--resume` command. The new one went on as Soyer and started its wait. |
+
+## Commands that take typed text
+
+Run on 2027-01-01 with Claude Code 2.1.358, tmux and macOS, using Haiku sessions and a stub plugin whose command allows `Bash(bun:*)`. The first three were run with `claude -p`, and the last one in interactive sessions too.
+
+| Question | Setup | Result |
+|---|---|---|
+| May something follow the heredoc marker on a command's `!` line? | `bun … <<'MARK' 2>&1 \|\| echo …` | No. In `default` and `acceptEdits` modes the block is refused. |
+| Can Claude pass JSON in a heredoc without an approval? | `bun … <<'EOF'` and `{"branch": …}` | No. The same two modes refuse "a quote after an opening brace". |
+| And lines such as `branch: feat/x`? | `bun … 2>&1 <<'MARK'`, with quotes, `$(…)`, `&&` and a Markdown code block with braces | Yes, in `default`, `acceptEdits` and `auto` modes. |
+| Does an approval prompt appear in an interactive session? | The command's own block in that shape, then such a call by Claude, in the same three modes | No. Typed text with both kinds of quotes, `$(x)`, `$1`, backticks and `<c>` arrived as typed. |
