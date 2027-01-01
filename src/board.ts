@@ -166,3 +166,18 @@ export async function markSeen(cooks: BoardCook[], clients: TmuxClient[]): Promi
     }),
   );
 }
+
+/** Where a project's Soyer is, and whether it still runs. */
+export interface SoyerPlace {
+  /** Undefined once its pane is closed. */
+  pane?: string;
+  running: boolean;
+}
+
+export function soyerOf(root: string, panes: Pane[]): SoyerPlace {
+  const pane = panes.find((pane) => pane.role === "orchestrator" && pane.root === root);
+  if (!pane) return { running: false };
+  const { id, dead, orchestrator } = pane;
+  // As in isSoyer(), it may not be known which claude it is.
+  return { pane: id, running: !dead && (orchestrator === "" || exists(Number(orchestrator))) };
+}

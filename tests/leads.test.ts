@@ -13,6 +13,7 @@ import {
   type Fixture,
   leg,
   openOrchestrator,
+  PLUGIN_ROOT,
   TEST_TIMEOUT,
   told,
   until,
@@ -489,7 +490,8 @@ test("the lead is briefed again after clear, compact and resume, with what is li
     expect(text).toContain(`cook ${leg} is working`);
     expect(text).toContain("start a wait now");
     expect(text).toContain("feat-a/1-plan has stopped");
-    expect(text).not.toContain("feat-b");
+    // The brief names this checkout, whose own folder may be called feat-b-something.
+    expect(text.replaceAll(PLUGIN_ROOT, "")).not.toContain("feat-b");
     expect(text).not.toContain("Waiting for Dana");
     // Its place, which must not take the job away from it.
     expect(text).toContain(`in pane ${soyer} `);

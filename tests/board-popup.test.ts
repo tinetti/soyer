@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import type { BoardCook, CookStatus } from "../src/board.ts";
+import { type BoardCook, type CookStatus, soyerOf } from "../src/board.ts";
 import { processes } from "../src/processes.ts";
 import { parseKeys } from "../src/popup.ts";
 import {
@@ -26,8 +26,8 @@ setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
 
 const NOW = 1_000_000;
-const HELP = "Enter go to pane   r refresh   Esc close";
-const SHORT_HELP = "Enter go  r refresh  Esc close";
+const HELP = "Enter go to pane   s Soyer   r refresh   Esc close";
+const SHORT_HELP = "Enter  s Soyer  r refresh  Esc";
 
 const waiting = (text: string, since: number, seen = false): CookStatus => ({
   kind: "needs",
@@ -119,6 +119,89 @@ describe("the list", () => {
   });
 });
 
+describe("Soyer's row", () => {
+  const soyer = { pane: "%9", running: true };
+  const quiet: CookStatus = { kind: "quiet", text: "done" };
+  const start = (cooks: BoardCook[]) =>
+    keepCursor([], boardRows(cooks, NOW, undefined, soyer), undefined);
+
+  test("is above the cooks, and can be chosen", () => {
+    const rows = boardRows([leg("%1", "feat-a", "1")], NOW, undefined, soyer);
+    expect(plain(draw(rows, 56, 10, "%9")).slice(2, 6)).toEqual([
+      "> Soyer",
+      "",
+      "COOKS",
+      "    feat-a / 1 build   working",
+    ]);
+    expect(move(rows, 24, { cursor: "%1", scroll: 0 }, -1).cursor).toBe("%9");
+    expect(move(rows, 24, { cursor: "%9", scroll: 0 }, 1).cursor).toBe("%1");
+  });
+
+  test("is there without any cooks too", () => {
+    const text = plain(draw(boardRows([], NOW, undefined, soyer), 56, 12, "%9"));
+    expect(text.slice(2, 5)).toEqual(["> Soyer", "", "There are no cooks."]);
+  });
+
+  test("says that Soyer has exited, whether or not its pane is still there", () => {
+    const first = (pane?: string) =>
+      plain(draw(boardRows([], NOW, undefined, { pane, running: false }), 56, 12, "%9"))[2];
+    expect(first("%9")).toBe("> Soyer   exited");
+    expect(first()).toBe("  Soyer   exited");
+  });
+
+  test("leaves its pane to a cook that runs there now", () => {
+    const rows = boardRows([hand("%9", "w", quiet)], NOW, undefined, { ...soyer, running: false });
+    expect(rows.filter((row) => row.pane === "%9")).toHaveLength(1);
+    expect(plain(draw(rows, 56, 10, "%9"))[2]).toMatch(/^ {2}Soyer +exited$/);
+  });
+
+  test("has the cursor first only if nothing needs the user", () => {
+    const old = leg("%1", "a", "1", waiting("asked", NOW - 240));
+    const newer = leg("%2", "b", "1", waiting("asked", NOW - 60));
+    const seen = leg("%3", "c", "1", waiting("asked", NOW - 900, true));
+    expect(start([newer, seen, old])).toBe("%1");
+    expect(start([leg("%4", "d", "1"), hand("%5", "w", quiet)])).toBe("%9");
+    expect(start([seen])).toBe("%9");
+    expect(start([])).toBe("%9");
+  });
+
+  test("scrolls with a long list, and can be reached from its end", () => {
+    const cooks = Array.from({ length: 30 }, (_, i) => leg(`%${i + 10}`, `effort-${i}`, "1"));
+    const rows = boardRows(cooks, NOW, undefined, soyer);
+    const panes = rows.flatMap((row) => row.pane ?? []);
+    let position = { cursor: panes.at(-1), scroll: 0 };
+    const shown = () => plain(draw(rows, 30, 8, position.cursor)).join("\n");
+    expect(shown()).not.toContain("  Soyer\n");
+    // A press that finds no row in view scrolls instead, so this takes one more.
+    for (let i = 0; i < panes.length; i++)
+      position = { ...position, ...move(rows, 8, position, -1) };
+    expect(position.cursor).toBe("%9");
+    expect(shown()).toContain("\n> Soyer\n");
+  });
+
+  test("finds Soyer by its project, and sees when its claude has gone", () => {
+    const own = { role: "orchestrator", root: "/r", orchestrator: String(process.pid) };
+    const find = (values: Parameters<typeof pane>[1]) =>
+      soyerOf("/r", [pane("%1"), pane("%2", { ...own, root: "/other" }), pane("%9", values)]);
+    expect(find({ ...own, sessionId: "$7" })).toEqual(soyer);
+    expect(find({ ...own, dead: true })).toEqual({ pane: "%9", running: false });
+    // Its shell is still open.
+    expect(find({ ...own, orchestrator: "99999999" })).toEqual({ pane: "%9", running: false });
+    // ps could not tell which claude it was.
+    expect(find({ ...own, orchestrator: "" })).toEqual(soyer);
+    expect(find({})).toEqual({ running: false });
+  });
+});
+
+test.each([
+  [56, HELP],
+  [50, HELP],
+  [49, SHORT_HELP],
+  [30, SHORT_HELP],
+])("the keys are shown whole in %d columns", (width, help) => {
+  expect(plain(draw([], width, 8)).at(-1)).toBe(help);
+});
+
 test("an age is short, and never negative or absurd", () => {
   const ages = [-5, 0, 59, 60, 3599, 3600, 86_399, 86_400, 300_000].map((s) => age(NOW - s, NOW));
   expect(ages).toEqual(["<1m", "<1m", "<1m", "1m", "59m", "1h", "23h", "1d", "3d"]);
@@ -199,8 +282,8 @@ describe("the cursor", () => {
 });
 
 test("keys are read from whole, joined and split input", () => {
-  expect(parseKeys("\x1b[A\x1bOBkj\rrq\x03")).toEqual({
-    keys: ["up", "down", "up", "down", "enter", "refresh", "close", "close"],
+  expect(parseKeys("\x1b[A\x1bOBkj\rrsq\x03")).toEqual({
+    keys: ["up", "down", "up", "down", "enter", "refresh", "soyer", "close", "close"],
     rest: "",
   });
   // Typed before the terminal was set up.
@@ -309,11 +392,71 @@ test("the popup shows the project's own name once it has read the plan", async (
   await showsOnScreen(client, "Soyer: My App");
   expect(client.screen()).toMatch(/feat-a +PR unknown|feat-a +not started/);
   expect(client.screen()).not.toContain("There are no cooks");
-  client.keys("Enter");
-  await Bun.sleep(300);
-  expect(client.screen()).toContain(HELP);
   client.keys("C-c");
   await closes(client);
+});
+
+test("with nothing that needs the user, prefix S and Enter go to Soyer", async () => {
+  const fx = createFixture();
+  const soyer = await openOrchestrator(fx);
+  const cook = addCook(fx, "feat-a", { state: "working", need: "", since: "" });
+  fx.tmux("select-window", "-t", cook);
+  const client = fx.attachClient();
+  await openPopup(client);
+  // Reading the plan puts the rows in another order.
+  await showsOnScreen(client, "OTHER COOKS");
+  await cursorAt(client, "Soyer");
+  expect(client.screen()).toContain("0 need you · 1 running");
+  const counted = () => client.statusLine().includes("0 need you · 1 running");
+  await until("the status line counts the same", counted, 5000);
+  client.keys("Enter");
+  await arrives(fx, client, soyer.pane);
+  await closes(client);
+});
+
+test("s goes to Soyer from a cook far down, and into another tmux session", async () => {
+  const fx = createFixture();
+  const soyer = await openOrchestrator(fx);
+  for (let i = 0; i < 30; i++) addCook(fx, `effort-${i}`, { since: String(nowS() - 5000 + i) });
+  const client = fx.attachClient({ width: 40, height: 12 });
+  client.keys("C-b", "S");
+  await showsOnScreen(client, SHORT_HELP);
+  client.keys(...Array<string>(29).fill("j"));
+  await cursorAt(client, "effort-29 / 1 plan");
+  client.keys("s");
+  await arrives(fx, client, soyer.pane);
+
+  fx.newSession("two");
+  fx.tmux("select-window", "-t", fx.pane);
+  fx.tmux("move-window", "-d", "-s", soyer.pane, "-t", "two:");
+  client.keys("C-b", "S");
+  await showsOnScreen(client, SHORT_HELP);
+  client.keys("s");
+  await arrives(fx, client, soyer.pane);
+  await until("it is in the other session", () => client.statusLine().startsWith("[two]"), 5000);
+});
+
+test("once Soyer has exited, its row and s say so", async () => {
+  const fx = createFixture();
+  // Its pane stays open, with the shell that it was started from.
+  const soyer = await openOrchestrator(fx, { shell: true });
+  addCook(fx, "feat-a");
+  const client = fx.attachClient();
+  await openPopup(client);
+  await fx.order(soyer.pane, "exit 0");
+  await until("its row says so", () => /Soyer +exited/.test(client.screen()), 5000);
+  client.keys("s");
+  await showsOnScreen(client, "Soyer has exited");
+  expect(at(fx, client)).toBe(fx.pane);
+  client.keys("j");
+  await showsOnScreen(client, HELP);
+
+  fx.tmux("kill-pane", "-t", soyer.pane);
+  await Bun.sleep(1500);
+  expect(client.screen()).toMatch(/Soyer +exited/);
+  client.keys("s");
+  await showsOnScreen(client, "Soyer has exited");
+  expect(at(fx, client)).toBe(fx.pane);
 });
 
 test("a jump reaches the same window, a zoomed one and another session", async () => {
