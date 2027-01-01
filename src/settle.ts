@@ -11,14 +11,18 @@ const STILL_CHECKING_MS = 20_000;
 /** A check can load the machine so much that tmux does not answer in time. */
 const TMUX_ATTEMPTS = 3;
 
-/** A worker whose turn has ended. */
-export interface Job {
-  root: string;
-  effort: string;
-  leg: string;
+/** The turn that a cook has just ended. */
+export interface Turn {
   pane: string;
   attempt: string;
   turn: string;
+}
+
+/** A worker whose turn has ended. */
+export interface Job extends Turn {
+  root: string;
+  effort: string;
+  leg: string;
 }
 
 export const settleArgs = ({ root, effort, leg, pane, attempt, turn }: Job): string[] => [
@@ -46,7 +50,7 @@ export async function settle(
 
   let outcome: Outcome;
   try {
-    outcome = await label(job, problem === null ? "done" : "attention");
+    outcome = await endTurn(job, problem === null ? "done" : "attention");
   } catch (error) {
     // The worker may have gone on since, so this must not say that the leg is done.
     const reason = error instanceof Error ? error.message : error;
@@ -59,10 +63,10 @@ export async function settle(
   else if (problem !== null && outcome === "applied") store("needs-attention", problem);
 }
 
-type Outcome = "applied" | "closed" | "superseded";
+export type Outcome = "applied" | "closed" | "superseded";
 
-/** Changes the state of the worker's pane, unless the worker has gone on since. */
-async function label({ pane, attempt, turn }: Job, state: string): Promise<Outcome> {
+/** Changes the state of a cook's pane, unless the cook has gone on since. */
+export async function endTurn({ pane, attempt, turn }: Turn, state: string): Promise<Outcome> {
   // In one step with the change, so that a prompt typed just now can't be followed by "done".
   const when = `#{&&:#{==:#{@soyer_turn},${turn}},#{==:#{@soyer_attempt},${attempt}}}`;
   for (let left = TMUX_ATTEMPTS - 1; ; left--) {
@@ -78,7 +82,7 @@ async function label({ pane, attempt, turn }: Job, state: string): Promise<Outco
 }
 
 /** Whether the worker is still where it was when its turn ended. */
-async function isCurrent({ pane, attempt, turn }: Job): Promise<boolean> {
+async function isCurrent({ pane, attempt, turn }: Turn): Promise<boolean> {
   return (await listPanes()).some(
     (candidate) =>
       candidate.id === pane && candidate.turn === turn && candidate.attempt === attempt,

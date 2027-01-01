@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { COMMAND } from "../src/render.ts";
+import { COMMAND, renderEvent } from "../src/render.ts";
 import {
   closeAll,
   createFixture,
@@ -21,7 +21,7 @@ function promoted() {
   const item = effort("feat/a");
   fx.writeContract({ efforts: [item] });
   const worktree = fx.addWorktree(item);
-  expect(fx.cli(["promote"]).code).toBe(0);
+  expect(fx.cli(["orchestrator"]).code).toBe(0);
   return { fx, worktree };
 }
 
@@ -47,6 +47,12 @@ describe("SessionStart", () => {
     }
   });
 
+  test("tells the orchestrator to find other work instead of only waiting for a cook", () => {
+    const text = rebrief(promoted().fx);
+    expect(text).toContain("Never just wait for a cook");
+    expect(text).toContain("Reading and reviewing need no yes");
+  });
+
   test("follows live state and new decisions", () => {
     const { fx, worktree } = promoted();
     expect(rebrief(fx)).toContain("leg 1 of 2, plan");
@@ -61,7 +67,7 @@ describe("SessionStart", () => {
     const { fx } = promoted();
     const running = "a wait is already running";
     const start = "start a wait now";
-    const promoting = fx.cli(["promote"]).stdout;
+    const promoting = fx.cli(["orchestrator"]).stdout;
     for (const text of [promoting, rebrief(fx)]) {
       expect(text).toContain(start);
       expect(text).not.toContain(running);
@@ -71,7 +77,7 @@ describe("SessionStart", () => {
     const wait = fx.background(["wait"]);
     const pidFile = join(fx.repo, ".soyer", "wait.pid");
     await until("the wait has started", () => existsSync(pidFile));
-    for (const text of [rebrief(fx), rebrief(fx, "compact"), fx.cli(["promote"]).stdout]) {
+    for (const text of [rebrief(fx), rebrief(fx, "compact"), fx.cli(["orchestrator"]).stdout]) {
       expect(text).toContain(running);
       expect(text).not.toContain(start);
     }
@@ -147,10 +153,10 @@ describe("UserPromptSubmit", () => {
 
   test("names the session when promoting", () => {
     const fx = createFixture();
-    expect(title(fx, { prompt: "/soyer:promote" })).toEqual(named);
-    expect(title(fx, { prompt: "/soyer:promote", session_title: "old" })).toEqual(named);
-    expect(title(fx, { prompt: "/soyer:promote" }, { cwd: fx.root })).toBeNull();
-    expect(title(fx, { prompt: "/soyer:promote" }, { pane: null })).toBeNull();
+    expect(title(fx, { prompt: "/soyer:soyer" })).toEqual(named);
+    expect(title(fx, { prompt: "/soyer:soyer", session_title: "old" })).toEqual(named);
+    expect(title(fx, { prompt: "/soyer:soyer" }, { cwd: fx.root })).toBeNull();
+    expect(title(fx, { prompt: "/soyer:soyer" }, { pane: null })).toBeNull();
   });
 
   test("names an unnamed orchestrator, and nothing else", () => {
@@ -159,4 +165,13 @@ describe("UserPromptSubmit", () => {
     expect(title(fx, { prompt: "hi", session_title: "Mine" })).toBeNull();
     expect(title(fx, { prompt: "hi" }, { pane: fx.newWindow("x") })).toBeNull();
   });
+});
+
+test("a cook whose check is still running is no reason to sit still", () => {
+  const event = { kind: "still-checking", effort: "feat-a", leg: "plan", pane: "%1" } as const;
+  for (const toLead of [false, true]) {
+    const text = renderEvent(event, null, toLead);
+    expect(text).toContain("its check is still running. Next: review what it has committed");
+    expect(text).toContain("do not launch the next leg before the result");
+  }
 });

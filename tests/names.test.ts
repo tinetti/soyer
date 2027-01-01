@@ -1,5 +1,5 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import { effortId, sessionName } from "../src/names.ts";
+import { effortId, leadName, sessionName } from "../src/names.ts";
 import { closeAll, createFixture, effort, leg, TEST_TIMEOUT } from "./helpers/fixture.ts";
 
 setDefaultTimeout(TEST_TIMEOUT);
@@ -14,13 +14,15 @@ test("a session name has the effort, the leg's place and id, and later attempts"
   const item = effort("feat/login", [leg("plan"), leg("test"), leg("build")]);
   expect(sessionName(item, 3, 1)).toBe("feat-login/3-build");
   expect(sessionName(item, 3, 2)).toBe("feat-login/3-build.2");
+  expect(leadName("feat-login", 1)).toBe("feat-login/lead");
+  expect(leadName("feat-login", 2)).toBe("feat-login/lead.2");
 });
 
 test("workers get those names, and the window has the effort part", async () => {
   const fx = createFixture();
   const efforts = [effort("feat/login"), effort("fix/a/b")];
   fx.writeContract({ efforts });
-  fx.cli(["promote"]);
+  fx.cli(["orchestrator"]);
   for (const item of efforts) expect(fx.cli(["start", item.id])).toMatchObject({ code: 0 });
   const started = await fx.workers(2);
   expect(started.map((worker) => worker.args.slice(0, 2)).sort()).toEqual([
@@ -36,7 +38,7 @@ test("workers get those names, and the window has the effort part", async () => 
 test("a relaunch counts up, and starts again once the pane is closed", async () => {
   const fx = createFixture();
   fx.writeContract({ efforts: [effort("feat/login")] });
-  fx.cli(["promote"]);
+  fx.cli(["orchestrator"]);
   fx.claudeExits(true);
   fx.cli(["start", "feat-login"]);
   const names = async (count: number) => (await fx.workers(count)).map((worker) => worker.args[1]!);

@@ -1,5 +1,5 @@
 {
-  "description": "Soyer: re-briefs the orchestrator, names its session, asks before launches, merges and worktree deletion, and follows its workers",
+  "description": "Soyer: re-briefs and names the Soyer session, asks before launches, merges and worktree deletion, follows its cooks, and tells them who Soyer is",
   "hooks": {
     "SessionStart": [
       {
@@ -20,6 +20,15 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/cook.sh\" SessionStart",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -37,6 +46,15 @@
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/worker.sh\" UserPromptSubmit",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/cook.sh\" UserPromptSubmit",
             "timeout": 10
           }
         ]
@@ -70,6 +88,15 @@
           {
             "type": "command",
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/worker.sh\" PostToolUse",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/cook.sh\" PostToolUse",
             "timeout": 10
           }
         ]

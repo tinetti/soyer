@@ -69,6 +69,43 @@ test("start, launch and finish ask, or are denied where nobody would be asked", 
   }
 });
 
+test("says when a lead is meant", () => {
+  const fx = project();
+  const cli = `${PLUGIN_ROOT}/src/cli.ts`;
+  for (const [command, reason] of [
+    [`${COMMAND} start feat-a --lead`, "Start feat-a with a lead cook?"],
+    [`${COMMAND} launch feat-a --lead 2>&1 | tail -5`, "Launch a lead cook for feat-a?"],
+    [`CMD="bun ${cli} launch"; $CMD feat-a --lead`, "Launch a lead cook for feat-a?"],
+    [`${COMMAND} launch feat-a; echo --lead`, "Launch a cook on the current leg of feat-a?"],
+  ] as const) {
+    const verdict = decide(fx, command);
+    expect([command, verdict?.permissionDecision]).toEqual([command, "ask"]);
+    expect(verdict.permissionDecisionReason).toBe(reason);
+  }
+  // The CLI refuses this order, but it is asked about all the same.
+  expect(decide(fx, `${COMMAND} start --lead feat-a`).permissionDecision).toBe("ask");
+});
+
+test("a takeover is asked about in every project, since it can end another one's orchestrator", () => {
+  const cli = `${PLUGIN_ROOT}/src/cli.ts`;
+  for (const fx of [project(), createFixture()])
+    for (const command of [
+      `${COMMAND} orchestrator`,
+      `cd ${PLUGIN_ROOT} && bun run ./src/cli.ts orchestrator`,
+      `CMD="bun ${cli} orchestrator"; $CMD`,
+      `CLI=${cli}; bun "$CLI" orchestrator 2>&1`,
+    ]) {
+      const verdict = decide(fx, command);
+      expect([command, verdict?.permissionDecision]).toEqual([command, "ask"]);
+      expect(verdict.permissionDecisionReason).toContain("Make this session Soyer?");
+      expect(decide(fx, command, "bypassPermissions").permissionDecision).toBe("deny");
+    }
+  // Only the takeover counts there.
+  expect(
+    decide(createFixture(), `${COMMAND} start x; ${COMMAND} orchestrator`).permissionDecisionReason,
+  ).not.toContain("Start x");
+});
+
 test("finish says that ignored files go too", () => {
   expect(decide(project(), `${COMMAND} finish feat-a`).permissionDecisionReason).toContain(
     "git ignores",
@@ -77,7 +114,7 @@ test("finish says that ignored files go too", () => {
 
 test("commands that only read or plan are left alone", () => {
   const fx = project();
-  for (const action of ["status", "promote", "apply", "status # start feat-a"])
+  for (const action of ["status", "organize", "apply", "status # start feat-a"])
     expect(decide(fx, `${COMMAND} ${action}`)).toBeNull();
   const change = JSON.stringify({ goal: "then gh pr merge 3; and start x" }, null, 2);
   expect(decide(fx, `${COMMAND} apply <<'EOF'\n${change}\ngh pr merge 3\nEOF`)).toBeNull();

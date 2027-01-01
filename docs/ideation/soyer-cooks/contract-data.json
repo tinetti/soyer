@@ -1,0 +1,364 @@
+{
+  "projectName": "Soyer Cooks",
+  "slug": "soyer-cooks",
+  "date": "2026-12-31",
+  "status": "Approved",
+  "supersedes": null,
+  "gates": {
+    "dimensions": [
+      {
+        "key": "problem",
+        "label": "Problem Clarity",
+        "status": "ready",
+        "evidence": "The user loses time finding and rearranging panes when several Claude sessions are open, and src/promote.ts refuses to replace an existing orchestrator."
+      },
+      {
+        "key": "goals",
+        "label": "Goal Definition",
+        "status": "ready",
+        "evidence": "The user confirmed five goals, each an observable outcome of one command or one takeover."
+      },
+      {
+        "key": "criteria",
+        "label": "Success Criteria",
+        "status": "ready",
+        "evidence": "Every goal has a test command on a private tmux server, and one named trial covers what scripted sessions cannot prove."
+      },
+      {
+        "key": "scope",
+        "label": "Scope Boundaries",
+        "status": "ready",
+        "evidence": "The user confirmed the exclusions, a hierarchy that stops at Soyer, lead and leg, and what organize does with shared windows."
+      },
+      {
+        "key": "consistency",
+        "label": "Consistency",
+        "status": "ready",
+        "evidence": "One orchestrator per tmux session and per project was chosen over split plans, and launches by leads keep version one's rule that each needs the user's yes."
+      }
+    ]
+  },
+  "problem": [
+    "A developer running several Claude Code sessions in one tmux session loses time finding the right pane and rearranging windows by hand. Soyer arranges only the workers it launched itself.",
+    "Soyer's first version also leaves gaps that will matter once it is used on real work. Promoting a second orchestrator is refused until the user finds and closes the first. Sessions opened by hand do not know that an orchestrator exists. And one orchestrator has to follow every leg of every effort itself."
+  ],
+  "goals": [
+    "One /soyer:soyer makes this pane the only orchestrator of its tmux session and its project within 10 seconds; the old orchestrator's Claude session exits and its pane stays.",
+    "After a takeover, every cook is told who the orchestrator is and where it sits in the hierarchy: at its next prompt, or after its next tool call if it is busy, and once per change.",
+    "One /soyer:organize puts every cook of the tmux session in its place, without restarting a Claude session or moving the user's focus to another pane.",
+    "A lead cook can run an effort from its first leg to its last: the user approves each launch in the lead's pane, and Soyer hears only from the lead.",
+    "/soyer:status shows the cooks as a tree, including those opened by hand."
+  ],
+  "successCriteria": [
+    {
+      "criterion": "Taking over leaves exactly one orchestrator for the tmux session and for the project, including when the old ones are two different panes or in another tmux session; within 10 seconds each old Claude process has exited and its pane is still open, whether a shell or tmux itself started claude",
+      "check": {
+        "cmd": "bun test ./tests/takeover.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "A takeover ends the old orchestrator's background wait, so the new one can start its own and gets every event not yet reported",
+      "check": {
+        "cmd": "bun test ./tests/takeover-wait.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "A takeover signals only a process confirmed to be the old orchestrator's claude; if it does not exit, the command fails and says so, and there are never two orchestrators",
+      "check": {
+        "cmd": "bun test ./tests/takeover-safety.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "A cook that Soyer launched is refused when it runs /soyer:soyer, and nothing changes",
+      "check": {
+        "cmd": "bun test ./tests/takeover-refusal.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "The registered hooks tell a cook the orchestrator's pane and its own place at session start, at its next prompt and after its next tool call, once per change and again after /clear or compaction; subagents and claude processes nested in a cook's pane are not registered or told",
+      "check": {
+        "cmd": "bun test ./tests/awareness.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "organize gives Soyer its own window and each effort a window with the active leg large on the left and finished legs on the right, and gathers hand-opened cooks in one window; every process keeps its pid, the focused pane stays focused, panes not running Claude stay in their window, and a second run changes nothing",
+      "check": {
+        "cmd": "bun test ./tests/organize.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "An effort can be started with or without a lead; a lead can launch legs of its own effort only, and the approval hook asks for each launch in the lead's session; the lead's wait reports its legs, and Soyer's wait reports the lead but none of that effort's legs; organize places the lead above the finished legs",
+      "check": {
+        "cmd": "bun test ./tests/leads.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "Status lists every cook once, under its parent, with its pane and state, including hand-opened cooks",
+      "check": {
+        "cmd": "bun test ./tests/tree.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "/soyer:soyer has replaced /soyer:promote",
+      "check": {
+        "cmd": "test -f commands/soyer.md && test ! -e commands/promote.md",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "Types, lint and formatting pass",
+      "check": {
+        "cmd": "bun run typecheck && bun run lint && bun run format:check",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "The whole test suite passes, first half, with every existing promote test carried over except the refusal of a second orchestrator, which the takeover tests replace",
+      "check": {
+        "cmd": "bun test --parallel=4 --shard=1/2",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "The whole test suite passes, second half",
+      "check": {
+        "cmd": "bun test --parallel=4 --shard=2/2",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "With real Claude sessions: a takeover ends a busy orchestrator within 10 seconds, its pane stays and claude --resume shows its earlier turns; a working cook and an idle one each name the new orchestrator when asked; organize tidies a messy session",
+      "check": {
+        "judgment": "The user runs it in a real tmux session and confirms each result"
+      }
+    },
+    {
+      "criterion": "With real Claude sessions: a lead takes a two-leg effort to its end, both launches are approved in the lead's pane, and Soyer is woken only by the lead",
+      "check": {
+        "judgment": "The user runs it on a real effort and confirms each result"
+      }
+    }
+  ],
+  "scope": {
+    "mvp": [
+      {
+        "item": "/soyer:soyer, replacing /soyer:promote, which takes over from any existing orchestrator",
+        "reason": "The main request; two commands for one job would confuse"
+      },
+      {
+        "item": "Every Claude session with the plugin that runs in tmux registers when it starts, or at its next prompt, whether or not an orchestrator exists yet",
+        "reason": "The user wants every other agent to be aware, not only launched ones, and sessions are often opened before the orchestrator"
+      },
+      {
+        "item": "Cooks are told about the orchestrator through hooks, at their next prompt or after their next tool call",
+        "reason": "Keeps a cook from following an orchestrator that has been replaced"
+      },
+      {
+        "item": "/soyer:organize, with one window per effort",
+        "reason": "Panes being a mess is the one cost the user has already had"
+      },
+      {
+        "item": "/soyer:status shows the cooks as a tree",
+        "reason": "The hierarchy has to be visible to be useful"
+      }
+    ],
+    "full": [
+      {
+        "item": "Lead cooks, chosen per effort, that launch and watch their effort's legs",
+        "reason": "The purpose the user gave for sub cooks; separate because it changes who launches, watches and approves, and no real effort has shown the need yet"
+      }
+    ],
+    "stretch": [],
+    "outOfScope": [
+      {
+        "item": "Messages between cooks and the orchestrator",
+        "reason": "Not needed for awareness, and Claude Code can hold such messages for approval"
+      },
+      {
+        "item": "Waking idle cooks only to announce a new orchestrator",
+        "reason": "An idle cook does nothing until its next prompt, and is told then"
+      },
+      {
+        "item": "Auto mode",
+        "reason": "Each launch still needs the user's yes, as in version one"
+      },
+      {
+        "item": "Hierarchy deeper than Soyer, lead and leg",
+        "reason": "No need for it has come up"
+      },
+      {
+        "item": "Moving effort windows between tmux sessions after a takeover",
+        "reason": "They keep working where they are"
+      },
+      {
+        "item": "One orchestrator directing several projects",
+        "reason": "The plan belongs to a project, and splitting or moving it is a much larger change"
+      }
+    ],
+    "future": [
+      "Messages between cooks and the orchestrator",
+      "Sub cooks of leg cooks",
+      "Auto mode for a lead's legs"
+    ]
+  },
+  "decisions": [
+    {
+      "decision": "One orchestrator per tmux session and one per project; a takeover replaces whichever is in the way",
+      "rejected": "One per tmux session only, or one that spans projects",
+      "reason": "The plan must never have two writers, and it belongs to a project"
+    },
+    {
+      "decision": "The old orchestrator's Claude session exits and its pane stays",
+      "rejected": "Closing the pane, or letting it step down and keep running",
+      "reason": "What was on screen stays readable. A live test resumed a busy session with its earlier turns; only one stopped moments after its first prompt had nothing saved"
+    },
+    {
+      "decision": "End the old orchestrator with SIGTERM to its claude process",
+      "rejected": "Typing /exit with tmux send-keys, or a hook that returns continue: false",
+      "reason": "A live test ended idle, busy and prompting sessions in about a second; typed keys would go to an open dialog, and the hook ends only the turn"
+    },
+    {
+      "decision": "Stop a busy orchestrator at once",
+      "rejected": "Waiting for its turn to end",
+      "reason": "It may be stuck, which is a reason to replace it"
+    },
+    {
+      "decision": "A cook is any Claude session with the plugin in the orchestrator's tmux session, or one that belongs to its project",
+      "rejected": "Only launched sessions, or launched ones plus opt-in",
+      "reason": "The user asked for every other agent to be aware"
+    },
+    {
+      "decision": "Tell cooks through additionalContext from hooks",
+      "rejected": "Cross-session messaging",
+      "reason": "A live test reached a working session within its turn, with no approvals and no extra turns"
+    },
+    {
+      "decision": "Say cook instead of worker in everything the user or a session reads; names inside the code stay",
+      "rejected": "Keeping worker, as version one decided",
+      "reason": "The user chose the term; effort, leg and approval stay as they are"
+    },
+    {
+      "decision": "A sub cook is a leg cook under a lead that runs the effort",
+      "rejected": "Splitting a leg into parts, or a hierarchy for display only",
+      "reason": "Keeps Soyer's own context small when many efforts run"
+    },
+    {
+      "decision": "The user chooses per effort whether it gets a lead",
+      "rejected": "A lead for every effort",
+      "reason": "A one-leg fix does not need two Claude sessions"
+    },
+    {
+      "decision": "Launches by a lead are approved in the lead's pane",
+      "rejected": "One approval per effort, or only Soyer launching",
+      "reason": "Nothing launches without the user's yes, and Soyer stays out of each leg"
+    },
+    {
+      "decision": "One window per effort, one for Soyer and one for hand-opened cooks",
+      "rejected": "Soyer beside the leads, or one window per cook",
+      "reason": "Closest to the layout version one already uses"
+    },
+    {
+      "decision": "organize moves a hand-opened cook out of a window it shares with an editor or server, which stays behind",
+      "rejected": "Leaving such windows alone",
+      "reason": "The user wants every cook in its place"
+    },
+    {
+      "decision": "A cook that Soyer launched cannot become the orchestrator",
+      "reason": "It would abandon its leg, and its pane belongs to an effort"
+    },
+    {
+      "decision": "A cook launched for another project stays with that project; the takeover warns when it leaves a project without an orchestrator, and organize leaves that project's windows alone",
+      "rejected": "Treating those cooks as the new orchestrator's (critic finding)",
+      "reason": "Their plan, checks and events belong to the other project"
+    },
+    {
+      "decision": "A takeover turns on remain-on-exit for the old pane and ends its background wait before it stops the session",
+      "rejected": "Relying on the pane and the wait to behave (critic finding)",
+      "reason": "tmux closes a pane whose own command was claude, and a leftover wait would take events and block a new one"
+    },
+    {
+      "decision": "A cook is the outermost claude process in its pane, and hook calls with an agent_id are ignored",
+      "rejected": "Going by TMUX_PANE or CLAUDE_CODE_CHILD_SESSION alone",
+      "reason": "A live test showed that subagents and nested sessions share the pane, and that every hook has the variable set"
+    },
+    {
+      "decision": "Sessions that have not registered are left alone and counted in a warning by organize and status",
+      "rejected": "Guessing from process names",
+      "reason": "They started before the plugin was updated, and register at their next prompt"
+    },
+    {
+      "decision": "Use the existing wait for leads, limited to one effort",
+      "rejected": "A second wait written for leads (critic finding)",
+      "reason": "Only its pid file, its owner and its choice of events are fixed to the project"
+    },
+    {
+      "decision": "Try takeover, awareness and organize with real sessions separately from leads",
+      "rejected": "One trial after leads (critic finding)",
+      "reason": "The riskiest phase should not hold back acceptance of the rest"
+    },
+    {
+      "decision": "Check types, lint and formatting, and each half of the test suite, as separate criteria",
+      "rejected": "One bun run check",
+      "reason": "The suite took 161 seconds before this work, and acceptance cuts each command off at 120"
+    }
+  ],
+  "execution": {
+    "strategy": "Sequential",
+    "phases": [
+      {
+        "title": "Takeover and awareness",
+        "risk": "medium",
+        "blocking": true,
+        "specPath": "docs/ideation/soyer-cooks/spec-phase-1.md",
+        "notes": "Register every cook, replace promote with orchestrator everywhere the old name is used, end the old orchestrator and its wait, tell cooks, and show the tree in status"
+      },
+      {
+        "title": "Organize",
+        "risk": "medium",
+        "blocking": true,
+        "prereqs": [
+          "Takeover and awareness"
+        ],
+        "specPath": "docs/ideation/soyer-cooks/spec-phase-2.md",
+        "notes": "Move every registered cook to its place without restarting it or moving the focus"
+      },
+      {
+        "title": "Trial of takeover and organize",
+        "kind": "gate",
+        "prereqs": [
+          "Organize"
+        ],
+        "notes": "The user confirms with real sessions. Lead cooks does not wait for it"
+      },
+      {
+        "title": "Lead cooks",
+        "risk": "high",
+        "blocking": true,
+        "prereqs": [
+          "Organize"
+        ],
+        "specPath": "docs/ideation/soyer-cooks/spec-phase-3.md",
+        "notes": "An optional lead per effort that launches and watches its legs, using the existing wait limited to that effort, and a place for it in organize"
+      },
+      {
+        "title": "Trial of leads",
+        "kind": "gate",
+        "prereqs": [
+          "Lead cooks"
+        ],
+        "notes": "The user confirms with a real effort what scripted sessions cannot prove"
+      }
+    ]
+  },
+  "approvalMode": "express",
+  "branch": "ideation/soyer-cooks",
+  "approvedOn": "2026-12-31"
+}

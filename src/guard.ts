@@ -15,7 +15,9 @@ export interface PreToolUseInput {
 export type Verdict = { decision: "ask" | "deny"; reason: string } | null;
 
 export type Action = { dir: string } & (
-  { kind: "start" | "launch" | "finish"; effort: string } | { kind: "merge" | "worktree" }
+  | { kind: "start" | "launch"; effort: string; lead: boolean }
+  | { kind: "finish"; effort: string }
+  | { kind: "merge" | "worktree" | "takeover" }
 );
 
 /** Modes in which Claude Code would not show the user a prompt. */
@@ -23,15 +25,18 @@ const UNATTENDED = ["bypassPermissions", "dontAsk"];
 /** Well inside the hook's own limit, because a hook that runs out of time blocks nothing. */
 const OVERLAP_LIMIT_MS = 15_000;
 
-/** Whether a tool call needs the user's approval. Only calls in a Soyer project do. */
+/**
+ * Whether a tool call needs the user's approval. Only calls in a Soyer project do, apart from a
+ * takeover, which can end the orchestrator of another project.
+ */
 export async function judge(
   input: PreToolUseInput,
   project: { root: string } | null,
 ): Promise<Verdict> {
-  const actions = recognise(input);
-  if (!project || actions.length === 0) return null;
+  const actions = recognise(input).filter((action) => project || action.kind === "takeover");
+  if (actions.length === 0) return null;
   const reasons = new Set<string>();
-  for (const action of actions) reasons.add(await describe(action, project.root));
+  for (const action of actions) reasons.add(await describe(action, project?.root ?? ""));
   const reason = [...reasons].join(" ");
   const mode = String(input.permission_mode);
   if (!UNATTENDED.includes(mode)) return { decision: "ask", reason };
@@ -47,12 +52,19 @@ async function describe(action: Action, root: string): Promise<string> {
       return "Merge this pull request?";
     case "worktree":
       return "Delete this worktree, including any files in it that git ignores?";
+    case "takeover":
+      return "Make this session Soyer? This ends any other Claude session that is Soyer for this project or tmux session.";
     case "launch":
-      return `Launch a worker on the current leg of ${action.effort}?`;
+      return action.lead
+        ? `Launch a lead cook for ${action.effort}?`
+        : `Launch a cook on the current leg of ${action.effort}?`;
     case "finish":
       return `Finish ${action.effort}? This deletes its worktree, including any files in it that git ignores, and closes its panes.`;
     case "start":
-      return [`Start ${action.effort}?`, ...(await overlaps(root, action.effort))].join(" ");
+      return [
+        `Start ${action.effort}${action.lead ? " with a lead cook" : ""}?`,
+        ...(await overlaps(root, action.effort)),
+      ].join(" ");
   }
 }
 
@@ -123,10 +135,20 @@ function inScript(
 function launches(words: string[], { named }: Known, dir: string): Action[] {
   return words.flatMap((word, index): Action[] => {
     const next = words[index + 1];
-    if (next !== "start" && next !== "launch" && next !== "finish") return [];
+    if (!next || !["orchestrator", "start", "launch", "finish"].includes(next)) return [];
     // A variable may hold something unknown. If the script names Soyer's CLI, assume it is that.
     if (!isSoyer(word, dir) && !(named && /^\$[^/]*$/.test(word))) return [];
-    return [{ kind: next, effort: words[index + 2] ?? "an effort", dir }];
+    if (next === "orchestrator") return [{ kind: "takeover", dir }];
+    const effort = words[index + 2] ?? "an effort";
+    if (next === "finish") return [{ kind: next, effort, dir }];
+    return [
+      {
+        kind: next as "start" | "launch",
+        effort,
+        lead: words.slice(index + 3).includes("--lead"),
+        dir,
+      },
+    ];
   });
 }
 

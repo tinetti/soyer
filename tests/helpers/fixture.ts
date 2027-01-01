@@ -44,15 +44,19 @@ esac
 `;
 
 // Records where and how it was started, separated by NULs because briefs have several lines.
-// Then it runs, in its own pane, whatever fire() and quit() tell it to.
+// Then it runs, in its own pane, whatever fire() and quit() tell it to. A session that Soyer did
+// not launch leaves a cook- record instead. One that is given a STUB_NAME has its own orders.
 const CLAUDE_STUB = `#!/bin/sh
 stub="$(dirname "$0")/../stub"
-record="$stub/worker-\${TMUX_PANE#%}-$$"
+name="\${STUB_NAME-\${TMUX_PANE#%}}"
+kind=cook
+[ -n "$SOYER_EFFORT" ] && [ -z "$STUB_NAME" ] && kind=worker
+record="$stub/$kind-$name-$$"
 printf '%s\\0' "$PWD" "$TMUX_PANE" "\${CLAUDECODE-unset}\${CLAUDE_CODE_CHILD_SESSION-unset}" \\
-  "$SOYER_ROOT" "$SOYER_EFFORT" "$SOYER_LEG" "$@" > "$record.tmp"
+  "$SOYER_ROOT" "$SOYER_EFFORT" "$SOYER_LEG" "$SOYER_LEAD" "$@" > "$record.tmp"
 mv "$record.tmp" "$record"
 [ -f "$stub/claude-exits" ] && { echo "stub claude: exiting"; exit 3; }
-orders="$stub/orders-\${TMUX_PANE#%}"
+orders="$stub/orders-$name"
 while :; do
   if [ -f "$orders" ]; then mv "$orders" "$orders.taken"; . "$orders.taken"; fi
   sleep 0.05
@@ -74,6 +78,8 @@ export interface WorkerRecord {
   root: string;
   effort: string;
   leg: string;
+  /** "1" for a lead. */
+  lead: string;
   args: string[];
 }
 
@@ -118,11 +124,28 @@ export interface Fixture {
   exec(argv: string[], options?: ExecOptions): Output;
   cli(args: string[], options?: ExecOptions): Output;
   /** Starts a CLI command without waiting for it. */
-  background(args: string[]): Background;
+  background(args: string[], options?: Pick<ExecOptions, "cwd" | "pane">): Background;
   /** Runs what hooks.json registers for the event, as Claude Code would. */
   hook(event: string, input: Record<string, unknown>, options?: ExecOptions): Output;
-  /** The same, but run by the claude in a worker's pane. */
-  fire(pane: string, event: string, input?: Record<string, unknown>): Promise<Output>;
+  /** The same, but run by the claude in a pane, or several times at once. */
+  fire(
+    pane: string,
+    event: string,
+    input?: Record<string, unknown>,
+    times?: number,
+  ): Promise<Output>;
+  /** Runs a CLI command as the claude in a pane would, with that pane's own environment. */
+  inside(pane: string, args: string[]): Promise<Output>;
+  /** Opens a claude as a user would, without Soyer's variables. */
+  openCook(options?: CookOptions): Promise<OpenedCook>;
+  /** Starts a claude inside the one in a pane. Its `pane` only works with `fire` and `order`. */
+  nest(pane: string, name: string): Promise<OpenedCook>;
+  /** Hands a shell script to the claude in a pane, which runs it in its own process. */
+  order(pane: string, script: string): Promise<void>;
+  /** Another tmux session on the same server, with one shell. Returns its pane. */
+  newSession(name: string): string;
+  /** Another repo beside the first. Returns its path. */
+  addRepo(name: string): string;
   /** Makes the claude in a worker's pane exit, and waits until it has. */
   quit(pane: string): Promise<void>;
   /** Waits until claude has been started this many times. The order is not meaningful. */
@@ -131,10 +154,29 @@ export interface Fixture {
   claudeExits(exits: boolean): void;
   /** The panes of a window, in tmux's order. */
   geometry(target: string): PaneGeometry[];
+  /** Every window of every session, with its layout and any name that tmux does not choose itself. */
+  layouts(): string[];
+  /** The process that tmux started in each pane. */
+  panePids(): Record<string, string>;
   option(pane: string, name: string): string;
   /** Gives the repo an `origin` that holds its main branch. Returns the bare repo's path. */
   addOrigin(): string;
   close(): void;
+}
+
+export interface CookOptions {
+  window?: string;
+  /** Type `claude` into a shell, as in a pane that was open already, instead of letting tmux run it. */
+  shell?: boolean;
+  /** The pane of that shell, or a new window's. */
+  pane?: string;
+  /** The tmux session for a new window. */
+  session?: string;
+}
+
+export interface OpenedCook {
+  pane: string;
+  pid: number;
 }
 
 export interface ExecOptions {
@@ -175,9 +217,41 @@ export async function until(
   }
 }
 
+/** Opens a claude that registers and becomes the orchestrator of the repo in `cwd`. */
+export async function openOrchestrator(
+  fx: Fixture,
+  { cwd = fx.repo, ...options }: CookOptions & { cwd?: string } = {},
+): Promise<OpenedCook & { stdout: string }> {
+  const cook = await fx.openCook(options);
+  await fx.fire(cook.pane, "UserPromptSubmit", { prompt: "/soyer:soyer", cwd });
+  const { code, stdout, stderr } = fx.cli(["orchestrator"], { pane: cook.pane, cwd });
+  if (code !== 0) throw new Error(`soyer orchestrator failed: ${stderr}`);
+  return { ...cook, stdout };
+}
+
+/** The panes that have the orchestrator's role, each with its project. */
+export function orchestrators(fx: Fixture): string[] {
+  const format = "#{@soyer_role} #{pane_id} #{@soyer_root}";
+  const lines = fx.tmux("list-panes", "-a", "-F", format).split("\n");
+  return [...new Set(lines.filter((line) => line.startsWith("orchestrator ")))]
+    .map((line) => line.slice("orchestrator ".length))
+    .sort();
+}
+
+/** What the hooks of an event added to the session's context, or null if they were silent. */
+export function told(output: Output): string | null {
+  if (output.code !== 0 || output.stderr !== "") throw new Error(`failed: ${output.stderr}`);
+  const texts = output.stdout
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line).hookSpecificOutput.additionalContext as string | undefined)
+    .filter((text) => text !== undefined);
+  return texts.length === 0 ? null : texts.join("\n\n");
+}
+
 const shellQuote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
 
-const BASIC_TOOLS = ["sh", "bash", "git", "cat", "dirname", "tr", "rm", "sleep", "touch"];
+const BASIC_TOOLS = ["sh", "bash", "git", "cat", "dirname", "tr", "rm", "sleep", "touch", "ps"];
 
 const open: Fixture[] = [];
 
@@ -236,7 +310,7 @@ export function createFixture(name = "demo"): Fixture {
   const started = must(
     [
       ...server,
-      ...["new-session", "-d", "-x", "200", "-y", "50", "-P"],
+      ...["new-session", "-d", "-x", "200", "-y", "50", "-s", "0", "-P"],
       ...["-F", "#{socket_path},#{pid},0 #{pane_id}", "sh"],
     ],
     repo,
@@ -294,6 +368,36 @@ export function createFixture(name = "demo"): Fixture {
     renameSync(`${file}.tmp`, file);
   };
 
+  /** Has the claude in a pane run a command that writes to `<file>.out` and `.err`. */
+  const collect = async (target: string, what: string, file: string, lines: string[]) => {
+    await order(
+      target,
+      [
+        "code=0",
+        ...lines,
+        `echo $code > ${shellQuote(`${file}.tmp`)}`,
+        `mv ${shellQuote(`${file}.tmp`)} ${shellQuote(`${file}.code`)}`,
+      ].join("\n"),
+    );
+    await until(`${what} has run in ${target}`, () => existsSync(`${file}.code`));
+    const read = (part: string) => readFileSync(`${file}.${part}`, "utf8");
+    return { code: Number(read("code")), stdout: read("out"), stderr: read("err") };
+  };
+
+  /** Waits for a claude that Soyer did not launch, and returns its pid. */
+  const opened = async (name: string, known: string[]) => {
+    const fresh = () => cookRecords(name).find((file) => !known.includes(file));
+    await until(`claude has started in ${name}`, () => fresh() !== undefined);
+    return Number(fresh()!.split("-").at(-1));
+  };
+  const cookRecords = (name: string) =>
+    readdirSync(stub).filter((file) => file.startsWith(`cook-${name}-`) && !file.endsWith(".tmp"));
+
+  // By its path, because the user's shell settings may put the real one first.
+  const stubClaude = shellQuote(join(bin, "claude"));
+  // Without a target, tmux would use whichever session was created last.
+  const mainSession = "0";
+
   const fixture: Fixture = {
     root,
     repo,
@@ -302,7 +406,10 @@ export function createFixture(name = "demo"): Fixture {
     git: (args, cwd = repo) => must(["git", ...args], cwd),
     tmux: (...args) => must([...server, ...args], repo, serverEnv),
     newWindow: (window) =>
-      fixture.tmux("new-window", "-d", "-P", "-F", "#{pane_id}", "-n", window, "sh"),
+      fixture.tmux(
+        ...["new-window", "-d", "-P", "-F", "#{pane_id}"],
+        ...["-t", `${mainSession}:`, "-n", window, "sh"],
+      ),
     tag(target, tags) {
       for (const [key, value] of Object.entries(tags))
         fixture.tmux("set-option", "-p", "-t", target, `@soyer_${key}`, value);
@@ -346,11 +453,11 @@ export function createFixture(name = "demo"): Fixture {
     },
     exec,
     cli: (args, options) => exec([...CLI, ...args], options),
-    background(args) {
+    background(args, options = {}) {
       const [command, ...rest] = [...CLI, ...args];
       const child = spawn(command!, rest, {
-        cwd: repo,
-        env: process.env,
+        cwd: options.cwd ?? repo,
+        env: { ...process.env, ...(options.pane && { TMUX_PANE: options.pane }) },
         stdio: ["ignore", "pipe", "pipe"],
       });
       const output = { stdout: "", stderr: "" };
@@ -374,28 +481,58 @@ export function createFixture(name = "demo"): Fixture {
         stderr: outputs.map((output) => output.stderr).join(""),
       };
     },
-    async fire(target, event, input = {}) {
+    order,
+    async openCook({ window = "notes", shell = false, pane: inside, session } = {}) {
+      const open = (...command: string[]) => {
+        const where = ["-t", `${session ?? mainSession}:`, "-n", window];
+        return fixture.tmux("new-window", "-d", "-P", "-F", "#{pane_id}", ...where, ...command);
+      };
+      const id = inside ?? (shell ? open("sh") : open("claude", "opened"));
+      const known = inside ? cookRecords(id.slice(1)) : [];
+      if (inside || shell) fixture.tmux("send-keys", "-t", id, `${stubClaude} opened`, "Enter");
+      return { pane: id, pid: await opened(id.slice(1), known) };
+    },
+    async nest(target, name) {
+      await order(target, `STUB_NAME=${name} ${stubClaude} nested &`);
+      return { pane: `%${name}`, pid: await opened(name, []) };
+    },
+    newSession: (name) =>
+      fixture.tmux("new-session", "-d", "-P", "-F", "#{pane_id}", "-s", name, "sh"),
+    addRepo(name) {
+      const path = join(root, name);
+      fixture.git(["init", "-q", "-b", "main", path], root);
+      fixture.git(["commit", "-q", "--allow-empty", "-m", "initial"], path);
+      return path;
+    },
+    async fire(target, event, input = {}, times = 1) {
       const { commands, stdin } = registered(event, input, repo);
       const file = join(stub, `fired-${++fired}`);
       writeFileSync(`${file}.in`, stdin);
       const run = commands.map(
         (command) =>
           `sh -c ${shellQuote(command)} < ${shellQuote(`${file}.in`)} ` +
-          `>> ${shellQuote(`${file}.out`)} 2>> ${shellQuote(`${file}.err`)} || code=$?`,
+          `>> ${shellQuote(`${file}.out`)} 2>> ${shellQuote(`${file}.err`)}`,
       );
-      await order(
-        target,
-        [
-          `export CLAUDE_PLUGIN_ROOT=${shellQuote(PLUGIN_ROOT)}`,
-          "code=0",
-          ...run,
-          `echo $code > ${shellQuote(`${file}.tmp`)}`,
-          `mv ${shellQuote(`${file}.tmp`)} ${shellQuote(`${file}.code`)}`,
-        ].join("\n"),
-      );
-      await until(`${event} has run in ${target}`, () => existsSync(`${file}.code`));
-      const read = (part: string) => readFileSync(`${file}.${part}`, "utf8");
-      return { code: Number(read("code")), stdout: read("out"), stderr: read("err") };
+      const scripts =
+        times === 1
+          ? run.map((line) => `${line} || code=$?`)
+          : [
+              "jobs=",
+              ...run.flatMap((line) => Array<string>(times).fill(`${line} & jobs="$jobs $!"`)),
+              "for job in $jobs; do wait $job || code=$?; done",
+            ];
+      return collect(target, event, file, [
+        `export CLAUDE_PLUGIN_ROOT=${shellQuote(PLUGIN_ROOT)}`,
+        ...scripts,
+      ]);
+    },
+    inside(target, args) {
+      const file = join(stub, `fired-${++fired}`);
+      const command = [...CLI, ...args].map(shellQuote).join(" ");
+      const streams = `> ${shellQuote(`${file}.out`)} 2> ${shellQuote(`${file}.err`)}`;
+      return collect(target, args.join(" "), file, [
+        `${command} < /dev/null ${streams} || code=$?`,
+      ]);
     },
     async quit(target) {
       await order(target, "exit 0");
@@ -410,9 +547,17 @@ export function createFixture(name = "demo"): Fixture {
         throw new Error(`expected ${count} workers, found ${records().length}`);
       return records().map((file) => {
         const fields = readFileSync(join(stub, file), "utf8").split("\0").slice(0, -1);
-        const [cwd = "", own = "", nesting = "", project = "", id = "", legId = "", ...args] =
-          fields;
-        return { cwd, pane: own, nesting, root: project, effort: id, leg: legId, args };
+        const [
+          cwd = "",
+          own = "",
+          nesting = "",
+          project = "",
+          id = "",
+          legId = "",
+          lead = "",
+          ...args
+        ] = fields;
+        return { cwd, pane: own, nesting, root: project, effort: id, leg: legId, lead, args };
       });
     },
     claudeExits(exits) {
@@ -438,6 +583,20 @@ export function createFixture(name = "demo"): Fixture {
           };
         });
     },
+    layouts: () =>
+      fixture
+        .tmux(
+          ...["list-windows", "-a", "-F"],
+          "#{session_name} #{window_id} #{?automatic-rename,(automatic),#{window_name}} #{window_layout}",
+        )
+        .split("\n"),
+    panePids: () =>
+      Object.fromEntries(
+        fixture
+          .tmux("list-panes", "-a", "-F", "#{pane_id} #{pane_pid}")
+          .split("\n")
+          .map((line) => line.split(" ")),
+      ),
     option: (target, name) => fixture.tmux("show-options", "-p", "-q", "-v", "-t", target, name),
     addOrigin() {
       const origin = join(root, "origin.git");

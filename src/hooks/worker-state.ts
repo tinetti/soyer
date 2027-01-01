@@ -1,18 +1,26 @@
 import { spawn } from "node:child_process";
 import { join } from "node:path";
-import { writeEvent } from "../events.ts";
+import { about, writeEvent } from "../events.ts";
+import { settleLeadArgs } from "../lead.ts";
 import { settleArgs } from "../settle.ts";
-import { changeState, listPanes, ownPane } from "../tmux.ts";
+import { changeState, isLead, listPanes, ownPane } from "../tmux.ts";
 import { answer } from "./input.ts";
 
 const PLUGIN_ROOT = join(import.meta.dir, "..", "..");
 const event = process.argv[2] ?? "";
 
 await answer(event, async (input) => {
-  const { SOYER_ROOT: root, SOYER_EFFORT: effort, SOYER_LEG: leg, ...env } = process.env;
+  const {
+    SOYER_ROOT: root,
+    SOYER_EFFORT: effort,
+    SOYER_LEG: leg,
+    SOYER_LEAD: leads,
+    ...env
+  } = process.env;
   const pane = (await listPanes()).find((candidate) => candidate.id === ownPane());
-  if (!root || !effort || !leg) return null;
-  if (pane?.root !== root || pane.effort !== effort || pane.leg !== leg) return null;
+  if (!root || !effort || pane?.root !== root || pane.effort !== effort) return null;
+  const lead = isLead(pane);
+  if (lead ? !leads : !leg || pane.leg !== leg) return null;
 
   switch (event) {
     case "SessionStart":
@@ -36,7 +44,7 @@ await answer(event, async (input) => {
         (event === "PermissionRequest" && input.tool_name === "AskUserQuestion");
       const when = repeats ? "#{!=:#{@soyer_state},attention}" : "1";
       if ((await changeState(pane.id, "attention", { when })) !== null)
-        writeEvent(root, { kind: "waiting", effort, leg, pane: pane.id, ...question(input) });
+        writeEvent(root, { kind: "waiting", ...about(pane), ...question(input) });
       break;
     }
     case "Stop":
@@ -44,9 +52,10 @@ await answer(event, async (input) => {
       const settling = String(Math.floor(Date.now() / 1000));
       const turn = await changeState(pane.id, "working", { settling });
       if (turn === null) break;
-      const job = { root, effort, leg, pane: pane.id, attempt: pane.attempt, turn };
+      const job = { root, effort, leg: pane.leg, pane: pane.id, attempt: pane.attempt, turn };
+      const args = lead ? settleLeadArgs(job) : settleArgs(job);
       // Without the worker's variables, so that a check that runs claude is not taken for the worker.
-      spawn(process.execPath, ["src/cli.ts", ...settleArgs(job)], {
+      spawn(process.execPath, ["src/cli.ts", ...args], {
         cwd: PLUGIN_ROOT,
         env,
         detached: true,

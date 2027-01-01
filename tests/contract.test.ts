@@ -242,7 +242,7 @@ describe("apply", () => {
     const fx = createFixture();
     const result = fx.cli(["apply"], { input: "{}" });
     expect(result.code).toBe(1);
-    expect(result.stderr).toContain("/soyer:promote");
+    expect(result.stderr).toContain("/soyer:soyer");
     expect(existsSync(fx.contractPath)).toBe(false);
   });
 });

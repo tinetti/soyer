@@ -17,7 +17,7 @@ afterEach(closeAll);
 function project(contract: Partial<Contract> = {}, name?: string): Fixture {
   const fx = createFixture(name);
   fx.writeContract({ efforts: [effort("feat/a")], ...contract });
-  expect(fx.cli(["promote"]).code).toBe(0);
+  expect(fx.cli(["orchestrator"]).code).toBe(0);
   return fx;
 }
 
@@ -68,7 +68,7 @@ test("start creates the worktree, the window and the first worker", async () => 
   expect(fx.option(pane, "@soyer_leg")).toBe("plan");
   expect(fx.option(pane, "@soyer_state")).toBe("starting");
   expect(Number(fx.option(pane, "@soyer_started_at"))).toBeGreaterThanOrEqual(before);
-  expect(fx.cli(["status"]).stdout).toContain(`worker ${pane} is starting`);
+  expect(fx.cli(["status"]).stdout).toContain(`cook ${pane} is starting`);
 });
 
 test("the brief holds the goal, prompt, check and relevant decisions", async () => {
@@ -172,9 +172,9 @@ test("ignores .worktrees/ in git's own file, once, and never in .gitignore", () 
 test("start refuses an unknown, started or finished effort, and one without an orchestrator", () => {
   const fx = createFixture();
   fx.writeContract({ efforts: [effort("feat/a"), effort("feat/b")] });
-  refused(fx, ["start", "feat-a"], "/soyer:promote");
+  refused(fx, ["start", "feat-a"], "/soyer:soyer");
   expect(existsSync(join(fx.repo, ".worktrees"))).toBe(false);
-  fx.cli(["promote"]);
+  fx.cli(["orchestrator"]);
   refused(fx, ["start", "nope"], "nope", "feat-a");
   refused(fx, ["start"], "start <effort>");
   expect(fx.cli(["start", "feat-a"]).code).toBe(0);
@@ -275,7 +275,7 @@ test("a claude that exits at once leaves its pane, and is relaunched there", asy
   const { pane } = (await fx.workers(1))[0]!;
   await exited(fx, pane);
   expect(fx.tmux("capture-pane", "-p", "-S", "-", "-t", pane)).toContain("stub claude: exiting");
-  expect(fx.cli(["status"]).stdout).toContain(`worker ${pane} is exited`);
+  expect(fx.cli(["status"]).stdout).toContain(`cook ${pane} is exited`);
   fx.tag(pane, { state: "attention", started_at: "1" });
   fx.claudeExits(false);
   expect(fx.cli(["launch", "feat-a"]).code).toBe(0);

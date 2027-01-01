@@ -33,7 +33,7 @@ function project() {
   const fx = createFixture();
   const nav = touching("fix/nav", "src/nav.ts");
   fx.writeContract({ efforts: [touching("feat/login", "src/"), nav] });
-  fx.cli(["promote"]);
+  fx.cli(["orchestrator"]);
   const warning = () => {
     const input = {
       tool_name: "Bash",

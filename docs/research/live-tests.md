@@ -11,3 +11,19 @@ Run on 2026-12-30 with Claude Code 2.1.358, tmux 3.6b and macOS, using Haiku ses
 | What happens in an untrusted folder? | A session was started in a new directory. | It stopped at the trust prompt, and no hook had run. |
 
 Not tested: `bypassPermissions` mode, waits after a full restart, and versions other than 2.1.358.
+
+## Taking over and telling cooks
+
+Run on 2026-12-31 with Claude Code 2.1.358, tmux 3.6b and macOS, using Haiku sessions on a private tmux server.
+
+| Question | Setup | Result |
+|---|---|---|
+| Does SIGTERM end an idle session cleanly? | `kill -TERM` to the `claude` process after it had answered. | Yes, in about a second. `SessionEnd` ran with reason `other`, it exited with 143 and printed its resume command, and `--resume` knew its earlier answer. |
+| And one at a permission prompt? | Same, with a Bash approval open. | Yes, in about a second. The command did not run, and the transcript was saved. |
+| And a busy one? | Same, moments after its first prompt. | It exited in about a second and `SessionEnd` ran, but no transcript had been saved. |
+| Does `additionalContext` from `PostToolUse` reach the model in the same turn? | A hook named a made-up orchestrator pane after a Bash call, in `claude -p`. | Yes. The answer in that turn named the pane. |
+| And a busy one with an earlier turn? | Same, 3 seconds into its second turn. | It exited in about a second. `--resume` knew its first answer and the second request. |
+| How does `claude` appear in `ps`? | `ps -o comm=` on the pane's process. | As `claude`. |
+| Can a hook tell a cook from its subagents? | `PostToolUse` logged its input for both. | Yes. Only the subagent's calls had an `agent_id`; the session ID and pane were the same. |
+| And from a nested `claude -p`? | `SessionStart` and `PostToolUse` logged the processes above them. | Yes. The nested one had a second `claude` above it. `CLAUDE_CODE_CHILD_SESSION` was 1 in every hook, so it does not help. |
+| Does a `PreToolUse` hook see the `!` line of a slash command? | A plugin command with one such line, then a Bash call by Claude, in `claude -p` in `default` and `bypassPermissions` modes and in an interactive session. | No. The line ran and only Claude's own call reached the hook, so the guard can ask about takeovers without stopping `/soyer:orchestrator`. |
