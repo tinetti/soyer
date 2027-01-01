@@ -25,7 +25,7 @@ Cooks:
   - opened by hand: pane %9 in window notes, open
 ```
 
-Each cook is told which pane Soyer is in and where the cook itself belongs: when its session starts, and after `/clear` or compaction. If another session becomes Soyer, cooks hear it at their next prompt, or after their next tool call if they are busy, once per change. Subagents, and a `claude` that runs inside a cook, are not cooks.
+Each cook is told which pane Soyer is in and where the cook itself belongs: when its session starts, and after `/clear` or compaction. A session that you opened by hand hears it with its first prompt. If that prompt is `/soyer:soyer`, it is not told, because it is about to become Soyer. If another session becomes Soyer, cooks hear it at their next prompt, or after their next tool call if they are busy, once per change. Subagents, and a `claude` that runs inside a cook, are not cooks.
 
 A session that started before Soyer was installed or updated becomes a cook at its next prompt. Until then, status counts it in a warning.
 

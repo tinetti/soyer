@@ -79,7 +79,7 @@
       }
     },
     {
-      "criterion": "The registered hooks tell a cook the orchestrator's pane and its own place at session start, at its next prompt and after its next tool call, once per change and again after /clear or compaction; subagents and claude processes nested in a cook's pane are not registered or told",
+      "criterion": "The registered hooks tell a cook the orchestrator's pane and its own place at session start, at its next prompt and after its next tool call, once per change and again after /clear or compaction; one opened by hand hears it with its first prompt, unless that prompt is /soyer:soyer; subagents and claude processes nested in a cook's pane are not registered or told",
       "check": {
         "cmd": "bun test ./tests/awareness.test.ts",
         "expect": "exits 0"

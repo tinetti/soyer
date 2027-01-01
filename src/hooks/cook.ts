@@ -6,6 +6,8 @@ import { claimTelling, endRole, listPanes, liveLead, registerCook, tagPane } fro
 import { answer, ownCook } from "./input.ts";
 
 const event = process.argv[2] ?? "";
+/** Differs from any number of news and from any orchestrator, so the next hook tells the cook. */
+const LATER = "later";
 
 // Registers the session's claude in its pane, and tells it who the orchestrator is now.
 await answer(event, async (input) => {
@@ -62,6 +64,12 @@ await answer(event, async (input) => {
     return null;
   }
   // A session that starts, was cleared or was compacted may have forgotten.
+  if (event === "SessionStart" && input.source !== "compact" && !isLaunched(pane)) {
+    // It may be about to take over, and would read this after the brief that makes it Soyer, because
+    // Claude Code puts what is said here after the first prompt. So leave it to the prompt's hook.
+    await tagPane(pane.id, { told: LATER, told_who: wasTold ? LATER : "" });
+    return null;
+  }
   if (event === "SessionStart") await tagPane(pane.id, { told: pane.news, told_who: who });
   else if (!(await claimTelling(pane.id, who, pane.news))) {
     await upToDate();
