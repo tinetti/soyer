@@ -2,6 +2,7 @@ import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Contract } from "../src/contract.ts";
+import { ASKING } from "../src/render.ts";
 import {
   closeAll,
   createFixture,
@@ -85,6 +86,7 @@ test("the brief holds the goal, prompt, check and relevant decisions", async () 
   expect(readFileSync(join(fx.repo, ".soyer/briefs/feat-a-plan.md"), "utf8").trimEnd()).toBe(brief);
   for (const part of ["Goal of feat/a", "The plan leg", "Do plan", "test -f plan.done"])
     expect(brief).toContain(part);
+  expect(brief).toContain(ASKING);
   expect(brief).toContain("Use bun. Why: It is fast");
   expect(brief).toContain("Only for A");
   expect(brief).not.toContain("Only for B");

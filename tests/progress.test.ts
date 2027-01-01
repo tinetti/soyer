@@ -349,11 +349,11 @@ describe("pull requests", () => {
   test("are looked up on opening and on r", async () => {
     const { fx } = setUp({ start: false });
     await refresh(fx);
-    expect(fx.ghCalls("feat/a")).toBe(1);
+    expect(fx.prLookups("feat/a")).toBe(1);
     expect(readPr(fx.repo, "feat-a")!.pr).toBe("none");
     fx.setPr("feat/a", "OPEN");
     await refresh(fx, again);
-    expect(fx.ghCalls("feat/a")).toBe(2);
+    expect(fx.prLookups("feat/a")).toBe(2);
     expect(readPr(fx.repo, "feat-a")!.pr).toMatchObject({ number: 7, state: "OPEN" });
   });
 

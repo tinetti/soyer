@@ -33,6 +33,7 @@ delete process.env.TMUX_PANE;
 const GH_STUB = `#!/bin/sh
 stub="$(dirname "$0")/../stub"
 echo "$*" >> "$stub/gh-calls"
+if [ -f "$stub/gh-slow" ]; then sleep "$(cat "$stub/gh-slow")"; fi
 if [ -f "$stub/gh-fails" ]; then cat "$stub/gh-fails" >&2; exit 1; fi
 case "$1 $2" in
   "auth status") exit 0 ;;
@@ -42,6 +43,9 @@ case "$1 $2" in
     [ -f "$stub/gh-hangs-$name" ] && exec sleep 60
     file="$stub/pr-$name.json"
     if [ -f "$file" ]; then cat "$file"; else echo "[]"; fi ;;
+  "pr view")
+    case "$3" in -*) ref=current ;; *) ref="$3" ;; esac
+    cat "$stub/pr-view-$(printf %s "$ref" | tr / -).json" ;;
   *) echo "stub gh: unexpected $*" >&2; exit 1 ;;
 esac
 `;
@@ -140,11 +144,15 @@ export interface Fixture {
   addWorktree(effort: Effort): string;
   writeContract(contract: Partial<Contract>): void;
   setPr(branch: string, state: "OPEN" | "MERGED" | "CLOSED"): void;
+  /** What gh pr view says about a PR, or about that of the "current" branch. */
+  setPrView(ref: string, pr: Record<string, unknown>): void;
+  ghCalls(): string[];
   failGh(message: string | null): void;
   /** Makes gh hang when it is asked about a branch, or not. */
   hangGh(branch: string, hangs?: boolean): void;
   /** How often gh was asked about a branch. */
-  ghCalls(branch: string): number;
+  prLookups(branch: string): number;
+  slowGh(seconds: number): void;
   /** Replaces PATH with only the named tools and the basic ones that scripts use. */
   restrictPath(tools: string[]): void;
   exec(argv: string[], options?: ExecOptions): Output;
@@ -245,6 +253,13 @@ export async function until(
   }
 }
 
+/** Runs /soyer:soyer in a pane, and says yes if it asks whether to end a running Soyer. */
+export function becomeSoyer(fx: Fixture, options: ExecOptions): Output {
+  const asked = fx.cli(["orchestrator"], options);
+  const [, approved] = / (orchestrator --replace .*)$/m.exec(asked.stdout) ?? [];
+  return approved ? fx.cli(approved.split(" "), options) : asked;
+}
+
 /** Opens a claude that registers and becomes the orchestrator of the repo in `cwd`. */
 export async function openOrchestrator(
   fx: Fixture,
@@ -252,7 +267,7 @@ export async function openOrchestrator(
 ): Promise<OpenedCook & { stdout: string }> {
   const cook = await fx.openCook(options);
   await fx.fire(cook.pane, "UserPromptSubmit", { prompt: "/soyer:soyer", cwd });
-  const { code, stdout, stderr } = fx.cli(["orchestrator"], { pane: cook.pane, cwd });
+  const { code, stdout, stderr } = becomeSoyer(fx, { pane: cook.pane, cwd });
   if (code !== 0) throw new Error(`soyer orchestrator failed: ${stderr}`);
   return { ...cook, stdout };
 }
@@ -473,6 +488,11 @@ export function createFixture(name = "demo"): Fixture {
       const pr = { number: 7, state, url: "https://example.test/pull/7" };
       writeFileSync(join(stub, `pr-${branch.replaceAll("/", "-")}.json`), JSON.stringify([pr]));
     },
+    setPrView(ref, pr) {
+      writeFileSync(join(stub, `pr-view-${ref}.json`), JSON.stringify(pr));
+    },
+    ghCalls: () => readFileSync(join(stub, "gh-calls"), "utf8").trim().split("\n"),
+    slowGh: (seconds) => writeFileSync(join(stub, "gh-slow"), String(seconds)),
     failGh(message) {
       const file = join(stub, "gh-fails");
       if (message === null) rmSync(file, { force: true });
@@ -483,7 +503,7 @@ export function createFixture(name = "demo"): Fixture {
       if (hangs) writeFileSync(file, "");
       else rmSync(file, { force: true });
     },
-    ghCalls(branch) {
+    prLookups(branch) {
       const file = join(stub, "gh-calls");
       if (!existsSync(file)) return 0;
       const calls = readFileSync(file, "utf8").split("\n");

@@ -3,6 +3,7 @@ import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   alive,
+  becomeSoyer,
   closeAll,
   createFixture,
   type Fixture,
@@ -49,7 +50,7 @@ test("refuses when a claude runs there that may or may not be the orchestrator",
   // What the message asks for does help.
   await fx.order(old.pane, "exit 0");
   await until("it has exited", () => !alive(old.pid));
-  expect(fx.cli(["orchestrator"], { pane: own.pane }).code).toBe(0);
+  expect(becomeSoyer(fx, { pane: own.pane }).code).toBe(0);
 });
 
 for (const start of ["nothing", "SessionStart", "UserPromptSubmit", "PostToolUse"])
@@ -119,7 +120,7 @@ for (const source of ["startup", "resume"])
     expect(alive(later.pid)).toBe(true);
     // Its next start settles it.
     await fx.fire(old.pane, "SessionStart", { source: "clear" });
-    expect(fx.cli(["orchestrator"], { pane: own.pane }).code).toBe(0);
+    expect(becomeSoyer(fx, { pane: own.pane }).code).toBe(0);
     expect(alive(later.pid)).toBe(false);
   });
 
@@ -212,7 +213,7 @@ test("one that does not exit keeps the role, and the next try needs only that on
   await until("SIGTERM is ignored", () => existsSync(join(fx.root, "trapped")));
   const own = await fx.openCook();
   const from = Date.now();
-  const failed = fx.cli(["orchestrator"], { pane: own.pane });
+  const failed = becomeSoyer(fx, { pane: own.pane });
   expect(Date.now() - from).toBeLessThan(12_000);
   expect(failed).toMatchObject({ code: 1, stdout: "" });
   expect(failed.stderr).toContain(`Soyer in pane ${stubborn.pane} `);
@@ -223,7 +224,7 @@ test("one that does not exit keeps the role, and the next try needs only that on
   expect(orchestrators(fx).join()).not.toContain(`${own.pane} `);
   await fx.order(stubborn.pane, "trap - TERM");
   await Bun.sleep(300);
-  expect(fx.cli(["orchestrator"], { pane: own.pane }).code).toBe(0);
+  expect(becomeSoyer(fx, { pane: own.pane }).code).toBe(0);
   expect(orchestrators(fx)).toEqual([`${own.pane} ${fx.repo}`]);
 });
 
@@ -233,7 +234,7 @@ test("fails when somebody else takes the role while the old one is exiting", asy
   await fx.order(old.pane, `trap '' TERM; touch '${join(fx.root, "trapped")}'`);
   await until("SIGTERM is ignored", () => existsSync(join(fx.root, "trapped")));
   const own = await fx.openCook();
-  const takeover = fx.background(["orchestrator"], { pane: own.pane });
+  const takeover = fx.background(["orchestrator", "--replace", old.pane], { pane: own.pane });
   await until("the takeover is waiting", () => fx.option(old.pane, "remain-on-exit") === "on");
   const winner = fx.newWindow("winner");
   fx.tag(winner, { role: "orchestrator", root: fx.repo });

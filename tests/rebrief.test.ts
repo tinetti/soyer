@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { COMMAND, renderEvent } from "../src/render.ts";
+import { ASKING, COMMAND, renderEvent } from "../src/render.ts";
 import {
   closeAll,
   createFixture,
@@ -44,12 +44,15 @@ describe("SessionStart", () => {
       expect(text).toContain(COMMAND);
       expect(text).toContain("leg 1 of 2, plan");
       expect(text).toContain("Next: ");
+      expect(text).toContain("as the only command in its Bash call");
+      expect(text).toContain("launch their legs without asking");
     }
   });
 
   test("tells the orchestrator to find other work instead of only waiting for a cook", () => {
     const text = rebrief(promoted().fx);
     expect(text).toContain("Never just wait for a cook");
+    expect(text).toContain(ASKING);
     expect(text).toContain("Reading and reviewing need no yes");
   });
 

@@ -3,6 +3,7 @@ import { CHECK_LIMIT_MS } from "./checks.ts";
 import type { Contract, Effort } from "./contract.ts";
 import { type WorkerEvent, writeEvent } from "./events.ts";
 import {
+  ASKING,
   COMMAND,
   quote,
   renderDecisions,
@@ -34,14 +35,15 @@ export function renderLeadBrief(contract: Contract, effort: Effort): string {
 
 const renderLeadRules = (
   effort: string,
-) => `- Propose one step at a time, here in this pane, and wait for the user's yes before acting on it.
+) => `- Launch the legs in order without asking, and say here in this pane what you launched. Ask before you relaunch a cook that exited, because the user may have closed it.
+- ${ASKING}
 - Progress is worked out live. To see it, run:
   ${COMMAND} status
-- To launch the current leg, or relaunch it if its cook exited, run this. Claude Code asks the user to approve it here, so if the user says no, do not try another way:
+- To launch the current leg, or relaunch it if its cook exited, run:
   ${COMMAND} launch ${quote(effort)}
 - After every launch, and every time a wait wakes you, run this with the Bash tool's run_in_background. You need not ask the user first, and one at a time is enough:
   ${COMMAND} wait
-  It exits when a cook of this effort finishes its leg, stops without finishing it, exits or needs an answer, and that wakes you. Tell the user what happened and propose the next step.
+  It exits when a cook of this effort finishes its leg, stops without finishing it, exits or needs an answer, and that wakes you. Tell the user what happened and go ahead with the next step.
 - Never just wait for a cook. Whenever you are woken or the user writes to you, review what the current leg's cook has committed so far. That needs no yes. If nothing else can go ahead, say what you are waiting for and what will wake you.
 - Do not do a leg yourself. The leg cooks work in this same worktree, so only read here and change nothing.
 - Launch nothing but the legs of this effort, and never merge a PR or delete a worktree. Other efforts, finishing this one and changes to the plan go through Soyer, so ask the user to do that in Soyer's pane.
@@ -49,7 +51,7 @@ const renderLeadRules = (
 
 /** The prompt that a new lead starts with. */
 export const renderLeadPrompt = (contract: Contract, effort: Effort): string =>
-  `${renderLeadBrief(contract, effort)}\n\nBegin with status, then propose the next step.\n`;
+  `${renderLeadBrief(contract, effort)}\n\nBegin with status, then go ahead with the next step.\n`;
 
 /** The brief with the effort's live state, for a lead whose conversation was cleared or resumed. */
 export async function rebriefLead(

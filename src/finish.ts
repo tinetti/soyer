@@ -1,4 +1,5 @@
 import { removeWorktree } from "./git.ts";
+import { removeReport } from "./reports.ts";
 import { deriveState, findEffort } from "./state.ts";
 import { isLead, listPanes, type Pane, tmux } from "./tmux.ts";
 import { releaseWait } from "./wait.ts";
@@ -36,6 +37,7 @@ export async function finish(root: string, id: string): Promise<string> {
     done.push(`Removed the worktree ${worktree.path}. The branch ${effort.branch} is kept`);
   }
   releaseWait(root, id);
+  for (const leg of effort.legs) removeReport(root, id, leg.id);
   let closed = 0;
   for (const pane of await ownPanes()) {
     try {

@@ -2278,10 +2278,10 @@ body {
             <span class="sec-count">×5</span>
           </div>
           <ol class="goals">
-            <li>One /soyer:soyer makes this pane the only orchestrator of its tmux session and its project within 10 seconds; the old orchestrator's Claude session exits and its pane stays.</li>
+            <li>One /soyer:soyer makes this pane the only orchestrator of its tmux session and its project, within 10 seconds of the user's approval if that ends a running one; the old orchestrator's Claude session exits and its pane stays.</li>
             <li>After a takeover, every cook is told who the orchestrator is and where it sits in the hierarchy: at its next prompt, or after its next tool call if it is busy, and once per change.</li>
             <li>One /soyer:organize puts every cook of the tmux session in its place, without restarting a Claude session or moving the user's focus to another pane.</li>
-            <li>A lead cook can run an effort from its first leg to its last: the user approves each launch in the lead's pane, and Soyer hears only from the lead.</li>
+            <li>A lead cook can run an effort from its first leg to its last: it launches the legs of the agreed plan without asking and says so in its own pane, and Soyer hears only from the lead.</li>
             <li>/soyer:status shows the cooks as a tree, including those opened by hand.</li>
           </ol>
         </div>
@@ -2342,7 +2342,7 @@ body {
           <ul>
             <li><span class="struck">Messages between cooks and the orchestrator</span> — Not needed for awareness, and Claude Code can hold such messages for approval</li>
             <li><span class="struck">Waking idle cooks only to announce a new orchestrator</span> — An idle cook does nothing until its next prompt, and is told then</li>
-            <li><span class="struck">Auto mode</span> — Each launch still needs the user's yes, as in version one</li>
+            <li><span class="struck">Auto mode</span> — The user still agrees to the plan, to changes to it and to relaunches, although launches no longer ask</li>
             <li><span class="struck">Hierarchy deeper than Soyer, lead and leg</span> — No need for it has come up</li>
             <li><span class="struck">Moving effort windows between tmux sessions after a takeover</span> — They keep working where they are</li>
             <li><span class="struck">One orchestrator directing several projects</span> — The plan belongs to a project, and splitting or moving it is a much larger change</li>
@@ -2353,7 +2353,7 @@ body {
           <ul>
             <li>Messages between cooks and the orchestrator</li>
             <li>Sub cooks of leg cooks</li>
-            <li>Auto mode for a lead's legs</li>
+            <li>Auto mode for a lead's legs, beyond launching them without asking</li>
           </ul>
         </div>
       </div>
@@ -2637,46 +2637,50 @@ body {
           </li>
           <li class="crit">
             <span class="crit-n">02</span>
-            <span class="crit-text">A takeover ends the old orchestrator's background wait, so the new one can start its own and gets every event not yet reported<code class="crit-check">bun test ./tests/takeover-wait.test.ts</code></span>
+            <span class="crit-text">A takeover that would end a running Soyer changes nothing until the user approves it in Claude Code's approval box, which names that Soyer's project, pane and window; the approval holds only for the Soyers it named, and where Claude Code cannot ask, it is denied<code class="crit-check">bun test ./tests/takeover-approval.test.ts</code></span>
           </li>
           <li class="crit">
             <span class="crit-n">03</span>
-            <span class="crit-text">A takeover signals only a process confirmed to be the old orchestrator's claude; if it does not exit, the command fails and says so, and there are never two orchestrators<code class="crit-check">bun test ./tests/takeover-safety.test.ts</code></span>
+            <span class="crit-text">A takeover ends the old orchestrator's background wait, so the new one can start its own and gets every event not yet reported<code class="crit-check">bun test ./tests/takeover-wait.test.ts</code></span>
           </li>
           <li class="crit">
             <span class="crit-n">04</span>
-            <span class="crit-text">A cook that Soyer launched is refused when it runs /soyer:soyer, and nothing changes<code class="crit-check">bun test ./tests/takeover-refusal.test.ts</code></span>
+            <span class="crit-text">A takeover signals only a process confirmed to be the old orchestrator's claude; if it does not exit, the command fails and says so, and there are never two orchestrators<code class="crit-check">bun test ./tests/takeover-safety.test.ts</code></span>
           </li>
           <li class="crit">
             <span class="crit-n">05</span>
-            <span class="crit-text">The registered hooks tell a cook the orchestrator's pane and its own place at session start, at its next prompt and after its next tool call, once per change and again after /clear or compaction; subagents and claude processes nested in a cook's pane are not registered or told<code class="crit-check">bun test ./tests/awareness.test.ts</code></span>
+            <span class="crit-text">A cook that Soyer launched is refused when it runs /soyer:soyer, and nothing changes<code class="crit-check">bun test ./tests/takeover-refusal.test.ts</code></span>
           </li>
           <li class="crit">
             <span class="crit-n">06</span>
-            <span class="crit-text">organize gives Soyer its own window and each effort a window with the active leg large on the left and finished legs on the right, and gathers hand-opened cooks in one window; every process keeps its pid, the focused pane stays focused, panes not running Claude stay in their window, and a second run changes nothing<code class="crit-check">bun test ./tests/organize.test.ts</code></span>
+            <span class="crit-text">The registered hooks tell a cook the orchestrator's pane and its own place at session start, at its next prompt and after its next tool call, once per change and again after /clear or compaction; one opened by hand hears it with its first prompt, unless that prompt is /soyer:soyer; subagents and claude processes nested in a cook's pane are not registered or told<code class="crit-check">bun test ./tests/awareness.test.ts</code></span>
           </li>
           <li class="crit">
             <span class="crit-n">07</span>
-            <span class="crit-text">An effort can be started with or without a lead; a lead can launch legs of its own effort only, and the approval hook asks for each launch in the lead's session; the lead's wait reports its legs, and Soyer's wait reports the lead but none of that effort's legs; organize places the lead above the finished legs<code class="crit-check">bun test ./tests/leads.test.ts</code></span>
+            <span class="crit-text">organize gives Soyer its own window and each effort a window with the active leg large on the left and finished legs on the right, and gathers hand-opened cooks in one window; every process keeps its pid, the focused pane stays focused, panes not running Claude stay in their window, and a second run changes nothing<code class="crit-check">bun test ./tests/organize.test.ts</code></span>
           </li>
           <li class="crit">
             <span class="crit-n">08</span>
-            <span class="crit-text">Status lists every cook once, under its parent, with its pane and state, including hand-opened cooks<code class="crit-check">bun test ./tests/tree.test.ts</code></span>
+            <span class="crit-text">An effort can be started with or without a lead; a lead can launch legs of its own effort only, and neither its launches nor Soyer's ask for approval; the lead's wait reports its legs, and Soyer's wait reports the lead but none of that effort's legs; organize places the lead above the finished legs<code class="crit-check">bun test ./tests/leads.test.ts</code></span>
           </li>
           <li class="crit">
             <span class="crit-n">09</span>
-            <span class="crit-text">/soyer:soyer has replaced /soyer:promote<code class="crit-check">test -f commands/soyer.md &amp;&amp; test ! -e commands/promote.md</code><span class="crit-expect"><span class="chip chip-caution crit-static">inspects files only</span></span></span>
+            <span class="crit-text">Status lists every cook once, under its parent, with its pane and state, including hand-opened cooks<code class="crit-check">bun test ./tests/tree.test.ts</code></span>
           </li>
           <li class="crit">
             <span class="crit-n">10</span>
-            <span class="crit-text">Types, lint and formatting pass<code class="crit-check">bun run typecheck &amp;&amp; bun run lint &amp;&amp; bun run format:check</code></span>
+            <span class="crit-text">/soyer:soyer has replaced /soyer:promote<code class="crit-check">test -f commands/soyer.md &amp;&amp; test ! -e commands/promote.md</code><span class="crit-expect"><span class="chip chip-caution crit-static">inspects files only</span></span></span>
           </li>
           <li class="crit">
             <span class="crit-n">11</span>
-            <span class="crit-text">The whole test suite passes, first half, with every existing promote test carried over except the refusal of a second orchestrator, which the takeover tests replace<code class="crit-check">bun test --parallel=4 --shard=1/2</code></span>
+            <span class="crit-text">Types, lint and formatting pass<code class="crit-check">bun run typecheck &amp;&amp; bun run lint &amp;&amp; bun run format:check</code></span>
           </li>
           <li class="crit">
             <span class="crit-n">12</span>
+            <span class="crit-text">The whole test suite passes, first half, with every existing promote test carried over except the refusal of a second orchestrator, which the takeover tests replace<code class="crit-check">bun test --parallel=4 --shard=1/2</code></span>
+          </li>
+          <li class="crit">
+            <span class="crit-n">13</span>
             <span class="crit-text">The whole test suite passes, second half<code class="crit-check">bun test --parallel=4 --shard=2/2</code></span>
           </li>
         </ul>
@@ -2685,12 +2689,12 @@ body {
         <h3>Judgment calls <span class="hrule"></span> <span class="sec-count">×2 · a human must look</span></h3>
         <ul class="crits">
           <li class="crit crit-judge">
-            <span class="crit-n">13</span>
+            <span class="crit-n">14</span>
             <span class="crit-text">With real Claude sessions: a takeover ends a busy orchestrator within 10 seconds, its pane stays and claude --resume shows its earlier turns; a working cook and an idle one each name the new orchestrator when asked; organize tidies a messy session<span class="crit-check">The user runs it in a real tmux session and confirms each result</span></span>
           </li>
           <li class="crit crit-judge">
-            <span class="crit-n">14</span>
-            <span class="crit-text">With real Claude sessions: a lead takes a two-leg effort to its end, both launches are approved in the lead's pane, and Soyer is woken only by the lead<span class="crit-check">The user runs it on a real effort and confirms each result</span></span>
+            <span class="crit-n">15</span>
+            <span class="crit-text">With real Claude sessions: a lead takes a two-leg effort to its end, both legs are launched without a prompt, and Soyer is woken only by the lead<span class="crit-check">The user runs it on a real effort and confirms each result</span></span>
           </li>
         </ul>
       </div>
@@ -2722,7 +2726,11 @@ body {
           <p><span class="rejected">Instead of</span> Typing /exit with tmux send-keys, or a hook that returns continue: false. A live test ended idle, busy and prompting sessions in about a second; typed keys would go to an open dialog, and the hook ends only the turn</p>
         </li>
         <li class="decision">
-          <h3>Stop a busy orchestrator at once</h3>
+          <h3>Ask before ending a running Soyer, in the same approval box as finish</h3>
+          <p><span class="rejected">Instead of</span> Ending it as soon as /soyer:soyer is typed, as first built. Added on 2027-01-01: the user lost a running Soyer without being asked. Nothing is asked when no Soyer runs</p>
+        </li>
+        <li class="decision">
+          <h3>Stop a busy orchestrator at once, once the user has approved</h3>
           <p><span class="rejected">Instead of</span> Waiting for its turn to end. It may be stuck, which is a reason to replace it</p>
         </li>
         <li class="decision">
@@ -2747,7 +2755,11 @@ body {
         </li>
         <li class="decision">
           <h3>Launches by a lead are approved in the lead's pane</h3>
-          <p><span class="rejected">Instead of</span> One approval per effort, or only Soyer launching. Nothing launches without the user's yes, and Soyer stays out of each leg</p>
+          <p><span class="rejected">Instead of</span> One approval per effort, or only Soyer launching. Nothing launches without the user's yes, and Soyer stays out of each leg. Replaced on 2027-01-01 by the next decision</p>
+        </li>
+        <li class="decision">
+          <h3>Starting an effort and launching its legs do not ask, whether Soyer or a lead does it</h3>
+          <p><span class="rejected">Instead of</span> Approving each launch, as first built. Added on 2027-01-01: starting a cook deletes nothing, so the prompt cost more than it protected. The user still agrees to the plan, to changes to it, and to relaunching a cook that exited</p>
         </li>
         <li class="decision">
           <h3>One window per effort, one for Soyer and one for hand-opened cooks</h3>

@@ -35,7 +35,12 @@ const launcher =
   };
 
 const commands: Record<string, (...args: string[]) => Promise<string | void>> = {
-  orchestrator: () => takeOver(process.cwd(), CHECK_BUDGET_MS),
+  orchestrator(...args) {
+    const [flag, ...panes] = args;
+    if (flag !== undefined && (flag !== "--replace" || panes.length === 0))
+      throw new Error(`usage: ${name} [--replace <pane>...]`);
+    return takeOver(process.cwd(), CHECK_BUDGET_MS, panes);
+  },
   async apply() {
     const { root, path } = await place();
     await refuseLead(root);

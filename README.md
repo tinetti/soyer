@@ -2,7 +2,7 @@
 
 A Claude Code plugin that turns one session into Soyer, the orchestrator of a tmux session. Soyer holds the plan for a project, launches cooks for it, and always knows where each piece of work stands, even after `/clear`.
 
-Soyer launches a cook only after you approve it. When a cook stops, its work is checked and Soyer hears the result within 30 seconds.
+You agree on the plan, and Soyer launches the cooks for it. When a cook stops, its work is checked and Soyer hears the result within 30 seconds.
 
 ## How it works
 
@@ -25,13 +25,13 @@ Cooks:
   - opened by hand: pane %9 in window notes, open
 ```
 
-Each cook is told which pane Soyer is in and where the cook itself belongs: when its session starts, and after `/clear` or compaction. If another session becomes Soyer, cooks hear it at their next prompt, or after their next tool call if they are busy, once per change. Subagents, and a `claude` that runs inside a cook, are not cooks.
+Each cook is told which pane Soyer is in and where the cook itself belongs: when its session starts, and after `/clear` or compaction. A session that you opened by hand hears it with its first prompt. If that prompt is `/soyer:soyer`, it is not told, because it is about to become Soyer. If another session becomes Soyer, cooks hear it at their next prompt, or after their next tool call if they are busy, once per change. Subagents, and a `claude` that runs inside a cook, are not cooks.
 
 A session that started before Soyer was installed or updated becomes a cook at its next prompt. Until then, status counts it in a warning.
 
 ## Taking over
 
-A tmux session has one Soyer, and so does a project. `/soyer:soyer` makes the session you type it in Soyer, and replaces any other that is in the way, within 10 seconds:
+A tmux session has one Soyer, and so does a project. `/soyer:soyer` makes the session you type it in Soyer, and replaces any other that is in the way. If that would end a running Claude session, Claude Code's approval box comes up first and names the Soyer that would end: its project, pane and window. Nothing changes before your yes. After a no, the old Soyer stays and the new session does not become Soyer. Once you approve, it takes up to 10 seconds:
 
 - The old Soyer's Claude session exits, even if it is busy. Its pane stays open, and `claude --resume` in the project's folder brings its conversation back, as a cook.
 - Its background wait ends. News that it had not reported yet goes to the new Soyer.
@@ -45,7 +45,7 @@ After updating Soyer from a version without this, run `/soyer:soyer` once more i
 
 ## Launching
 
-Soyer proposes each step, and runs one of these when you agree:
+Once you have agreed to the plan, Soyer runs these as it goes along. It asks you before `finish`, and before it relaunches a cook that exited:
 
 | Action            | What it does                                                                                                                                         |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -62,10 +62,9 @@ Soyer proposes each step, and runs one of these when you agree:
 
 ## Lead cooks
 
-An effort can have a **lead**: a cook that runs the effort instead of Soyer. It launches the legs, keeps watch over them and proposes each next step to you in its own pane. Soyer hears only about the lead, so its own context stays small when many efforts run. For an effort with one leg, a lead is not worth a second Claude session. Soyer offers one when an effort has more legs, and you decide.
+An effort can have a **lead**: a cook that runs the effort instead of Soyer. It launches the legs, keeps watch over them and talks to you in its own pane. Soyer hears only about the lead, so its own context stays small when many efforts run. For an effort with one leg, a lead is not worth a second Claude session. Soyer offers one when an effort has more legs, and you decide.
 
 - `start <effort> --lead` opens the lead instead of the first leg. `launch <effort> --lead` opens one for an effort that has started already, or relaunches one that exited. The effort always comes first.
-- You approve each launch where it is made: the lead's launches in the lead's pane.
 - A lead can launch the legs of its own effort only. Starting, finishing and changes to the plan stay with Soyer. While the lead is open, no other session can launch its legs.
 - A lead does no legs itself. It is told to only read in the worktree, because its legs work there.
 - If the lead exits, Soyer runs the effort again, and gets the news that the lead had not read. Relaunch the lead, or go on without one.
@@ -123,9 +122,9 @@ When a launched cook stops, Soyer runs its leg's check, for up to 10 minutes. So
 
 A lead runs its own wait, which reports the legs of its effort. Soyer's wait then leaves those out, and reports the lead: when every leg is done, when it needs you, or when it exits.
 
-Soyer, or the lead, then tells you what happened, proposes the next step and starts another wait. Nothing is lost while no wait is running: the news is kept in `.soyer/events/`, and the next wait or status shows it.
+Soyer, or the lead, then tells you what happened, goes ahead with the next step and starts another wait. Nothing is lost while no wait is running: the news is kept in `.soyer/events/`, and the next wait or status shows it.
 
-- If Claude Code asks before each wait, allow the command it shows, but only when it ends in `wait`. Launches still ask.
+- If Claude Code asks before each wait, allow the command it shows, but only when it ends in `wait`.
 - If you interrupt a cook with Esc, Claude Code tells nobody, so its label does not change until its next prompt.
 
 ## The count
@@ -212,12 +211,14 @@ The cook that has waited longest comes first, so prefix, `S`, Enter takes you to
 
 In a project with a Soyer plan, Claude Code asks you before any session, not only Soyer:
 
-- starts, launches or finishes an effort. It says when a lead is meant
-- makes itself Soyer through the shell, in any project. Typing `/soyer:soyer` yourself does not ask
-- merges a pull request, with `gh pr merge` or the merge endpoint through `gh api`
+- finishes an effort. It shows the goal, the PR and what the cook on each leg last said
+- makes itself Soyer through the shell, in any project. Typing `/soyer:soyer` yourself asks only if it would end a running Soyer
+- merges a pull request, with `gh pr merge` or the merge endpoint through `gh api`. It shows which PR, its checks and size, and what the cooks on it last said
 - deletes a worktree, with `git worktree remove`, `rm -r` under `.worktrees/`, or the `ExitWorktree` tool
 
-This holds in auto mode, and for commands you have allow-listed. In `bypassPermissions` and `dontAsk` modes, where Claude Code would not ask, they are denied.
+Starting an effort and launching its legs do not ask, because they delete nothing.
+
+This holds for the actions above in auto mode, and for commands you have allow-listed. In `bypassPermissions` and `dontAsk` modes, where Claude Code would not ask, they are denied. To replace a running Soyer from such a session, quit the old one first, then type `/soyer:soyer` again.
 
 **This is a guardrail, not a security boundary.** It recognises these forms of the commands. A script, an alias or another tool that merges or deletes is not caught. If the check itself fails, the call is blocked.
 

@@ -6,7 +6,7 @@ import { cookTree, holderRuns, isLaunched, isLive, panesIn, sessionsOf, unique }
 import { readEvents } from "./events.ts";
 import { checkPrereqs } from "./prereqs.ts";
 import { claudeAbove, claudesIn, isClaude, processes, type ProcessTable } from "./processes.ts";
-import { orchestratorTitle, renderRebrief } from "./render.ts";
+import { COMMAND, orchestratorTitle, renderRebrief } from "./render.ts";
 import { deriveState } from "./state.ts";
 import {
   isOrchestrator,
@@ -31,8 +31,15 @@ interface Rival {
   pid: number | null;
 }
 
-/** Makes this pane the only orchestrator of its project and tmux session. Returns the brief. */
-export async function takeOver(cwd: string, checkBudgetMs: number): Promise<string> {
+/**
+ * Makes this pane the only orchestrator of its project and tmux session. Returns the brief. If that
+ * would end a running one whose pane is not in `approved`, it changes nothing and says what to ask.
+ */
+export async function takeOver(
+  cwd: string,
+  checkBudgetMs: number,
+  approved: string[] = [],
+): Promise<string> {
   const id = ownPane();
   const before = await listPanes();
   await refuseLaunched(before, id);
@@ -49,6 +56,8 @@ export async function takeOver(cwd: string, checkBudgetMs: number): Promise<stri
   const held = own.role === "orchestrator" ? own.root : "";
   const inTheWay = findRivals(panes, id, root);
   const rivals = inTheWay.length > 0 ? examine(inTheWay, await processes()) : [];
+  const running = rivals.filter(({ pid }) => pid !== null).map(({ pane }) => pane);
+  if (running.some((pane) => !approved.includes(pane.id))) return renderAsk(running);
   const claude = await ownClaude(own);
 
   await refuseTracked(root);
@@ -80,6 +89,30 @@ export async function takeOver(cwd: string, checkBudgetMs: number): Promise<stri
     ...(rivals.length > 0 ? [rivals.map(replaced).join("\n")] : []),
     renderRebrief(view, readEvents(root), await isWaiting(root), cooks),
     `/rename ${orchestratorTitle(basename(root))}`,
+  ].join("\n\n");
+}
+
+/** The running orchestrators that a takeover from this pane would end. Fails if there is any doubt. */
+export async function runningRivals(cwd: string): Promise<Pane[]> {
+  const id = ownPane();
+  const place = await locate(cwd);
+  if (!id || !place) throw new Error("not in tmux, or not in a git repo");
+  const rivals = findRivals(await listPanes(), id, place.root);
+  if (rivals.length === 0) return [];
+  return examine(rivals, await processes())
+    .filter(({ pid }) => pid !== null)
+    .map(({ pane }) => pane);
+}
+
+export const nameSoyer = (pane: Pane) => `the Soyer of ${pane.root} in ${where(pane)}`;
+
+/** The command line goes through the guard, which shows the user Claude Code's approval box. */
+function renderAsk(running: Pane[]): string {
+  const command = [COMMAND, "orchestrator", "--replace", ...running.map(({ id }) => id)].join(" ");
+  return [
+    `This session is not Soyer yet. Nothing has changed, because becoming Soyer would end a running Claude session: ${running.map(nameSoyer).join(", and ")}.`,
+    `To go on, run this with the Bash tool, as the only command in its call. Claude Code then asks the user to approve it:\n  ${command}`,
+    "If it prints a brief, this session is Soyer. If the user says no, the running Soyer stays and this session does not become Soyer, so do not try another way. Where Claude Code cannot ask, the command is denied: tell the user to quit the running Soyer and type /soyer:soyer again.",
   ].join("\n\n");
 }
 
