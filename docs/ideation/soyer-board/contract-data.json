@@ -77,7 +77,7 @@
       }
     },
     {
-      "criterion": "From a window other than soyer, in an unrelated directory, prefix S opens the popup within 1 second with cooks that need the user first, each with its reason and the time since it began, which a refresh does not reset; Enter moves the client that opened it, and no other, to the chosen pane; Escape closes it; a pane that has gone gives a message; 60 rows scroll on a 24-row terminal",
+      "criterion": "From a window other than Soyer, in an unrelated directory, prefix S opens the popup within 1 second with cooks that need the user first, each with its reason and the time since it began, which a refresh does not reset; Enter moves the client that opened it, and no other, to the chosen pane; Escape closes it; a pane that has gone gives a message; 60 rows scroll on a 24-row terminal",
       "check": {
         "cmd": "bun test ./tests/board-popup.test.ts",
         "expect": "exits 0"
@@ -217,8 +217,8 @@
     },
     {
       "decision": "The count goes in the status line",
-      "rejected": "Naming the window soyer !2",
-      "reason": "Takeover and organize look for a window named exactly soyer and rename it back"
+      "rejected": "Naming the window Soyer !2",
+      "reason": "Takeover and organize look for a window named exactly Soyer and rename it back"
     },
     {
       "decision": "Progress may be stored",

@@ -93,7 +93,7 @@ export function renderBoard(
 - NEEDS YOU lists unseen needs first and then seen ones, each oldest first. A cook appears in one section only.
 - Other cooks are in the order of `cookTree()`: by effort, the lead first and then the newest leg.
 - States differ by text and symbol, not only by color: `!` needs the user, `·` seen.
-- Times are `<1m`, `4m`, `2h` or `3d`, and are left out if unknown.
+- Times are `<1m`, `4m`, `2h` or `3d`.
 - The title and the last line stay in place while the list scrolls. The cursor stays in view and on the same pane when the list changes. If that pane is gone, it moves to the nearest row.
 - With no cooks the popup says so and names `/soyer:status`.
 - Window names and ids come from outside, so remove control characters, and cut text by display width with `Bun.stringWidth`.
@@ -198,4 +198,4 @@ bun run test
 
 ## Rollout Considerations
 
-The key is bound at the next `/soyer:soyer` or session start. To remove it, run `tmux unbind-key S`. The user tries the count and the popup with real sessions after this phase. Cooks that Soyer launches use the installed plugin and not `--plugin-dir`, so a trial with launched cooks needs a release (see Releasing in the README). Before one, only Soyer's own session and hand-opened sessions can be tried, each started with `--plugin-dir`.
+The key is bound at the next `/soyer:soyer` or session start. To remove it, run `tmux unbind-key S`. Until 1.x there is no upgrade path between versions, so do not recognize or convert anything of an earlier build. The user tries the count and the popup with real sessions after this phase. Cooks that Soyer launches use the installed plugin and not `--plugin-dir`, so a trial with launched cooks needs a release (see Releasing in the README). Before one, only Soyer's own session and hand-opened sessions can be tried, each started with `--plugin-dir`.

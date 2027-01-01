@@ -74,7 +74,7 @@ interface SavedCheck {
 interface SavedPr { pr: PullRequest | "none"; at: number }
 ```
 
-A file that is missing, damaged or of an unknown form counts as no result. Files of efforts that left the plan are ignored.
+A file that is missing or damaged counts as no result. Files of efforts that left the plan are ignored.
 
 ## Implementation Details
 
@@ -241,4 +241,4 @@ bun run test
 
 ## Rollout Considerations
 
-Nothing has to be moved. The first opening after the update has no saved results, so legs show `?` until their checks have run. Cooks that Soyer launches use the installed plugin and not `--plugin-dir`, so the trial on a real plan needs a release (see Releasing in the README). Before one, only Soyer's own session and hand-opened sessions can be tried, each started with `--plugin-dir`. To go back, install the previous version; `.soyer/progress` can stay or be deleted.
+The first opening has no saved results, so legs show `?` until their checks have run. Cooks that Soyer launches use the installed plugin and not `--plugin-dir`, so the trial on a real plan needs a release (see Releasing in the README). Before one, only Soyer's own session and hand-opened sessions can be tried, each started with `--plugin-dir`. Until 1.x there is no upgrade path between versions, so do not recognize or convert anything of an earlier build.

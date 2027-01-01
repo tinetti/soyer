@@ -20,7 +20,7 @@ Tested in tmux 3.6b on 2026-12-31: a long-running `#( )` command updated the sta
 _Carried from the contract; consult before making gap decisions._
 
 - **tmux is the board: a status-line count and a popup** — rejected: a pane inside Claude Code, or Soyer as its own program. It is visible from every window of the session, outlives each Claude session and leaves approvals alone.
-- **The count goes in the status line** — rejected: naming the window `soyer !2`. Takeover and organize look for a window named exactly `soyer` and rename it back.
+- **The count goes in the status line** — rejected: naming the window `Soyer !2`. Takeover and organize look for a window named exactly `Soyer` (`WINDOW` in `src/tmux.ts`) and rename it back.
 - **The count covers one Soyer, in its own tmux session** — rejected: one total in every tmux session, or a marker for the others. The user's choice.
 - **Count launched and hand-opened sessions** — rejected: only launched ones. Either can get stuck.
 - **Anything that needs the user counts until they visit its pane** — rejected: counting prompts until Claude Code reports an answer. It reports none when a prompt is denied. Visiting without answering therefore lowers the count, and the popup still lists it as seen.
@@ -76,7 +76,7 @@ Only if the claude in `@soyer_cook` is still alive and the pane is in a tmux ses
 
 | What | Why |
 | --- | --- |
-| The session that is Soyer: a pane with the role whose `@soyer_cook` is the pid in `@soyer_orchestrator`, or where that is empty | The user talks to it, and it speaks for the plan. Another claude that later runs in that pane is a hand-opened cook |
+| The session that is Soyer: a pane with the role whose `@soyer_cook` is the pid in `@soyer_orchestrator`, or where that is empty because `ps` could not tell | The user talks to it, and it speaks for the plan. Another claude that later runs in that pane is a hand-opened cook |
 | Cooks that another project's Soyer launched, in the same tmux session | They belong to that Soyer's count |
 | A pane that was closed | The user or Soyer closed it on purpose |
 | Claude sessions that have not registered | Unknown until their next prompt; `/soyer:status` already warns about them |
@@ -84,7 +84,7 @@ Only if the claude in `@soyer_cook` is still alive and the pane is in a tmux ses
 
 ### Reasons
 
-`@soyer_need` holds a code, because `listPanes()` splits on tabs and newlines. An unknown or empty code reads "needs attention".
+`@soyer_need` holds a code, because `listPanes()` splits on tabs and newlines.
 
 | Code | Text | Set by |
 | --- | --- | --- |
@@ -364,7 +364,6 @@ Write each test first and see it fail. Keep each file under 100 seconds, because
 | Running count | Too high | Escape on a running command | Counts as running until the next prompt | Accepted in the contract |
 | Running count | Too low | A prompt is approved for a long command | Not running until the tool ends | Accepted in the contract |
 | Hand-opened states | Pid used again | The claude exits and another program gets its pid | Listed until the pane closes | Accept; takeover and status use the strict check |
-| Panes from before the update | No `need` or `since` | The plugin is updated while cooks run | "needs attention" without a time | Show no time rather than a wrong one |
 | Status line | No room | A narrow terminal | tmux shortens the window list first | Accept |
 
 ## Validation Commands
@@ -383,4 +382,4 @@ bun run test
 
 ## Rollout Considerations
 
-Cooks that are already running get reasons from their next event. The count appears at the next `/soyer:soyer`, or when the orchestrator's session next starts. To go back, install the previous version and unset `status-right` and `status-right-length` in that tmux session.
+The count appears at the next `/soyer:soyer`, or when the orchestrator's session next starts. Until 1.x there is no upgrade path between versions: do not recognize or convert tags, options or state of an earlier build.
