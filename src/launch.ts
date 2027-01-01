@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Contract, Effort } from "./contract.ts";
 import { addWorktree, ignoreWorktrees } from "./git.ts";
-import { prCheck } from "./github.ts";
+import { isPrCheck } from "./github.ts";
 import { addPane, openWindow, reusePane, type Worker } from "./layout.ts";
 import { renderLeadPrompt } from "./lead.ts";
 import { leadName, sessionName } from "./names.ts";
@@ -84,7 +84,7 @@ export async function prepareWorktree(
   const warnings = overlapWarnings(view, effort.id);
   if (pr === "unknown")
     warnings.push(
-      `GitHub could not be reached, so an earlier PR for ${effort.branch} may be merged`,
+      `PRs could not be looked up, so an earlier one for ${effort.branch} may be merged`,
     );
   return { path, warnings };
 }
@@ -306,6 +306,7 @@ function renderHandoff(root: string, effort: string, leg: string): string[] {
 
 function renderBrief(root: string, contract: Contract, effort: Effort, number: number): string {
   const leg = effort.legs[number - 1]!;
+  const request = leg.check.startsWith("GITLAB_HOST=") ? "merge request" : "pull request";
   const sections = [
     `You are a cook for Soyer. You do one leg of an effort, in this worktree, on the branch ${effort.branch}.`,
     `Effort: ${effort.goal}\nLeg ${number} of ${effort.legs.length}: ${leg.title}`,
@@ -315,8 +316,8 @@ function renderBrief(root: string, contract: Contract, effort: Effort, number: n
     ...renderHandoff(root, effort.id, leg.id),
     ...renderDecisions(contract, effort),
     `The leg is done when this command, run from the top of the worktree, exits 0:\n\n${leg.check}`,
-    ...(leg.check === prCheck(effort.branch)
-      ? ["So open a pull request from this branch when the work is ready."]
+    ...(isPrCheck(leg.check, effort.branch)
+      ? [`So open a ${request} from this branch when the work is ready.`]
       : []),
     ASKING,
     "Do only this leg. When it is done, or if you are stuck, say so and stop.",

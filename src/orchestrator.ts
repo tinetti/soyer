@@ -45,7 +45,7 @@ export async function takeOver(
   const before = await listPanes();
   await refuseLaunched(before, id);
   if (!id) throw new Error("not inside tmux. Start Claude Code in a tmux session and try again");
-  const { missing, warnings } = await checkPrereqs();
+  const { missing, warnings } = await checkPrereqs(cwd);
   if (missing.length > 0) throw new Error(`not installed: ${missing.join(", ")}`);
   const place = await locate(cwd);
   if (!place) throw new Error(`${cwd} is not in a git repo`);

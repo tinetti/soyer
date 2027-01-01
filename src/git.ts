@@ -179,6 +179,22 @@ export async function hasOwnWork(cwd: string): Promise<boolean> {
   }
 }
 
+/** The host of origin, or else of the first remote. Null without one, as for a folder. */
+export async function remoteHost(root: string): Promise<string | null> {
+  try {
+    const urls = [...(await git(root, "remote", "-v")).matchAll(/^(.+)\t(.+) \(fetch\)/gm)];
+    const url = (urls.find(([, name]) => name === "origin") ?? urls[0])?.[2] ?? "";
+    // The port of ssh is not that of the web address. The other form is user@host:path.
+    const host =
+      /^https?:\/\/(?:[^@/]*@)?([^/]+)/.exec(url)?.[1] ??
+      /^(?:ssh|git):\/\/(?:[^@/]*@)?([^:/]+)/.exec(url)?.[1] ??
+      /^(?:[^@/:]+@)?([^/:]+):(?!\/\/)/.exec(url)?.[1];
+    return host && /^[\w.-]+(:\d+)?$/.test(host) ? host.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
 const hasOrigin = async (root: string) =>
   (await git(root, "remote")).split("\n").includes("origin");
 

@@ -4,7 +4,7 @@ import { cookStatus, mayWork } from "./board.ts";
 import { runCheck } from "./checks.ts";
 import { type Effort, type Leg, load } from "./contract.ts";
 import { branches, headOf, type Worktree, worktrees } from "./git.ts";
-import { findPr, isPullRequest, prCheck, type PullRequest } from "./github.ts";
+import { findPr, isPrCheck, isPullRequest, type PullRequest } from "./github.ts";
 import { findWorktree } from "./state.ts";
 import { listPanes } from "./tmux.ts";
 
@@ -132,7 +132,7 @@ export interface Progress {
   problems: Set<string>;
 }
 
-/** Reads the plan and what was saved of it, without running a check or gh. */
+/** Reads the plan and what was saved of it, without running a check, gh or glab. */
 export async function readProgress(root: string, known?: Map<string, Results>): Promise<Progress> {
   const { project, efforts } = await load(join(root, ".soyer", "contract.json"));
   const problems = new Set<string>();
@@ -170,7 +170,8 @@ export async function refreshProgress(
   const lookUp = async ({ id, branch }: Effort, found: Results) => {
     const lookup = await findPr(root, branch, signal);
     if (signal.aborted) return;
-    if (lookup.pr === "unknown") problems.add(`GitHub could not be reached: ${lookup.reason}`);
+    if (lookup.pr === "unknown")
+      problems.add(`${lookup.service} could not be reached: ${lookup.reason}`);
     else {
       found.pr = { pr: lookup.pr, at: Date.now() };
       savePr(root, id, found.pr);
@@ -219,7 +220,7 @@ export async function refreshProgress(
       if (signal.aborted) return;
       let saved = newer(found.checks.get(leg.id), readCheck(root, effort.id, leg.id));
       // A PR can be opened without a new commit.
-      const passing = saved?.result === "pass" || leg.check !== prCheck(effort.branch);
+      const passing = saved?.result === "pass" || !isPrCheck(leg.check, effort.branch);
       const fresh = saved?.check === leg.check && saved.commit === commit && passing;
       if (!saved || !fresh || (again && saved.result !== "pass")) {
         const result = await check(effort, leg, worktree, commit, saved);
