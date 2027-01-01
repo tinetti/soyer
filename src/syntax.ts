@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { MODELS, REASONING } from "./contract.ts";
 
 /**
@@ -23,11 +22,14 @@ export interface Request {
   reasoning?: (typeof REASONING)[number];
 }
 
-/** Whether Claude Code would run this prompt as a command, and not see a path such as /tmp in it. */
-export function isSlashCommand(prompt: string): boolean {
-  const [word] = /^\/[\w:-]+(?=\s|$)/.exec(prompt) ?? [];
-  return word !== undefined && !existsSync(word);
-}
+/**
+ * Whether this prompt has to come first, because Claude Code may run it as a command. It tells "/dev
+ * start" from "/tmp is full" itself: a command that exists wins, and else a path is plain text.
+ */
+export const isSlashCommand = (prompt: string) => /^\/[\w:-]+(\s|$)/.test(prompt);
+
+/** Whether a cook with this prompt would start another cook. */
+export const startsCook = (prompt: string) => /^\/soyer:cook(\s|$)/.test(prompt);
 
 /** Whether a word that starts with < is a tag, such as <Header>, and not a request. */
 const isTag = (word: string) => /^<[^\s<>]+>/.test(word);
@@ -46,7 +48,11 @@ export function parseRequest(raw: string): Request {
   const options: Pick<Request, "name" | "focus" | "model" | "reasoning"> = { focus: false };
   let handoff = false;
   let rest = raw.trim();
-  const request = (form: Form, text: string): Request => ({ form, handoff, text, ...options });
+  const request = (form: Form, text: string): Request => {
+    if (startsCook(text))
+      throw new Error("the cook would start another one; leave out the second /soyer:cook");
+    return { form, handoff, text, ...options };
+  };
 
   while (rest) {
     const word = firstWord(rest);

@@ -18,7 +18,7 @@ import {
 setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
 
-const RUNS_IT = "Your first prompt is a command that does this leg.";
+const RUNS_IT = "Your first prompt is this leg's work, or a command that does it.";
 
 /** A project with a planned effort whose first leg has this prompt. */
 async function planned(prompt: string) {
@@ -36,25 +36,28 @@ const launched = async (fx: Fixture, count = 1) => {
 };
 
 describe("a prompt that is a command", () => {
-  test.each(["/goal x", "/a:b", "/goal\nwith 'more' \"text\" $(touch ran) `y`\n\n- and -p"])(
-    "is passed alone: %p",
-    async (prompt) => {
-      const { fx, soyer } = await planned(prompt);
-      expect(fx.cli(["start", "feat-a"], { pane: soyer }).code).toBe(0);
-      const args = await launched(fx);
-      expect(args.slice(0, 5)).toEqual([
-        ...["--name", "feat-a/1-plan", "--model", "opus", "--append-system-prompt"],
-      ]);
-      expect(args.slice(6)).toEqual(["--", prompt]);
-      const brief = args[5]!;
-      for (const part of [
-        ...["Effort: Goal of feat/a", "Leg 1 of 1: The plan leg", RUNS_IT, ASKING],
-        ...["- Use tabs. Why: They fit", "exits 0:\n\ntest -f plan.done"],
-      ])
-        expect(brief).toContain(part);
-      expect(brief).not.toContain(prompt);
-    },
-  );
+  test.each([
+    "/goal x",
+    "/a:b",
+    "/dev start",
+    "/tmp is full",
+    "/goal\nwith 'more' \"text\" $(touch ran) `y`\n\n- and -p",
+  ])("is passed alone: %p", async (prompt) => {
+    const { fx, soyer } = await planned(prompt);
+    expect(fx.cli(["start", "feat-a"], { pane: soyer }).code).toBe(0);
+    const args = await launched(fx);
+    expect(args.slice(0, 5)).toEqual([
+      ...["--name", "feat-a/1-plan", "--model", "opus", "--append-system-prompt"],
+    ]);
+    expect(args.slice(6)).toEqual(["--", prompt]);
+    const brief = args[5]!;
+    for (const part of [
+      ...["Effort: Goal of feat/a", "Leg 1 of 1: The plan leg", RUNS_IT, ASKING],
+      ...["- Use tabs. Why: They fit", "exits 0:\n\ntest -f plan.done"],
+    ])
+      expect(brief).toContain(part);
+    expect(brief).not.toContain(prompt);
+  });
 
   test("from /soyer:cook too, and again when it is relaunched", async () => {
     const { fx, soyer } = await project();
@@ -96,19 +99,16 @@ test.each(["/etc/hosts is wrong", " /goal x", "do /goal x"])(
 );
 
 test("a second slash in the first word means a path", () => {
-  for (const command of ["/goal", "/goal x", "/a:b-c_d", "/goal\nmore"])
-    expect(isSlashCommand(command)).toBe(true);
-  for (const other of [
-    "/etc/hosts",
-    "/",
-    "/ x",
-    "goal",
-    " /goal",
-    "/goal, then",
-    "",
+  for (const command of [
+    "/goal",
+    "/goal x",
+    "/a:b-c_d",
+    "/goal\nmore",
+    "/dev start",
     "/tmp is full",
-    "/usr",
   ])
+    expect(isSlashCommand(command)).toBe(true);
+  for (const other of ["/etc/hosts", "/", "/ x", "goal", " /goal", "/goal, then", ""])
     expect(isSlashCommand(other)).toBe(false);
 });
 

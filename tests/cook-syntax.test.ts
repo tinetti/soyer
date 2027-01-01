@@ -32,6 +32,8 @@ const rows: [string, Request][] = [
   ["<request", prompt("request", { form: "request" })],
   ["< /command args", prompt("/command args", { form: "command" })],
   ["< /a:b", prompt("/a:b", { form: "command" })],
+  ["< /dev start", prompt("/dev start", { form: "command" })],
+  ["explain /soyer:cook", prompt("explain /soyer:cook")],
   ["< /etc/hosts is wrong", prompt("/etc/hosts is wrong", { form: "request" })],
   ["--handoff text", prompt("text", { handoff: true })],
   ["--handoff --opus text", prompt("text", { handoff: true, model: "opus" })],
@@ -53,6 +55,9 @@ const errors: [string, string][] = [
   ["--handoff <", "needs text after it"],
   ["--handoff ^", "cannot be combined"],
   ["claude --resume x", "claude's own options are not supported"],
+  ["--opus /soyer:cook fix it", "leave out the second /soyer:cook"],
+  ["/soyer:cook", "leave out the second /soyer:cook"],
+  ["< /soyer:cook fix it", "leave out the second /soyer:cook"],
   ["--sh ls", "use /tmux:pane"],
   ["-- ls", "use /tmux:pane"],
   ...["above", "below", "left", "right", "north", "south", "east", "west"].map(

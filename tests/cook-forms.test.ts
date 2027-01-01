@@ -326,3 +326,15 @@ test("a cook does not start with /soyer:cook", async () => {
   expect(stderr).toContain("without /soyer:cook and its options");
   expect(state(fx)).toEqual(before);
 });
+
+test("a command that prints a /soyer:cook line starts nothing", async () => {
+  const { fx, soyer } = await project();
+  fx.answerPrint("/soyer:cook --opus fix it\n");
+  const { code, stdout } = fx.cli(["task"], { pane: soyer, input: typed("< /next") });
+  expect(code).toBe(0);
+  expect(stdout).toBe(
+    "No cook was started: /next printed a /soyer:cook line, and a cook with that would start " +
+      "another one. Type that line yourself: /soyer:cook --opus fix it\n",
+  );
+  expect(existsSync(join(fx.repo, ".soyer", "tasks"))).toBe(false);
+});

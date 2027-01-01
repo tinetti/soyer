@@ -309,7 +309,9 @@ function renderBrief(root: string, contract: Contract, effort: Effort, number: n
   const sections = [
     `You are a cook for Soyer. You do one leg of an effort, in this worktree, on the branch ${effort.branch}.`,
     `Effort: ${effort.goal}\nLeg ${number} of ${effort.legs.length}: ${leg.title}`,
-    isSlashCommand(leg.prompt) ? "Your first prompt is a command that does this leg." : leg.prompt,
+    isSlashCommand(leg.prompt)
+      ? "Your first prompt is this leg's work, or a command that does it."
+      : leg.prompt,
     ...renderHandoff(root, effort.id, leg.id),
     ...renderDecisions(contract, effort),
     `The leg is done when this command, run from the top of the worktree, exits 0:\n\n${leg.check}`,

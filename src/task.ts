@@ -15,7 +15,7 @@ import { hasOwnWork } from "./git.ts";
 import { processes } from "./processes.ts";
 import { ASKING, COMMAND } from "./render.ts";
 import { run } from "./run.ts";
-import { type Form, parseRequest, type Request } from "./syntax.ts";
+import { type Form, parseRequest, type Request, startsCook } from "./syntax.ts";
 import { listPanes, ownPane, type Pane } from "./tmux.ts";
 
 /** A cook that the user asked for with /soyer:cook, until Claude has worked out the rest. */
@@ -81,7 +81,7 @@ async function outputOf(root: string, command: string): Promise<string> {
     "A script passes your final message, verbatim, to a new claude session as its first prompt. " +
     "Carry out the user's command, then reply with only its output. If the command produces a " +
     "prompt or command for the user to paste or run, reply with exactly that text, unchanged. Add " +
-    "no introduction, code fence, notes or reminders. If the command does not exist, cannot be " +
+    "no introduction, code fence, notes or reminders. If this is no command but text that begins with a path, do not act on it. If the command does not exist, cannot be " +
     `completed, or has nothing to pass on, reply with only one line: ${COMMAND_FAILED} and the reason.`;
   const { code, stdout, stderr, timedOut } = await runUntilStopped(
     [
@@ -102,6 +102,11 @@ async function outputOf(root: string, command: string): Promise<string> {
   if (failed !== -1)
     throw new Error(
       `${command} gave no prompt: ${text.slice(failed + COMMAND_FAILED.length).trim()}`,
+    );
+  if (startsCook(text))
+    throw new Error(
+      `${command} printed a /soyer:cook line, and a cook with that would start another one. Type ` +
+        `that line yourself: ${text}`,
     );
   return text;
 }

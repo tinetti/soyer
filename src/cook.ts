@@ -21,6 +21,7 @@ import { effortId } from "./names.ts";
 import { COMMAND, renderWait } from "./render.ts";
 import { quote } from "./shell.ts";
 import { deriveState, type EffortView, findWorktree, type ProjectView } from "./state.ts";
+import { startsCook } from "./syntax.ts";
 import {
   BRIEF_LINE,
   claimTask,
@@ -144,7 +145,7 @@ export async function cook(root: string, taskId: string, text: string): Promise<
   if ("effort" in task) throw new Error(await alreadyStarted(contract, task.effort, goOn));
 
   const choice = correctable(() => parseChoice(text, task));
-  if (/^\/soyer:cook(\s|$)/.test(choice.prompt ?? ""))
+  if (startsCook(choice.prompt ?? ""))
     throw new Error(
       `this cook would start another one. Give its prompt without /soyer:cook and its options. ${CORRECT}`,
     );
