@@ -6,5 +6,7 @@
     "name": "John Tinetti",
     "email": "john@tinetti.net"
   },
+  "repository": "https://github.com/tinetti/soyer",
+  "license": "MIT",
   "keywords": ["tmux", "orchestrator", "sessions", "worktrees", "planning"]
 }

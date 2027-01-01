@@ -146,18 +146,18 @@ This holds in auto mode, and for commands you have allow-listed. In `bypassPermi
 - [bun](https://bun.sh), git 2.36 or later, tmux (tested with 3.6) and Claude Code
 - `gh`, logged in, to see pull requests. Without it, Soyer works but reports them as unknown
 
-## Install from this folder
+## Install
 
 In Claude Code:
 
 ```
-/plugin marketplace add /path/to/soyer
-/plugin install soyer@soyer
+/plugin marketplace add tinetti/claude-plugins
+/plugin install soyer@tinetti
 ```
 
 Install it for your user, not for one project, so that it is also active in the worktrees where cooks run.
 
-Use the path of your main checkout, never a worktree. Claude Code runs the plugin from that folder, so if the folder is deleted, Soyer's hooks fail in every session that has it loaded. If you see `Plugin directory does not exist`, run `/reload-plugins` in that session. If Soyer is still installed from the deleted folder, remove the marketplace and install again from the main checkout first.
+To get a new version, run `/plugin marketplace update tinetti` and `/plugin update soyer@tinetti`, then `/reload-plugins` in the sessions that are open. Run `/clear` in Soyer's pane too, because its brief names the folder of the version it was given by.
 
 ## Commands
 
@@ -181,3 +181,20 @@ bun run check
 ```
 
 The tests use real git and a private tmux server, and need tmux installed.
+
+To try a change before it is released, start Claude Code with `--plugin-dir` and the path of your checkout. Cooks that Soyer launches do not get it that way, so releases are how those are tried.
+
+### Releasing
+
+Soyer is at 0.x: anything may change between minor versions. With [just](https://just.systems) and `gh`:
+
+```bash
+just release          # the version follows from the commits since the last release
+just release 0.4.0    # or major, minor or patch
+```
+
+It runs every check, opens a PR that changes the version and merges it, then tags it and publishes a GitHub release. A `feat` or a breaking change (`!`) makes a minor version, and anything else a patch. [tinetti/claude-plugins](https://github.com/tinetti/claude-plugins) lists Soyer without a version, so it needs no change.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
