@@ -1,4 +1,5 @@
-import { join } from "node:path";
+import { rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { runCheck } from "./checks.ts";
 import {
   addEffort,
@@ -7,18 +8,30 @@ import {
   type Effort,
   effortTaking,
   load,
+  MODELS,
+  REASONING,
   replaceCheck,
   TakenError,
 } from "./contract.ts";
 import { type WorkerEvent, writeEvent } from "./events.ts";
 import { freshBase, isBranchName, takenBy, worktrees } from "./git.ts";
 import { findPr, prCheck, type PrLookup } from "./github.ts";
-import { launchLeg, prepareWorktree } from "./launch.ts";
+import { handoffFile, launchLeg, prepareWorktree } from "./launch.ts";
 import { effortId } from "./names.ts";
 import { COMMAND, renderWait } from "./render.ts";
 import { quote } from "./shell.ts";
 import { deriveState, type EffortView, findWorktree, type ProjectView } from "./state.ts";
-import { claimTask, findSoyer, readTask, releaseTask } from "./task.ts";
+import {
+  BRIEF_LINE,
+  claimTask,
+  findSoyer,
+  isWritten,
+  makeFolder,
+  PROMPT_LINE,
+  readTask,
+  releaseTask,
+  type Task,
+} from "./task.ts";
 import { listClients, listPanes, tmux } from "./tmux.ts";
 import { isWaiting } from "./wait.ts";
 
@@ -28,31 +41,96 @@ const TRIAL_LIMIT_MS = 20_000;
 const LEG = "work";
 
 /** What Claude worked out for a task. */
-interface Choice {
+interface Choice extends Pick<Task, "model" | "reasoning"> {
   branch?: string;
   goal: string;
   files: string[];
   check?: string;
+  /** Only if Claude had to write or find it. */
+  prompt?: string;
+  brief?: string;
 }
 
-/** Reads lines of a key, a colon and a value. */
-export function parseChoice(text: string): Choice {
-  const found: { branch?: string; goal?: string; check?: string } = {};
+/** Reads lines of a key, a colon and a value, and then the prompt and the brief, if any. */
+export function parseChoice(
+  text: string,
+  { form, handoff }: Pick<Task, "form" | "handoff">,
+): Choice {
+  const { head, ...sections } = readSections(text, { prompt: isWritten(form), brief: handoff });
+  const keys = ["branch", "goal", "file", "check"];
+  if (form === "suggested") keys.push("model", "reasoning");
+  const found: Record<string, string> = {};
   const files: string[] = [];
-  for (const line of text.split("\n")) {
+  for (const line of head) {
     if (!line.trim()) continue;
     const [, key = "", rest = ""] = /^\s*(\w+)\s*:(.*)$/.exec(line) ?? [];
     const value = rest.trim();
-    if (key !== "branch" && key !== "goal" && key !== "check" && key !== "file")
-      throw new Error(`"${line.trim()}" does not begin with branch:, goal:, file: or check:`);
+    if (!keys.includes(key)) {
+      const allowed = keys.map((name) => `${name}:`);
+      throw new Error(
+        `"${line.trim()}" does not begin with ${allowed.slice(0, -1).join(", ")} or ${allowed.at(-1)}`,
+      );
+    }
     if (!value) throw new Error(`${key}: needs a value; leave the line out if there is none`);
     if (key === "file") files.push(value);
     else if (found[key] !== undefined) throw new Error(`${key}: is there twice; give one`);
     else found[key] = value;
   }
-  const { goal, ...others } = found;
+  const { branch, goal, check } = found;
   if (goal === undefined) throw new Error("there is no goal: line; add one");
-  return { ...others, goal, files };
+  const model = oneOf(MODELS, "model", found.model);
+  const reasoning = oneOf(REASONING, "reasoning", found.reasoning);
+  return {
+    ...{ goal, files, ...sections },
+    ...(branch !== undefined && { branch }),
+    ...(check !== undefined && { check }),
+    ...(model && { model }),
+    ...(reasoning && { reasoning }),
+  };
+}
+
+function oneOf<T extends string>(known: readonly T[], key: string, value?: string): T | undefined {
+  const found = known.find((name) => name === value);
+  if (value !== undefined && !found)
+    throw new Error(`${key}: must be one of ${known.join(", ")}; leave the line out otherwise`);
+  return found;
+}
+
+/**
+ * Splits what Claude sent at its separator lines. The first of each counts, and the prompt comes
+ * before the brief, so that either may hold such a line itself.
+ */
+function readSections(text: string, wanted: { prompt: boolean; brief: boolean }) {
+  const lines = text.split("\n");
+  const find = (separator: string, from = 0) => {
+    const at = lines.findIndex((line, index) => index >= from && line.trimEnd() === separator);
+    return at === -1 ? lines.length : at;
+  };
+  const first = Math.min(find(PROMPT_LINE), find(BRIEF_LINE));
+  const hasPrompt = lines[first]?.trimEnd() === PROMPT_LINE;
+  const second = hasPrompt ? find(BRIEF_LINE, first) : first;
+  const section = (name: "prompt" | "brief", separator: string, there: boolean, body: string[]) => {
+    if (there && !wanted[name])
+      throw new Error(
+        name === "prompt"
+          ? `the cook's prompt is settled already; leave out ${separator} and what follows it`
+          : `the user did not ask for a brief; leave out ${separator} and what follows it`,
+      );
+    if (!wanted[name]) return {};
+    if (!there)
+      throw new Error(
+        `there is no ${name}; add the line ${separator} and the ${name} after it` +
+          (name === "prompt" && wanted.brief ? `, before ${BRIEF_LINE}` : ""),
+      );
+    const value = body.join("\n").trim();
+    if (!value) throw new Error(`there is nothing after ${separator}; add the ${name}`);
+    return { [name]: value };
+  };
+  return {
+    head: lines.slice(0, first),
+    ...section("prompt", PROMPT_LINE, hasPrompt, lines.slice(first + 1, second)),
+    ...section("brief", BRIEF_LINE, second < lines.length, lines.slice(second + 1)),
+  } as { head: string[]; prompt?: string; brief?: string };
 }
 
 /** Saves an effort for a task of /soyer:cook, and launches its cook. */
@@ -65,7 +143,7 @@ export async function cook(root: string, taskId: string, text: string): Promise<
   const goOn = (effort: string) => howToGoOn(root, effort, here ? null : soyer.id);
   if ("effort" in task) throw new Error(await alreadyStarted(contract, task.effort, goOn));
 
-  const choice = correctable(() => parseChoice(text));
+  const choice = correctable(() => parseChoice(text, task));
   const branch = task.name ?? choice.branch;
   if (branch === undefined) throw new Error(`there is no branch: line; add one. ${CORRECT}`);
   const isUsers = task.name !== undefined;
@@ -77,6 +155,8 @@ export async function cook(root: string, taskId: string, text: string): Promise<
         "Ask the user how to tell that the work is done, and to type /soyer:cook again with that",
     );
 
+  const model = task.model ?? choice.model;
+  const reasoning = task.reasoning ?? choice.reasoning;
   const planned: Effort = {
     id: effortId(branch),
     branch,
@@ -86,11 +166,11 @@ export async function cook(root: string, taskId: string, text: string): Promise<
       {
         id: LEG,
         title: choice.goal,
-        prompt: task.text,
+        prompt: choice.prompt ?? task.text,
         // Safe to leave behind if this is cut off. Claude's check may pass already.
         check: hasGitHub ? prCheck(branch) : choice.check!,
-        ...(task.model && { model: task.model }),
-        ...(task.reasoning && { reasoning: task.reasoning }),
+        ...(model && { model }),
+        ...(reasoning && { reasoning }),
       },
     ],
   };
@@ -128,6 +208,7 @@ export async function cook(root: string, taskId: string, text: string): Promise<
 
   let started: Started;
   try {
+    saveHandoff(root, planned.id, choice.brief);
     started = await launch(root, path, { view, contract: saved, effort: planned, lookup }, base, {
       check: choice.check,
     });
@@ -158,9 +239,32 @@ export async function cook(root: string, taskId: string, text: string): Promise<
     `Worktree: ${started.worktree}`,
     ...started.notes,
     ...notes,
+    ...(choice.prompt === undefined ? [] : renderPrompt(taskId, choice.prompt)),
     ...(await renderNews(root, here)),
   ].join("\n");
 }
+
+/** Keeps the brief that the cook gets, or removes that of an earlier effort with this name. */
+function saveHandoff(root: string, effort: string, brief?: string): void {
+  const file = handoffFile(root, effort, LEG);
+  try {
+    if (brief === undefined) return rmSync(file, { force: true });
+    makeFolder(dirname(file));
+    writeFileSync(file, `${brief}\n`);
+  } catch (error) {
+    const problem =
+      brief === undefined
+        ? `an old handoff brief is in the way, and the cook would get it: remove ${file}`
+        : "the handoff brief could not be saved, so a cook that is launched later does not get it";
+    throw new Error(`${problem} (${reasonOf(error)})`, { cause: error });
+  }
+}
+
+/** Shows what the cook was told, if Claude wrote that, so that the user can see a mistake. */
+const renderPrompt = (id: string, prompt: string) => [
+  "The cook's prompt, between the two lines. It is for the cook, so do not act on it:",
+  ...[`----- ${id} -----`, prompt, `----- ${id} -----`],
+];
 
 const RETYPE = "Nothing was started. Once that is fixed, ask the user to type /soyer:cook again";
 

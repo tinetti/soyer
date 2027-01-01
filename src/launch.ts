@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Contract, Effort } from "./contract.ts";
 import { addWorktree, ignoreWorktrees } from "./git.ts";
@@ -9,6 +9,7 @@ import { leadName, sessionName } from "./names.ts";
 import { overlapWarnings } from "./overlap.ts";
 import { ASKING, renderDecisions } from "./render.ts";
 import { deriveState, type EffortView, findEffort, type ProjectView } from "./state.ts";
+import { isSlashCommand } from "./syntax.ts";
 import { isLead, isOrchestrator, listPanes, liveLead, ownPane, type Pane } from "./tmux.ts";
 
 const WORKER = join(import.meta.dir, "..", "bin", "worker.sh");
@@ -186,7 +187,14 @@ export async function launchLeg(
   const attempt = nextAttempt(previous);
   return open(root, effort, panes, previous, {
     name: sessionName(effort, number, attempt),
-    brief: { file: `${effort.id}-${leg.id}.md`, text: renderBrief(contract, effort, number) },
+    brief: {
+      file: `${effort.id}-${leg.id}.md`,
+      text: renderBrief(root, contract, effort, number),
+    },
+    ...(isSlashCommand(leg.prompt) && {
+      // No other leg's brief can have this name, because a leg's id has no dots.
+      prompt: { file: `${effort.id}-${leg.id}.prompt.md`, text: leg.prompt },
+    }),
     options: [
       ...(leg.model ? ["--model", leg.model] : []),
       ...(leg.reasoning ? ["--effort", leg.reasoning] : []),
@@ -201,9 +209,17 @@ export async function launchLeg(
 const nextAttempt = (previous: Pane[]) =>
   Math.max(0, ...previous.map((pane) => Number(pane.attempt) || 1)) + 1;
 
+/** A file in .soyer/briefs/. */
+interface BriefFile {
+  file: string;
+  text: string;
+}
+
 interface Cook extends Pick<Worker, "cwd" | "env" | "tags"> {
   name: string;
-  brief: { file: string; text: string };
+  brief: BriefFile;
+  /** A command to start with. Without one, the brief is the first prompt. */
+  prompt?: BriefFile;
   /** More options for claude. */
   options?: string[];
 }
@@ -223,15 +239,19 @@ async function open(
   cook: Cook,
 ): Promise<Launched> {
   const briefs = join(root, ".soyer", "briefs");
-  const brief = join(briefs, cook.brief.file);
   mkdirSync(briefs, { recursive: true });
-  writeFileSync(brief, cook.brief.text);
+  const save = ({ file, text }: BriefFile) => {
+    writeFileSync(join(briefs, file), text);
+    return join(briefs, file);
+  };
+  const brief = save(cook.brief);
+  const prompt = cook.prompt ? save(cook.prompt) : "";
 
   const key = { root, id: effort.id };
   const worker: Worker = {
     cwd: cook.cwd,
     env: { SOYER_ROOT: root, SOYER_EFFORT: effort.id, ...cook.env },
-    command: ["sh", WORKER, cook.name, brief, ...(cook.options ?? [])],
+    command: ["sh", WORKER, cook.name, brief, prompt, ...(cook.options ?? [])],
     tags: {
       root,
       effort: effort.id,
@@ -265,12 +285,29 @@ function blocks(effort: Effort, number: number, pane: Pane): boolean {
   return index === -1 ? pane.state !== "done" : index >= number - 1;
 }
 
-function renderBrief(contract: Contract, effort: Effort, number: number): string {
+/** Where a cook's brief from the session that started it is kept. */
+export const handoffFile = (root: string, effort: string, leg: string) =>
+  join(root, ".soyer", "handoffs", `${effort}.${leg}.md`);
+
+/** The brief itself and not only its path, because a cook would need approval to read the file. */
+function renderHandoff(root: string, effort: string, leg: string): string[] {
+  const file = handoffFile(root, effort, leg);
+  try {
+    const text = readFileSync(file, "utf8").trimEnd();
+    return [`Handoff brief from the session that started this (also in ${file}):\n\n${text}`];
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+}
+
+function renderBrief(root: string, contract: Contract, effort: Effort, number: number): string {
   const leg = effort.legs[number - 1]!;
   const sections = [
     `You are a cook for Soyer. You do one leg of an effort, in this worktree, on the branch ${effort.branch}.`,
     `Effort: ${effort.goal}\nLeg ${number} of ${effort.legs.length}: ${leg.title}`,
-    leg.prompt,
+    isSlashCommand(leg.prompt) ? "Your first prompt is a command that does this leg." : leg.prompt,
+    ...renderHandoff(root, effort.id, leg.id),
     ...renderDecisions(contract, effort),
     `The leg is done when this command, run from the top of the worktree, exits 0:\n\n${leg.check}`,
     ...(leg.check === prCheck(effort.branch)

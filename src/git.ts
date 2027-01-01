@@ -162,6 +162,21 @@ export async function freshBase(root: string): Promise<string> {
   }
 }
 
+/**
+ * Whether a folder has changes or commits that a new branch would not start with. It does not ask
+ * origin, and the answer is yes if it is unknown.
+ */
+export async function hasOwnWork(cwd: string): Promise<boolean> {
+  try {
+    if (await git(cwd, "status", "--porcelain")) return true;
+    const base = (await hasOrigin(cwd)) ? "refs/remotes/origin/HEAD" : await localDefault(cwd);
+    const known = await run(["git", "merge-base", "--is-ancestor", "HEAD", base], { cwd });
+    return known.code !== 0;
+  } catch {
+    return true;
+  }
+}
+
 const hasOrigin = async (root: string) =>
   (await git(root, "remote")).split("\n").includes("origin");
 

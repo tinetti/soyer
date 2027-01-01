@@ -20,9 +20,12 @@ export interface Request {
   reasoning?: (typeof REASONING)[number];
 }
 
+/** Whether Claude Code would run this prompt as a command. A second slash means a path. */
+export const isSlashCommand = (prompt: string) => /^\/[\w:-]+(\s|$)/.test(prompt);
+
 const USAGE =
   "usage: /soyer:cook [--low|--medium|--high|--xhigh|--max] [--opus|--sonnet|--haiku|--fable] " +
-  "[--name <branch>] [--focus] <prompt>";
+  "[--name <branch>] [--focus] [--handoff] <prompt>, < <request>, < /<command> or ^";
 
 const PLACES = [
   ...["--above", "--below", "--left", "--right", "--north", "--south", "--east", "--west"],
@@ -70,8 +73,7 @@ export function parseRequest(raw: string): Request {
     } else if (word.startsWith("<")) {
       const text = rest.slice(1).trimStart();
       if (!text) throw new Error("< needs text after it: what the cook should do");
-      // A second slash in the first word means a path.
-      return request(/^\/[\w:-]+(\s|$)/.test(text) ? "command" : "request", text);
+      return request(isSlashCommand(text) ? "command" : "request", text);
     } else {
       const text = unquote(word === "claude" ? withoutClaude(after) : rest);
       if (!text) break;

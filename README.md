@@ -74,18 +74,32 @@ Claude picks a branch name, a goal, the files it will probably touch and perhaps
 | ------------------------------------------------- | ----------------------------------------------------------------- |
 | `--name <branch>`                                 | Uses exactly this branch name. Without it, Claude picks one       |
 | `--focus`                                         | Goes to the cook's pane. Without it, your focus stays where it is |
+| `--handoff`                                       | Claude also writes the cook a brief from this conversation        |
 | `--opus`, `--sonnet`, `--haiku`, `--fable`        | The cook's model, also when it is relaunched                      |
 | `--low`, `--medium`, `--high`, `--xhigh`, `--max` | How much the cook reasons, also when it is relaunched             |
 
 Options come first. The first other word starts the prompt, and everything from there on belongs to it:
 
-| Typed                                | The cook's prompt                                                                       |
-| ------------------------------------ | --------------------------------------------------------------------------------------- |
-| `--opus fix it`                      | `fix it`, with Opus                                                                     |
-| `fix it --opus`                      | `fix it --opus`                                                                         |
-| `'fix it'` or `"fix it"`             | `fix it`. Double quotes stay if there is a `"`, a backtick, a `$` or a `\` between them |
-| `claude fix it`                      | `fix it`                                                                                |
-| `<`, `--handoff` or `^` at the start | Not supported yet                                                                       |
+| Typed                    | The cook's prompt                                                                       |
+| ------------------------ | --------------------------------------------------------------------------------------- |
+| `--opus fix it`          | `fix it`, with Opus                                                                     |
+| `fix it --opus`          | `fix it --opus`                                                                         |
+| `'fix it'` or `"fix it"` | `fix it`. Double quotes stay if there is a `"`, a backtick, a `$` or a `\` between them |
+| `claude fix it`          | `fix it`                                                                                |
+| `< do the second option` | What Claude writes from this request and your conversation                              |
+| `< /command`             | The output of that command                                                              |
+| `^`                      | The command that Claude suggested last                                                  |
+
+The last three, and `--handoff`, use the conversation that you type them in:
+
+- **`<` with a request.** The cook cannot see your conversation, so Claude writes a prompt that names what "it" or "the second option" is. If Claude cannot tell, it asks you and starts nothing. The reply shows the prompt.
+- **`< /command`.** The command really runs, in a Claude session of its own in the main checkout, so it can change files there. It cannot ask for a permission, and fails if it needs one. Nothing is saved until it ends, and it gets at most 10 minutes. Claude Code may stop waiting for a command that takes over two.
+- **`^`.** This is for a slash command, or `claude` with a prompt. It takes the model and reasoning from the suggestion too, unless you give your own. For any other shell command, use `/tmux:pane ^`.
+- **`--handoff`.** It goes with a prompt, `<` or `< /command`, but not with `^`. The brief has the goal, paths, decisions and pitfalls from your conversation. The cook gets it with its own brief, also when it is relaunched, and it is kept in `.soyer/handoffs/`.
+
+If the prompt is a slash command, such as `/goal the tests pass`, the cook runs it, and gets its brief beside it. This is so for the legs of a plan as well. The command must exist in the cook's worktree: one that is only on your branch is unknown there.
+
+If Claude asks you something first, Claude Code may ask you to approve the call that starts the cook after you answer.
 
 - **The check.** If Claude finds a command that shows when this work is done, and that fails in the new worktree, that is the leg's check. Otherwise the leg is done once its branch has a pull request that is open or merged. Without a working `gh`, you have to say how to tell that the work is done.
 - The name is taken if an effort, a branch here or on `origin`, or a pull request has it, or if git could not have both, such as `feat` and `feat/x`.

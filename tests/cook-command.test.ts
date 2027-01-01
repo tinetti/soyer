@@ -235,15 +235,6 @@ test("the instructions ask for a branch only without --name", async () => {
     );
 });
 
-test.each(["< request", "< /command", "^", "--handoff text", "--handoff < x"])(
-  "%s is not supported yet",
-  async (text) => {
-    const { fx, soyer } = await project();
-    const { stdout } = fx.cli(["task"], { pane: soyer, input: typed(text) });
-    expect(stdout).toMatch(/^No cook was started: .* is not supported yet/);
-  },
-);
-
 test.each([
   ["branch: fix/it", "no goal:"],
   ["goal: x", "no branch:"],
