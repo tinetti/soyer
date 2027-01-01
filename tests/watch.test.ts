@@ -88,7 +88,7 @@ test("a finished leg wakes the wait, which names it and the next one", async () 
   const { code, stdout, at } = await wait.done;
   expect(code).toBe(0);
   expect(at - from).toBeLessThan(LIMIT_MS);
-  expect(stdout).toContain("feat-a/1-plan is done. Next: propose leg 2 (build)");
+  expect(stdout).toContain("feat-a/1-plan is done. Next: launch leg 2 (build)");
   expect(stdout).toContain("launch feat-a");
   expect(existsSync(pidFile(fx))).toBe(false);
   expect(leftovers(fx)).toEqual([]);
