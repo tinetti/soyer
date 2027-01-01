@@ -43,7 +43,7 @@
     "Soyer's first version also leaves gaps that will matter once it is used on real work. Promoting a second orchestrator is refused until the user finds and closes the first. Sessions opened by hand do not know that an orchestrator exists. And one orchestrator has to follow every leg of every effort itself."
   ],
   "goals": [
-    "One /soyer:orchestrator makes this pane the only orchestrator of its tmux session and its project within 10 seconds; the old orchestrator's Claude session exits and its pane stays.",
+    "One /soyer:soyer makes this pane the only orchestrator of its tmux session and its project within 10 seconds; the old orchestrator's Claude session exits and its pane stays.",
     "After a takeover, every cook is told who the orchestrator is and where it sits in the hierarchy: at its next prompt, or after its next tool call if it is busy, and once per change.",
     "One /soyer:organize puts every cook of the tmux session in its place, without restarting a Claude session or moving the user's focus to another pane.",
     "A lead cook can run an effort from its first leg to its last: the user approves each launch in the lead's pane, and Soyer hears only from the lead.",
@@ -72,7 +72,7 @@
       }
     },
     {
-      "criterion": "A cook that Soyer launched is refused when it runs /soyer:orchestrator, and nothing changes",
+      "criterion": "A cook that Soyer launched is refused when it runs /soyer:soyer, and nothing changes",
       "check": {
         "cmd": "bun test ./tests/takeover-refusal.test.ts",
         "expect": "exits 0"
@@ -107,9 +107,9 @@
       }
     },
     {
-      "criterion": "/soyer:orchestrator has replaced /soyer:promote",
+      "criterion": "/soyer:soyer has replaced /soyer:promote",
       "check": {
-        "cmd": "test -f commands/orchestrator.md && test ! -e commands/promote.md",
+        "cmd": "test -f commands/soyer.md && test ! -e commands/promote.md",
         "expect": "exits 0"
       }
     },
@@ -150,7 +150,7 @@
   "scope": {
     "mvp": [
       {
-        "item": "/soyer:orchestrator, replacing /soyer:promote, which takes over from any existing orchestrator",
+        "item": "/soyer:soyer, replacing /soyer:promote, which takes over from any existing orchestrator",
         "reason": "The main request; two commands for one job would confuse"
       },
       {

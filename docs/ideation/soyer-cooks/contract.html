@@ -2278,7 +2278,7 @@ body {
             <span class="sec-count">×5</span>
           </div>
           <ol class="goals">
-            <li>One /soyer:orchestrator makes this pane the only orchestrator of its tmux session and its project within 10 seconds; the old orchestrator's Claude session exits and its pane stays.</li>
+            <li>One /soyer:soyer makes this pane the only orchestrator of its tmux session and its project within 10 seconds; the old orchestrator's Claude session exits and its pane stays.</li>
             <li>After a takeover, every cook is told who the orchestrator is and where it sits in the hierarchy: at its next prompt, or after its next tool call if it is busy, and once per change.</li>
             <li>One /soyer:organize puts every cook of the tmux session in its place, without restarting a Claude session or moving the user's focus to another pane.</li>
             <li>A lead cook can run an effort from its first leg to its last: the user approves each launch in the lead's pane, and Soyer hears only from the lead.</li>
@@ -2315,7 +2315,7 @@ body {
               <span class="sec-count">×5</span>
             </div>
             <ul class="items">
-              <li><strong>/soyer:orchestrator, replacing /soyer:promote, which takes over from any existing orchestrator</strong> <span class="why">— The main request; two commands for one job would confuse</span></li>
+              <li><strong>/soyer:soyer, replacing /soyer:promote, which takes over from any existing orchestrator</strong> <span class="why">— The main request; two commands for one job would confuse</span></li>
               <li><strong>Every Claude session with the plugin that runs in tmux registers when it starts, or at its next prompt, whether or not an orchestrator exists yet</strong> <span class="why">— The user wants every other agent to be aware, not only launched ones, and sessions are often opened before the orchestrator</span></li>
               <li><strong>Cooks are told about the orchestrator through hooks, at their next prompt or after their next tool call</strong> <span class="why">— Keeps a cook from following an orchestrator that has been replaced</span></li>
               <li><strong>/soyer:organize, with one window per effort</strong> <span class="why">— Panes being a mess is the one cost the user has already had</span></li>
@@ -2645,7 +2645,7 @@ body {
           </li>
           <li class="crit">
             <span class="crit-n">04</span>
-            <span class="crit-text">A cook that Soyer launched is refused when it runs /soyer:orchestrator, and nothing changes<code class="crit-check">bun test ./tests/takeover-refusal.test.ts</code></span>
+            <span class="crit-text">A cook that Soyer launched is refused when it runs /soyer:soyer, and nothing changes<code class="crit-check">bun test ./tests/takeover-refusal.test.ts</code></span>
           </li>
           <li class="crit">
             <span class="crit-n">05</span>
@@ -2665,7 +2665,7 @@ body {
           </li>
           <li class="crit">
             <span class="crit-n">09</span>
-            <span class="crit-text">/soyer:orchestrator has replaced /soyer:promote<code class="crit-check">test -f commands/orchestrator.md &amp;&amp; test ! -e commands/promote.md</code><span class="crit-expect"><span class="chip chip-caution crit-static">inspects files only</span></span></span>
+            <span class="crit-text">/soyer:soyer has replaced /soyer:promote<code class="crit-check">test -f commands/soyer.md &amp;&amp; test ! -e commands/promote.md</code><span class="crit-expect"><span class="chip chip-caution crit-static">inspects files only</span></span></span>
           </li>
           <li class="crit">
             <span class="crit-n">10</span>

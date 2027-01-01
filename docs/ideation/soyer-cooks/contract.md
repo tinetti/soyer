@@ -14,7 +14,7 @@ Soyer's first version also leaves gaps that will matter once it is used on real 
 
 ## Goals
 
-1. One /soyer:orchestrator makes this pane the only orchestrator of its tmux session and its project within 10 seconds; the old orchestrator's Claude session exits and its pane stays.
+1. One /soyer:soyer makes this pane the only orchestrator of its tmux session and its project within 10 seconds; the old orchestrator's Claude session exits and its pane stays.
 2. After a takeover, every cook is told who the orchestrator is and where it sits in the hierarchy: at its next prompt, or after its next tool call if it is busy, and once per change.
 3. One /soyer:organize puts every cook of the tmux session in its place, without restarting a Claude session or moving the user's focus to another pane.
 4. A lead cook can run an effort from its first leg to its last: the user approves each launch in the lead's pane, and Soyer hears only from the lead.
@@ -25,12 +25,12 @@ Soyer's first version also leaves gaps that will matter once it is used on real 
 - [ ] Taking over leaves exactly one orchestrator for the tmux session and for the project, including when the old ones are two different panes or in another tmux session; within 10 seconds each old Claude process has exited and its pane is still open, whether a shell or tmux itself started claude — check: `bun test ./tests/takeover.test.ts` → exits 0
 - [ ] A takeover ends the old orchestrator's background wait, so the new one can start its own and gets every event not yet reported — check: `bun test ./tests/takeover-wait.test.ts` → exits 0
 - [ ] A takeover signals only a process confirmed to be the old orchestrator's claude; if it does not exit, the command fails and says so, and there are never two orchestrators — check: `bun test ./tests/takeover-safety.test.ts` → exits 0
-- [ ] A cook that Soyer launched is refused when it runs /soyer:orchestrator, and nothing changes — check: `bun test ./tests/takeover-refusal.test.ts` → exits 0
+- [ ] A cook that Soyer launched is refused when it runs /soyer:soyer, and nothing changes — check: `bun test ./tests/takeover-refusal.test.ts` → exits 0
 - [ ] The registered hooks tell a cook the orchestrator's pane and its own place at session start, at its next prompt and after its next tool call, once per change and again after /clear or compaction; subagents and claude processes nested in a cook's pane are not registered or told — check: `bun test ./tests/awareness.test.ts` → exits 0
 - [ ] organize gives Soyer its own window and each effort a window with the active leg large on the left and finished legs on the right, and gathers hand-opened cooks in one window; every process keeps its pid, the focused pane stays focused, panes not running Claude stay in their window, and a second run changes nothing — check: `bun test ./tests/organize.test.ts` → exits 0
 - [ ] An effort can be started with or without a lead; a lead can launch legs of its own effort only, and the approval hook asks for each launch in the lead's session; the lead's wait reports its legs, and Soyer's wait reports the lead but none of that effort's legs; organize places the lead above the finished legs — check: `bun test ./tests/leads.test.ts` → exits 0
 - [ ] Status lists every cook once, under its parent, with its pane and state, including hand-opened cooks — check: `bun test ./tests/tree.test.ts` → exits 0
-- [ ] /soyer:orchestrator has replaced /soyer:promote — check: `test -f commands/orchestrator.md && test ! -e commands/promote.md` → exits 0
+- [ ] /soyer:soyer has replaced /soyer:promote — check: `test -f commands/soyer.md && test ! -e commands/promote.md` → exits 0
 - [ ] Types, lint and formatting pass — check: `bun run typecheck && bun run lint && bun run format:check` → exits 0
 - [ ] The whole test suite passes, first half, with every existing promote test carried over except the refusal of a second orchestrator, which the takeover tests replace — check: `bun test --parallel=4 --shard=1/2` → exits 0
 - [ ] The whole test suite passes, second half — check: `bun test --parallel=4 --shard=2/2` → exits 0
@@ -41,7 +41,7 @@ Soyer's first version also leaves gaps that will matter once it is used on real 
 
 ### In Scope
 
-- /soyer:orchestrator, replacing /soyer:promote, which takes over from any existing orchestrator — The main request; two commands for one job would confuse
+- /soyer:soyer, replacing /soyer:promote, which takes over from any existing orchestrator — The main request; two commands for one job would confuse
 - Every Claude session with the plugin that runs in tmux registers when it starts, or at its next prompt, whether or not an orchestrator exists yet — The user wants every other agent to be aware, not only launched ones, and sessions are often opened before the orchestrator
 - Cooks are told about the orchestrator through hooks, at their next prompt or after their next tool call — Keeps a cook from following an orchestrator that has been replaced
 - /soyer:organize, with one window per effort — Panes being a mess is the one cost the user has already had
