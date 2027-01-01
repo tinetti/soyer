@@ -47,12 +47,28 @@ The orchestrator proposes each step, and runs one of these when you agree:
 | `launch <effort>` | Launches the current leg, or relaunches it in the same pane if its cook exited                                                                       |
 | `finish <effort>` | Removes the worktree and closes Soyer's panes. The branch is kept                                                                                    |
 
-- The newest cook is large on the left, and earlier legs stack on the right until the effort is finished. Close them yourself whenever you like. Soyer never closes a pane it did not create, and never moves your focus.
+- The newest cook is large on the left, and earlier legs stack on the right until the effort is finished. Close them yourself whenever you like. Soyer never closes a pane it did not create, and launching never moves your focus.
 - Launched cooks are named `<effort>/<number>-<leg>`, such as `feat-login/3-build`, with `.2` and so on for relaunches.
 - If a cook stays at `starting`, look at its pane. Claude Code may be asking whether you trust the new folder.
 - `start` warns when the effort plans to touch the same files as an unfinished one.
 - `finish` stops if there are uncommitted changes or untracked files. Files that git ignores, such as `.env.local`, are deleted with the worktree.
 - `finish` also stops while a cook is still open, unless its leg is done.
+
+## Tidying up
+
+`/soyer:organize` puts every cook in the tmux session where it belongs. No session restarts, and the pane you are typing in keeps the focus. Any cook can run it, as long as the session has an orchestrator.
+
+| Window       | What it holds                                                                           |
+| ------------ | --------------------------------------------------------------------------------------- |
+| `soyer`      | The orchestrator, alone                                                                 |
+| one each     | The cooks of an effort: the current leg large on the left, the others stacked beside it |
+| `cooks`      | The cooks that you opened by hand, as tiles                                             |
+| as they were | Everything else                                                                         |
+
+- A cook that you opened by hand moves too, even out of a window that it shares with your editor or a server. Panes that do not run a cook stay where they are.
+- Another project's cooks stay, and so does a cook whose effort has its window in another tmux session.
+- A Claude session that has not registered yet stays, and is counted in a warning.
+- If a pane cannot be moved, for example because the terminal is too small, it stays where it was and the command names it.
 
 ## Watching cooks
 
@@ -115,8 +131,9 @@ Install it for your user, not for one project, so that it is also active in the 
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `/soyer:orchestrator` | Makes this session the orchestrator in place of any other, names its tmux window `soyer`, and turns the conversation so far into a plan |
 | `/soyer:status`       | Shows every effort, its current leg, the next step, past decisions, all cooks and warnings                                              |
+| `/soyer:organize`     | Moves every cook in this tmux session to the window where it belongs                                                                    |
 
-Run them inside tmux, in a git repo. After `/clear` or a resume, the orchestrator is briefed again automatically.
+Run them inside tmux, and the first two in a git repo. After `/clear` or a resume, the orchestrator is briefed again automatically.
 
 ## Safety
 

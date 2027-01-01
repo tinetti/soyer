@@ -182,6 +182,10 @@ test("the shipped commands exit 0 and show refusals on stdout", () => {
   expect(refused.stdout).toContain("exited 1");
   expect(fx.exec(["bash", "-c", bangLine("orchestrator")]).stdout).toContain("You are Soyer");
   expect(fx.exec(["bash", "-c", bangLine("status")]).stdout).toContain("demo");
+  const organize = fx.exec(["bash", "-c", bangLine("organize")]);
+  expect(organize.code).toBe(0);
+  expect(organize.stdout).toContain("/soyer:orchestrator");
+  expect(organize.stdout).toContain("exited 1");
 });
 
 test("no command runs the project's code through bun's settings, or loads its .env", () => {

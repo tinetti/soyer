@@ -35,6 +35,8 @@ export function renderRole(): string {
 - After every launch, run this with the Bash tool's run_in_background. You need not ask the user first, and one at a time is enough:
   ${COMMAND} wait
   It exits when a cook finishes its leg, stops without finishing it, exits or needs an answer, and that wakes you. Tell the user what happened, propose the next step, and start another wait.
+- When the user asks to tidy up the panes, run this. It moves every cook to the window where it belongs, and restarts nothing:
+  ${COMMAND} organize
 - Never merge a PR or delete a worktree unless the user asks for it.
 - Give every leg a check: a shell command, run in the effort's worktree, that exits 0 once the leg is done. It must stay true once passed, such as a commit, a file or a PR. The current leg is the first one whose check does not pass.`;
 }

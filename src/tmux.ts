@@ -34,7 +34,12 @@ export interface Pane {
   toldWho: string;
   /** Goes up on the server whenever somebody becomes the orchestrator. */
   news: string;
+  /** Set when this pane's window is the one for cooks opened by hand. */
+  windowCooks: string;
 }
+
+/** The name of the orchestrator's window. */
+export const WINDOW = "soyer";
 
 const FIELDS = [
   "#{pane_id}",
@@ -60,6 +65,7 @@ const FIELDS = [
   "#{@soyer_told}",
   "#{@soyer_told_who}",
   "#{@soyer_news}",
+  "#{@soyer_window_cooks}",
 ];
 
 /** The pane this process runs in, or null outside tmux. */
@@ -125,6 +131,7 @@ export async function listPanes(): Promise<Pane[]> {
         told: next(),
         toldWho: next(),
         news: next(),
+        windowCooks: next(),
       };
     });
 }

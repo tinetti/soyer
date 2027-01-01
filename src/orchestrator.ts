@@ -15,12 +15,12 @@ import {
   tagCommands,
   tmux,
   tmuxAll,
+  WINDOW,
 } from "./tmux.ts";
 import { isWaiting, releaseWait } from "./wait.ts";
 
 /** Claude Code exits about a second after SIGTERM. The whole takeover may take 10 seconds. */
 const EXIT_LIMIT_MS = 8000;
-const WINDOW = "soyer";
 
 /** An orchestrator that has to go, and its claude if that still runs. */
 interface Rival {

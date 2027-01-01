@@ -24,7 +24,7 @@ export const isRegistered = (pane: Pane, table: ProcessTable) =>
   !pane.dead && pane.cook !== "" && claudesIn(pane.pid, table).includes(Number(pane.cook));
 
 /** An orchestrator whose session has ended keeps its role until the next one takes it. */
-const isLive = (pane: Pane, table: ProcessTable | null) =>
+export const isLive = (pane: Pane, table: ProcessTable | null) =>
   isOrchestrator(pane, pane.root) && (!table || claudesIn(pane.pid, table).length > 0);
 
 /** The live orchestrator that a cook belongs to. */
@@ -108,7 +108,6 @@ export async function cookTree(root: string): Promise<CookTree> {
     others: [],
     warnings,
   };
-  let unregistered = 0;
   for (const pane of here) {
     const registered = table ? isRegistered(pane, table) : !pane.dead && pane.cook !== "";
     const project = basename(pane.root);
@@ -117,17 +116,24 @@ export async function cookTree(root: string): Promise<CookTree> {
     } else if (isLive(pane, table)) {
       if (pane.root !== root) tree.others.push({ project, orchestrator: pane.id });
     } else if (registered) tree.byHand.push({ pane: pane.id, window: pane.window });
+  }
+  if (table) warnings.push(...unregisteredWarning(here, table));
+  return tree;
+}
+
+/** Counts the claudes among these panes that Soyer does not know yet. Empty if there are none. */
+export function unregisteredWarning(panes: Pane[], table: ProcessTable): string[] {
+  const { length } = panes.filter((pane) => {
     // A cook that is still starting registers by itself.
     const starting = isLaunched(pane) && paneState(pane) === "starting";
-    if (!table || registered || pane.dead || starting) continue;
-    if (claudesIn(pane.pid, table).length > 0) unregistered++;
-  }
-  if (unregistered > 0)
-    warnings.push(
-      `${unregistered} Claude ${unregistered === 1 ? "session" : "sessions"} in this tmux session ` +
-        `started before Soyer was installed or updated, and will register at the next prompt there`,
-    );
-  return tree;
+    if (pane.dead || starting || isRegistered(pane, table)) return false;
+    return claudesIn(pane.pid, table).length > 0;
+  });
+  if (length === 0) return [];
+  return [
+    `${length} Claude ${length === 1 ? "session" : "sessions"} in this tmux session ` +
+      `started before Soyer was installed or updated, and will register at the next prompt there`,
+  ];
 }
 
 const launchedCook = (pane: Pane): LaunchedCook => ({

@@ -150,6 +150,10 @@ export interface Fixture {
   claudeExits(exits: boolean): void;
   /** The panes of a window, in tmux's order. */
   geometry(target: string): PaneGeometry[];
+  /** Every window of every session, with its layout and any name that tmux does not choose itself. */
+  layouts(): string[];
+  /** The process that tmux started in each pane. */
+  panePids(): Record<string, string>;
   option(pane: string, name: string): string;
   /** Gives the repo an `origin` that holds its main branch. Returns the bare repo's path. */
   addOrigin(): string;
@@ -549,6 +553,20 @@ export function createFixture(name = "demo"): Fixture {
           };
         });
     },
+    layouts: () =>
+      fixture
+        .tmux(
+          ...["list-windows", "-a", "-F"],
+          "#{session_name} #{window_id} #{?automatic-rename,(automatic),#{window_name}} #{window_layout}",
+        )
+        .split("\n"),
+    panePids: () =>
+      Object.fromEntries(
+        fixture
+          .tmux("list-panes", "-a", "-F", "#{pane_id} #{pane_pid}")
+          .split("\n")
+          .map((line) => line.split(" ")),
+      ),
     option: (target, name) => fixture.tmux("show-options", "-p", "-q", "-v", "-t", target, name),
     addOrigin() {
       const origin = join(root, "origin.git");

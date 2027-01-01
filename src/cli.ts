@@ -3,6 +3,7 @@ import { cookTree } from "./cooks.ts";
 import { readEvents } from "./events.ts";
 import { finish } from "./finish.ts";
 import { launch, start } from "./launch.ts";
+import { organize } from "./organize.ts";
 import { takeOver } from "./orchestrator.ts";
 import { renderStatus } from "./render.ts";
 import { settle } from "./settle.ts";
@@ -40,6 +41,11 @@ const commands: Record<string, (...args: string[]) => Promise<string | void>> = 
       cookTree(root),
     ]);
     return renderStatus(view, readEvents(root), cooks);
+  },
+  async organize() {
+    const { text, complete } = await organize();
+    if (!complete) process.exitCode = 1;
+    return text;
   },
   start: onEffort("start", (root, id) => start(root, id, CHECK_BUDGET_MS)),
   launch: onEffort("launch", (root, id) => launch(root, id, CHECK_BUDGET_MS)),

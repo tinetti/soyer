@@ -1,10 +1,16 @@
-import { literal, tagCommands, tagPane, tmux, tmuxAll } from "./tmux.ts";
+import { literal, type Pane, tagCommands, tagPane, tmux, tmuxAll } from "./tmux.ts";
 
 export interface Worker {
   cwd: string;
   env: Record<string, string>;
   command: string[];
   tags: Record<string, string>;
+}
+
+/** An effort of a project, as its window and panes are tagged. */
+export interface EffortKey {
+  root: string;
+  id: string;
 }
 
 const label = (text: string, mark = "", colour = "") =>
@@ -38,23 +44,65 @@ const start = ({ cwd, env }: Worker) => [
 /** Opens an effort's window after another one, with a worker in it. Returns the worker's pane. */
 export async function openWindow(
   after: string,
-  effort: { root: string; id: string },
+  effort: EffortKey,
   worker: Worker,
 ): Promise<string> {
   const pane = await create(worker, [
     ...["new-window", "-d", "-a", "-t", after, "-n", literal(effort.id)],
   ]);
-  const options = {
+  await tmuxAll(...effortCommands(pane, effort));
+  return pane;
+}
+
+/** The commands that set up the window of a pane for an effort, apart from its name. */
+export const effortCommands = (pane: string, effort: EffortKey): string[][] =>
+  Object.entries({
     "automatic-rename": "off",
     "pane-border-status": "top",
     "pane-border-format": BORDER,
     // Not @soyer_root and @soyer_effort: panes without their own value would inherit those.
     "@soyer_window_root": effort.root,
     "@soyer_window_effort": effort.id,
-  };
-  for (const [name, value] of Object.entries(options))
-    await tmux("set-option", "-w", "-t", pane, name, value);
-  return pane;
+  }).map(([name, value]) => ["set-option", "-w", "-t", pane, name, value]);
+
+/** The commands that undo this when the window gets another purpose. */
+export const clearEffortCommands = (pane: string): string[][] =>
+  [
+    ...["pane-border-status", "pane-border-format", "main-pane-width"],
+    ...["@soyer_window_root", "@soyer_window_effort"],
+  ].map((name) => ["set-option", "-w", "-u", "-t", pane, name]);
+
+/**
+ * The order of the panes in an effort's window: first the current leg's, which is the live one with
+ * the highest number or else the highest dead one, then the other legs downwards, then the rest.
+ */
+export function orderPanes(effort: EffortKey, panes: Pane[]): Pane[] {
+  const isLeg = (pane: Pane) => pane.root === effort.root && pane.effort === effort.id;
+  const id = (pane: Pane) => Number(pane.id.slice(1));
+  // Two panes can have the same leg, and must not change places each time.
+  const legs = panes
+    .filter(isLeg)
+    .sort(
+      (a, b) =>
+        Number(b.number) - Number(a.number) ||
+        Number(b.attempt) - Number(a.attempt) ||
+        id(b) - id(a),
+    );
+  const main = legs.find((pane) => !pane.dead) ?? legs[0];
+  return [
+    ...(main ? [main] : []),
+    ...legs.filter((pane) => pane !== main),
+    ...panes.filter((pane) => !isLeg(pane)),
+  ];
+}
+
+/** Puts the panes of a window in this order, without moving the focus. */
+export async function reorder(window: string, wanted: string[]): Promise<void> {
+  for (const [index, pane] of wanted.entries()) {
+    const { panes, active } = await survey(window);
+    const there = panes[index];
+    if (there && there !== pane) await swap(there, pane, active);
+  }
 }
 
 /** Adds a worker to an effort's window, large on the left. Returns its pane. */
@@ -104,6 +152,7 @@ async function survey(window: string) {
     .split("\n")
     .map((line) => line.split(" "));
   return {
+    panes: panes.map((pane) => pane[0]!),
     first: panes[0]![0]!,
     active: panes.find((pane) => pane[1] === "1")![0]!,
     zoomed: panes[0]![2] === "1",
@@ -112,15 +161,18 @@ async function survey(window: string) {
 
 async function makeMain(window: string, pane: string): Promise<void> {
   const { first, active } = await survey(window);
-  if (first !== pane) {
-    // Even with -d, tmux moves the focus when the active pane is the target, but not the source.
-    const [source, target] = active === first ? [first, pane] : [pane, first];
-    await tmux("swap-pane", "-d", "-s", source, "-t", target);
-  }
+  if (first !== pane) await swap(first, pane, active);
   await arrange(window);
 }
 
-async function arrange(window: string): Promise<void> {
+async function swap(a: string, b: string, active: string): Promise<void> {
+  // Even with -d, tmux moves the focus when the active pane is the target, but not the source.
+  const [source, target] = active === a ? [a, b] : [b, a];
+  await tmux("swap-pane", "-d", "-s", source, "-t", target);
+}
+
+/** Makes the first pane large on the left, and stacks the others on the right. */
+export async function arrange(window: string): Promise<void> {
   await tmux("set-option", "-w", "-t", window, "main-pane-width", "66%");
   await tmux("select-layout", "-t", window, "main-vertical");
 }
