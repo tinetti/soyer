@@ -28,5 +28,3 @@ says that it replaced another Soyer, or has warnings, tell me so first.
 3. Once I agree, save it with the `apply` command from the brief. Pass the JSON through a quoted
    heredoc (`<<'EOF'`), so that the shell changes nothing in it.
 4. Go ahead with the next step. Starting efforts and launching legs of a plan I agreed to needs no yes.
-
-If the session is not already named, give me the `/rename` line from the block to paste.

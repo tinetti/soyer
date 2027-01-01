@@ -6,7 +6,7 @@ import { cookTree, holderRuns, isLaunched, isLive, panesIn, sessionsOf, unique }
 import { readEvents } from "./events.ts";
 import { checkPrereqs } from "./prereqs.ts";
 import { claudeAbove, claudesIn, isClaude, processes, type ProcessTable } from "./processes.ts";
-import { COMMAND, orchestratorTitle, renderRebrief } from "./render.ts";
+import { COMMAND, renderRebrief } from "./render.ts";
 import { deriveState } from "./state.ts";
 import {
   isOrchestrator,
@@ -88,7 +88,6 @@ export async function takeOver(
   return [
     ...(rivals.length > 0 ? [rivals.map(replaced).join("\n")] : []),
     renderRebrief(view, readEvents(root), await isWaiting(root), cooks),
-    `/rename ${orchestratorTitle(basename(root))}`,
   ].join("\n\n");
 }
 
