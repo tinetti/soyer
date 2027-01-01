@@ -10,7 +10,7 @@ const KINDS = [
   "never-started",
 ] as const;
 
-/** News about a worker. It is never a record of progress, which is always worked out live. */
+/** News about a worker, removed once it is reported. It is not a record of progress. */
 export interface WorkerEvent {
   kind: (typeof KINDS)[number];
   effort: string;
