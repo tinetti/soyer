@@ -106,12 +106,14 @@ export async function wait(root: string, print: (text: string) => Promise<unknow
         if (news(panes).length > 0) {
           // Workers often stop together.
           await Bun.sleep(INTERVAL_MS);
-          // Nobody would read what a replaced wait prints, so the events are left for the next one.
-          if (await replaced()) return;
           // A lead may have come or gone meanwhile.
-          const events = news((await panesNow()) ?? panes);
+          const latest = (await panesNow()) ?? panes;
+          const contract = await load(contractPath).catch((): Contract | null => null);
+          // Nobody would read what a replaced wait prints, so the events are left for the next one.
+          // Nothing that takes time may come between this and printing them.
+          if (await replaced()) return;
+          const events = news(latest);
           if (events.length > 0) {
-            const contract = await load(contractPath).catch((): Contract | null => null);
             const lines = events.map(({ event }) =>
               renderEvent(event, contract, led !== undefined),
             );

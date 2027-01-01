@@ -48,12 +48,6 @@ export function claudesIn(panePid: number, table: ProcessTable): number[] {
   return found;
 }
 
-/** The claude that a pane runs, or null if there is none, or no telling which. */
-export function claudeIn(panePid: number, table: ProcessTable): number | null {
-  const found = claudesIn(panePid, table);
-  return found.length === 1 ? found[0]! : null;
-}
-
 /** The claudes from a process up to its pane's, or none if the process is not in that pane. */
 export function claudeAbove(pid: number, panePid: number, table: ProcessTable): number[] {
   const found: number[] = [];

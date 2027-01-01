@@ -1,5 +1,5 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readEvents, writeEvent } from "../src/events.ts";
 import { releaseWait } from "../src/wait.ts";
@@ -64,6 +64,21 @@ test("a wait that is replaced while it collects events leaves them", async () =>
   await waiting(fx.repo, old.pid);
   releaseWait(fx.repo);
   const { stdout } = await old.done;
+  expect(stdout).toContain("newer wait or session");
+  expect(stdout).not.toContain("is done");
+  expect(readEvents(fx.repo)).toHaveLength(1);
+});
+
+test("a wait that is replaced just before it reports leaves the events", async () => {
+  const fx = project();
+  await openOrchestrator(fx);
+  done(fx, "feat-before");
+  // While it runs, the wait calls git only to load the plan for its report.
+  const git = Bun.which("git", { PATH: process.env.PATH! })!;
+  const stub = join(fx.root, "bin", "git");
+  writeFileSync(stub, `#!/bin/sh\nrm -f '${pidFile(fx.repo)}'\nexec '${git}' "$@"\n`);
+  chmodSync(stub, 0o755);
+  const { stdout } = await fx.background(["wait"]).done;
   expect(stdout).toContain("newer wait or session");
   expect(stdout).not.toContain("is done");
   expect(readEvents(fx.repo)).toHaveLength(1);

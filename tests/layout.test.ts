@@ -158,3 +158,12 @@ test("borders name the leg and its state, on the effort's window only", async ()
   for (const option of ["pane-border-status", "pane-border-format", "main-pane-width"])
     expect(fx.tmux("show-options", "-w", "-q", "-v", "-t", fx.pane, option)).toBe("");
 });
+
+test("launching into a window from an earlier version brings its labels up to date", async () => {
+  const { fx, panes, next } = await launched(1);
+  const format = () => fx.tmux("show-options", "-w", "-v", "-t", panes[0]!, "pane-border-format");
+  const now = format();
+  fx.tmux("set-option", "-w", "-t", panes[0]!, "pane-border-format", "old");
+  await next();
+  expect(format()).toBe(now);
+});

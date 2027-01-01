@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { load, locate, refuseTracked, save } from "./contract.ts";
-import { cookTree, isLaunched, panesIn, sessionsOf, unique } from "./cooks.ts";
+import { cookTree, isLaunched, isLive, panesIn, sessionsOf, unique } from "./cooks.ts";
 import { readEvents } from "./events.ts";
 import { checkPrereqs } from "./prereqs.ts";
 import { claudesIn, isClaude, processes, type ProcessTable } from "./processes.ts";
@@ -10,6 +10,7 @@ import { deriveState } from "./state.ts";
 import {
   isOrchestrator,
   listPanes,
+  NEWS_COMMAND,
   ownPane,
   type Pane,
   tagCommands,
@@ -32,7 +33,7 @@ interface Rival {
 export async function takeOver(cwd: string, checkBudgetMs: number): Promise<string> {
   const id = ownPane();
   const before = await listPanes();
-  refuseLaunched(before, id);
+  await refuseLaunched(before, id);
   if (!id) throw new Error("not inside tmux. Start Claude Code in a tmux session and try again");
   const { missing, warnings } = await checkPrereqs();
   if (missing.length > 0) throw new Error(`not installed: ${missing.join(", ")}`);
@@ -78,12 +79,13 @@ export async function takeOver(cwd: string, checkBudgetMs: number): Promise<stri
 }
 
 /** A launched cook would abandon its leg, and its pane belongs to an effort. */
-function refuseLaunched(panes: Pane[], id: string | null): void {
+async function refuseLaunched(panes: Pane[], id: string | null): Promise<void> {
   const own = panes.find((pane) => pane.id === id);
   const launched = own && !own.dead && isLaunched(own);
   if (!process.env.SOYER_EFFORT && !launched) return;
   const root = launched ? own.root : (process.env.SOYER_ROOT ?? "");
-  const holder = panes.find((pane) => isOrchestrator(pane, root));
+  const table = await processes().catch(() => null);
+  const holder = panes.find((pane) => pane.root === root && isLive(pane, table));
   throw new Error(
     "Soyer launched this session as a cook, so it cannot become the orchestrator. " +
       (holder
@@ -195,7 +197,7 @@ async function claim(id: string, root: string, rivals: Rival[]): Promise<void> {
           ]),
         ),
         ...tagCommands(id, { role: "orchestrator", root }),
-        ["set-option", "-s", "-F", "@soyer_news", "#{e|+|:0#{@soyer_news},1}"],
+        NEWS_COMMAND,
       );
       return;
     } catch (error) {

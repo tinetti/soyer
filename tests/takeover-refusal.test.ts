@@ -15,10 +15,10 @@ import {
 setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
 
-async function launched() {
+async function launched(options: Parameters<typeof openOrchestrator>[1] = {}) {
   const fx = createFixture();
   fx.writeContract({ efforts: [effort("feat/a")] });
-  const soyer = await openOrchestrator(fx);
+  const soyer = await openOrchestrator(fx, options);
   expect(fx.cli(["start", "feat-a"], { pane: soyer.pane }).code).toBe(0);
   const [cook] = await fx.workers(1);
   return { fx, soyer, cook: cook!.pane };
@@ -61,6 +61,14 @@ test("the refused session keeps its title", async () => {
   const { fx, cook } = await launched();
   const { stdout } = await fx.fire(cook, "UserPromptSubmit", { prompt: "/soyer:orchestrator" });
   expect(stdout).not.toContain("sessionTitle");
+});
+
+test("an orchestrator whose session has ended is not named", async () => {
+  const { fx, soyer, cook } = await launched({ shell: true });
+  await fx.order(soyer.pane, "exit 0");
+  await until("the orchestrator has exited", () => !alive(soyer.pid));
+  const { stderr } = fx.cli(["orchestrator"], { pane: cook });
+  expect(stderr).toContain("Its project has no orchestrator now");
 });
 
 test("the refusal comes first, and says when there is no orchestrator", async () => {

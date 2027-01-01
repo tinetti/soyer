@@ -177,7 +177,9 @@ export async function organize(): Promise<{ text: string; complete: boolean }> {
       });
     }
   } finally {
-    await restore(before);
+    await restore(before, (view, act) =>
+      attempt(view.pane, `The view of pane ${view.pane} could not be restored`, act),
+    );
   }
 
   const inHere = (views: View[]) => views.filter((view) => view.session === session);
@@ -261,22 +263,28 @@ async function look(): Promise<View[]> {
 }
 
 /** Zooms what was zoomed, unless it lost a pane, and selects what was selected in each session. */
-async function restore(before: View[]): Promise<void> {
+async function restore(
+  before: View[],
+  attempt: (view: View, act: () => Promise<unknown>) => Promise<unknown>,
+): Promise<void> {
   const now = await look();
   const zoomed = before.filter((view) => view.zoomed && view.active);
   // Zooming twice would undo it, and a linked window is listed more than once.
-  for (const { window, pane } of new Map(zoomed.map((view) => [view.window, view])).values()) {
+  for (const view of new Map(zoomed.map((view) => [view.window, view])).values()) {
+    const { window, pane } = view;
     const there = now.filter((view) => view.window === window);
     const kept = before
       .filter((view) => view.window === window)
       .every((old) => there.some((view) => view.pane === old.pane));
-    if (kept && !there[0]!.zoomed) await tmux("resize-pane", "-Z", "-t", pane);
+    if (kept && !there[0]!.zoomed) await attempt(view, () => tmux("resize-pane", "-Z", "-t", pane));
   }
-  for (const { session, pane } of before.filter((view) => view.current && view.active)) {
+  for (const view of before.filter((view) => view.current && view.active)) {
+    const { session, pane } = view;
     const there = now.find((view) => view.session === session && view.pane === pane);
     if (!there) continue;
-    if (!there.current) await tmux("select-window", "-t", `=${session}:${there.window}`);
-    if (!there.active) await tmux("select-pane", "-t", pane);
+    if (!there.current)
+      await attempt(view, () => tmux("select-window", "-t", `=${session}:${there.window}`));
+    if (!there.active) await attempt(view, () => tmux("select-pane", "-t", pane));
   }
 }
 

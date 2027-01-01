@@ -118,7 +118,7 @@ test("a cook opened by hand follows its tmux session, and hears when nobody is l
   const soyer = await openOrchestrator(fx, { shell: true });
   const far = await fx.openCook({ session: "two" });
   expect(await starts(fx, far.pane)).toBeNull();
-  const near = await fx.openCook();
+  const near = await fx.openCook({ shell: true });
   expect(await starts(fx, near.pane)).toContain(soyer.pane);
 
   await fx.order(soyer.pane, "exit 0");
@@ -127,8 +127,27 @@ test("a cook opened by hand follows its tmux session, and hears when nobody is l
   expect(await starts(fx, far.pane, "clear")).toBeNull();
   // A new conversation in that pane was never told of one.
   await fx.order(near.pane, "exit 0");
-  const other = await fx.openCook();
+  await until("the cook has exited", () => !alive(near.pid));
+  const other = await fx.openCook({ pane: near.pane });
   expect(await starts(fx, other.pane)).toBeNull();
+});
+
+test("a cook hears of an orchestrator that quit and was started again in its pane", async () => {
+  const fx = createFixture();
+  const soyer = await openOrchestrator(fx, { shell: true });
+  const [cleared, unaware] = [await fx.openCook(), await fx.openCook()];
+  for (const { pane } of [cleared, unaware]) expect(await starts(fx, pane)).toContain(soyer.pane);
+
+  await fx.order(soyer.pane, "exit 0");
+  await until("the orchestrator has exited", () => !alive(soyer.pid));
+  expect(await starts(fx, cleared.pane, "clear")).toContain("there is no orchestrator");
+  const again = await fx.openCook({ pane: soyer.pane });
+  expect(await starts(fx, again.pane)).toStartWith("You are Soyer");
+
+  expect(await prompted(fx, cleared.pane)).toContain(`in pane ${soyer.pane} `);
+  expect(await prompted(fx, cleared.pane)).toBeNull();
+  // This one never noticed that it was gone.
+  expect(await usedTool(fx, unaware.pane)).toBeNull();
 });
 
 test("a launched cook follows its project, in any tmux session", async () => {

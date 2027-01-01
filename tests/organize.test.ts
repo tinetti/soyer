@@ -152,6 +152,16 @@ for (const count of [0, 1, 5])
       expect(new Set(places.map(({ top }) => top)).size).toBeGreaterThan(1);
     });
 
+test("an effort's window at 80 columns", async () => {
+  const fx = createFixture();
+  const soyer = await openOrchestrator(fx);
+  const legs = [1, 2, 3].map((number) => legPane(fx, "feat-a", number));
+  for (const pane of legs) fx.tmux("resize-window", "-t", pane, "-x", "80", "-y", "24");
+  organize(fx, soyer.pane);
+  expect(Number(show(fx, legs[0]!, "#{window_width}"))).toBe(80);
+  expectStack(fx, legs.toReversed());
+});
+
 test("an effort that launch arranged is in place, and launch finds a window that organize made", async () => {
   const fx = createFixture();
   fx.writeContract({ efforts: [effort("feat/a", [leg("one"), leg("two"), leg("three")])] });

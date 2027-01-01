@@ -10,7 +10,7 @@ await answer(event, async (input) => {
   const cook = await ownCook(input);
   if (!cook) return null;
   const { pane, pid, panes, table } = cook;
-  await registerCook(pane.id, pid);
+  await registerCook(pane, pid);
 
   // Always the value read along with the panes: a later takeover must still count as news.
   const upToDate = () => tagPane(pane.id, { told: pane.news });

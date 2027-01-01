@@ -265,7 +265,11 @@ describe("the lead's states", () => {
     const waits = await Promise.all(
       ["done2", "idle"].map((name) => waitIn(fx, pane(name), `feat-${name}`)),
     );
-    await Promise.all(Object.values(leads).map((lead) => fx.fire(lead, "Stop")));
+    await Promise.all(
+      Object.values(leads).map((lead) =>
+        fx.fire(lead, lead === pane("stuck") ? "StopFailure" : "Stop"),
+      ),
+    );
     // One wait is still starting when the turn ends, and one lead goes on before the result.
     await fx.fire(pane("gone"), "UserPromptSubmit", { prompt: "wait" });
     await waitIn(fx, pane("late"), "feat-late");

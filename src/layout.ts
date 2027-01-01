@@ -187,6 +187,8 @@ async function survey(window: string) {
 
 async function putInOrder(window: string, effort: EffortKey, launched: string): Promise<void> {
   const panes = unique(await listPanes()).filter((pane) => pane.windowId === window);
+  // An earlier version of Soyer may have opened the window, without the labels of today.
+  await tmuxAll(...effortCommands(launched, effort));
   await reorder(
     window,
     orderPanes(effort, panes, launched).map((pane) => pane.id),

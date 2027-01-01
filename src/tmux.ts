@@ -173,12 +173,20 @@ async function onlyIf(pane: string, when: string, commands: string[]): Promise<s
 const setTag = (pane: string, name: string, value: string) =>
   `set-option -p -F -t '${pane}' '@soyer_${name}' '${value}'`;
 
-/** Tags a pane with its claude. What an earlier claude there was told does not count for it. */
-export async function registerCook(pane: string, pid: number): Promise<void> {
-  await onlyIf(pane, `#{!=:#{@soyer_cook},${pid}}`, [
-    setTag(pane, "cook", String(pid)),
-    setTag(pane, "told", ""),
-    setTag(pane, "told_who", ""),
+/** Lets every cook know that it has to look again at who the orchestrator is. */
+export const NEWS_COMMAND = ["set-option", "-s", "-F", "@soyer_news", "#{e|+|:0#{@soyer_news},1}"];
+
+/**
+ * Tags a pane with its claude. What an earlier claude there was told does not count for it. A new
+ * claude in the orchestrator's pane is news, since cooks may have heard that it was gone.
+ */
+export async function registerCook({ id, role }: Pane, pid: number): Promise<void> {
+  const news = NEWS_COMMAND.map((word) => (word.includes("#") ? `'${word}'` : word)).join(" ");
+  await onlyIf(id, `#{!=:#{@soyer_cook},${pid}}`, [
+    setTag(id, "cook", String(pid)),
+    setTag(id, "told", ""),
+    setTag(id, "told_who", ""),
+    ...(role === "orchestrator" ? [news] : []),
   ]);
 }
 
