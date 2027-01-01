@@ -4,7 +4,7 @@
 **Readiness**: All 5 gates ready
 **Status**: Approved
 **Approval**: Express — single consolidated confirmation, no per-artifact review
-**Supersedes**: None
+**Supersedes**: contract-2027-01-01.html
 
 ## Problem Statement
 
@@ -72,6 +72,7 @@ Soyer gives a workstream all of that, but only after the developer switches to S
 - **Every form is in the MVP, in two phases** — rejected: The conversation forms in the Full tier (critic finding). The user wants them in the first version, and the goals promise them
 - **No approval mechanism of its own** — rejected: A typed request that the guard accepts once, in one pane, for 15 minutes. The user dropped it: since PR #13 start and launch do not ask at all, so there is nothing to bypass
 - **Build on Soyer 0.3.0, after ideation/soyer-board has merged** — rejected: Building now, on main as it is. The user's decision. 0.3.0 includes #12, #13, #14 and the /rename fix (#15), and the board changes many of the same files
+- **Note of 2027-01-01: two exceptions to word for word. Claude Code changes an exclamation mark directly before a backtick, and fills in a typed ${CLAUDE_PLUGIN_ROOT}** — rejected: Working around it. Claude Code does this before Soyer sees the text. The spec review found it, and the README names both
 
 ## Execution Plan
 

@@ -3,15 +3,17 @@
 **Contract**: ./contract.md
 **Estimated Effort**: L
 
-**Base**: `main` at 8cba1be, which has the status board (#18), 0.3.0 and #19. This spec was checked against it on 2027-01-01, so the contract's "Base is ready" gate is met. If `main` has moved on when the build starts, merge it first.
+**Base**: `main` at 79396d8, which is 0.4.0 and has the status board (#18). This spec was checked against it, reviewed and corrected on 2027-01-01, so the contract's "Base is ready" gate is met. If `main` has moved on when the build starts, merge it first.
 
 ## Technical Approach
 
-`/soyer:cook` works in two steps, like `/tmux:pane <`. First, the command file's `!` line passes the typed text to an internal CLI command, `task`. That parses the options, checks that a cook can be started here, and saves the text in `.soyer/tasks/`. It then prints instructions for Claude: pick a branch name, a goal, the files and perhaps a check, and make one call to a second command, `cook <task>`, with those as JSON on stdin.
+`/soyer:cook` works in two steps, like `/tmux:pane <`. First, the command file's `!` line passes the typed text to an internal CLI command, `task`. That parses the options, checks that a cook can be started here, and saves the text in `.soyer/tasks/`. It then prints instructions for Claude: pick a branch name, a goal, the files and perhaps a check, and make one call to a second command, `cook <task>`, with those as plain lines on stdin.
 
 `cook` reads the user's text from the saved task, never from Claude, so a plain prompt arrives word for word. It saves a one-leg effort, creates the worktree, tries the check there, and launches the cook with the code that `start` uses. From then on nothing is special about the effort: status, wait, launch, finish, organize and the board see an ordinary plan.
 
-There is no approval mechanism. Since PR #13 the guard does not ask about `start` or `launch`, and it does not recognise `task` or `cook` either. Leave `src/guard.ts` alone. What avoids Claude Code's own Bash prompt is `allowed-tools: Bash(bun:*)` in the command file, as in the other commands.
+There is no approval mechanism. Since PR #13 the guard does not ask about `start` or `launch`, and it does not recognise `task` or `cook` either. Leave `src/guard.ts` alone. What avoids Claude Code's own Bash prompt is `allowed-tools: Bash(bun:*)` in the command file, **and the exact shape of both shell commands**. Claude Code refuses or asks about shapes that it cannot analyse, whatever is allowed. Two that fail in `default` and `acceptEdits` mode: anything after `<<'MARK'` on the same line, and a quote after an opening brace, so JSON. The shapes below were tried with `claude -p` 2.1.358 and a real model in `default`, `acceptEdits` and `auto` mode.
+
+**Do this before any other code:** build the command file with stubs for `task` and `cook`, and try it in an interactive session in those three modes (see Manual Testing). If a prompt appears, stop and ask the user.
 
 ## Decisions Considered and Rejected
 
@@ -61,6 +63,9 @@ _Carried from the contract; consult before making gap decisions._
 | `src/launch.ts` | Export `launchLeg()`; move the worktree part of `start()` into `prepareWorktree()`; pass the leg's claude options to `worker.sh`; one more sentence in `renderBrief()` for the PR check |
 | `bin/worker.sh` | Accept claude options after the brief |
 | `src/events.ts` | The event kind `started` |
+| `src/git.ts` | `takenBy()`, which finds a branch that clashes with a name, here or on `origin`; export `freshBase()`, with a retry of its fetch; let `addWorktree()` take the base |
+| `src/progress.ts` | A saved failure of the PR check is never fresh |
+| `tests/helpers/fixture.ts` | `inside()` accepts text for stdin; now it is `/dev/null` |
 | `src/render.ts` | `renderEvent()` for `started`; the optional leg fields, and `/soyer:cook`, in `renderRole()` |
 | `src/cooks.ts`, `src/lead.ts` | What cooks and leads are told not to do gets the exception "unless the user types /soyer:cook" |
 | `README.md` | The command, its syntax table, the standard check, and where it differs from `/tmux:pane` |
@@ -139,20 +144,21 @@ Until phase 2 is built, `task` refuses every form but `prompt`, and `handoff`, w
 description: "Start a workstream: a cook in its own branch, worktree and window"
 argument-hint: "[--low|--medium|--high|--xhigh|--max] [--opus|--sonnet|--haiku|--fable] [--name <branch>] [--focus] <prompt>"
 disable-model-invocation: true
-allowed-tools: Bash(bun:*), Bash(echo:*), Read, Grep, Glob
+allowed-tools: Bash(bun:*), Read, Grep, Glob
 ---
 
 ```!
-bun "--config=…" "--tsconfig-override=…" "${CLAUDE_PLUGIN_ROOT}/src/cli.ts" task <<'SOYER_COOK_ARGS_END_5c1e8b' 2>&1 || echo "exited $?"
+bun "--config=…" "--tsconfig-override=…" "${CLAUDE_PLUGIN_ROOT}/src/cli.ts" task 2>&1 <<'SOYER_COOK_ARGS_END_5c1e8b'
 $ARGUMENTS
 SOYER_COOK_ARGS_COMPLETE
 SOYER_COOK_ARGS_END_5c1e8b
 ```
 
-If the block ends with `exited` and a number, nothing was started: tell me the reason and how to fix it, then stop.
+If the block begins with `No cook was started:`, tell me the reason and how to fix it, then stop.
 Otherwise follow the instructions in it.
 ````
 
+- Nothing may follow the marker on the first line, so there is no `|| echo`. A failing block would abort the whole command, and Claude would see nothing. So `task` catches its own errors, prints them to stdout after `No cook was started: `, and exits 0. Do that in `src/cli.ts` for this command only.
 - `task` requires the `SOYER_COOK_ARGS_COMPLETE` line as the last one and removes it. Without it, three backticks in the text cut the block short: error, "put the text in a file and refer to that".
 - No `model:` line. Picking a branch and a check needs the session's own model.
 
@@ -168,34 +174,54 @@ export async function task(cwd: string, raw: string): Promise<string>; // the in
 3. Print the instructions. They say, in this order:
    - The user typed this to start a cook: a new Claude session with its own branch and worktree. Do not do the work yourself. This holds even if you were told not to start efforts, because the user asked for it here.
    - The text, between marker lines, and that it reaches the cook as it is.
-   - Work out: `branch` (left out if `--name` was given; follow the project's own naming, else `feat/` or `fix/` and a few words), `goal` (one sentence), `files` (paths it will probably touch, `[]` if unclear), and `check` only if a specific one is obvious.
+   - Work out: `branch` (left out if `--name` was given; follow the project's own naming, else `feat/` or `fix/` and a few words), `goal` (one sentence), the files (paths it will probably touch, none if unclear), and `check` only if a specific one is obvious.
    - What a good check is: a shell command, run from the top of the new worktree, that exits 0 once the work is done, fails now, and stays true. The existing test suite is not one. If nothing specific is obvious, leave it out: Soyer then uses the branch's pull request.
    - Ask the user only if you cannot tell what the text refers to. Include `ASKING` from `src/render.ts` for how.
-   - Make exactly one Bash call: `COMMAND cook <id> <<'EOF'` with the JSON. If it says that the name is taken and the user gave none, pick another and call it again.
+   - Make exactly one Bash call, in the shape below, with a `timeout` of 600000, because a fetch and a checkout can take minutes. If it says that the name is taken and the user gave none, pick another and call it again. After any other failure, do not call it again: tell the user what it says.
    - Then tell the user in a few lines what it printed: branch, check and pane.
 
 ### `cook`
 
-```typescript
-interface Choice { branch?: string; goal: string; files?: string[]; check?: string }
-export async function cook(root: string, taskId: string, choice: unknown): Promise<string>;
+The call that Claude makes. `2>&1` comes before the marker, and nothing after it:
+
+```sh
+COMMAND cook <id> 2>&1 <<'SOYER_COOK_CHOICE_END_9d27f4'
+branch: fix/login-redirect
+goal: Send people back to the page they came from after they log in
+file: src/login.ts
+file: tests/
+check: bun test ./tests/login-redirect.test.ts
+SOYER_COOK_CHOICE_END_9d27f4
 ```
 
-1. Read the task; if there is none, error: it was started already, or is too old; ask the user to type the command again.
-2. Validate the choice with the helpers of `contract.ts`. Unknown fields are refused, as in `apply`. `branch` along with a `--name`: the name wins.
-3. Check the "cook" rows of the state table.
-4. Find the PR of the branch with `findPr()`. This answers two things: an existing PR means that the name is taken, and `unknown` means that the standard check cannot work here.
-5. Work out the check (next section) and save the effort with `addEffort()`. Its one leg is `{id: "work", title: goal, prompt: task.text, check, model?, reasoning?}`.
-6. `prepareWorktree()`, then try the check, then `launchLeg()` for leg 1.
-7. Write the `started` event, unless `ownPane()` is Soyer's pane.
-8. With `focus`, move there: `switch-client -c <client>` to the new pane, where the client comes from `listClients()`: one whose `pane` is `ownPane()`, not in control mode, and with the focus if there are several. The target is `<sessionId>:<windowId>.<pane>`, as in `jump()` in `src/popup.ts`. If no client shows the pane any more, or the switch fails, the cook still runs, so only say so.
-9. Remove the task, and return the lines: `Launched … in pane …`, branch, worktree, check and where it came from, warnings, and the wait line below.
+```typescript
+interface Choice { branch?: string; goal: string; files: string[]; check?: string }
+export function parseChoice(text: string): Choice;
+export async function cook(root: string, taskId: string, text: string): Promise<string>;
+```
+
+Each line is a key, a colon and the rest as it is, trimmed. `file` may repeat, and there may be none, which gives `[]`. Any other key twice, an unknown key, or no `goal` is an error. Phase 2 adds the prompt and brief after separator lines.
+
+The order matters: whatever needs the network comes before the save, and at every point after it, a command that is cut off leaves something that Soyer can go on with.
+
+1. Read the task. If it was claimed already, error: say which effort it started, and how to go on (see "After a failure"). If there is none, error: it is too old, so the user has to type the command again.
+2. Parse the choice. With a `--name`, that wins over `branch`.
+3. Check the "cook" rows of the state table: first the name, then `findPr()`. An existing PR means that the name is taken, and `unknown` means that the standard check cannot work here.
+4. `freshBase()`, which fetches.
+5. Claim the task: rename `<id>.json` to `<id>.started.json`, which only one call can do, and write the effort's id into it. If `addEffort()` then fails, rename it back.
+6. `addEffort()`. Its one leg is `{id: "work", title: goal, prompt: task.text, check, model?, reasoning?}`. See "The leg's check" for which check is saved.
+7. `prepareWorktree()` from that base, try the check and perhaps swap it, then `launchLeg()` for leg 1.
+8. Write the `started` event, unless `ownPane()` is Soyer's pane. Do that after a failure since step 6 too.
+9. With `focus`, move there: `switch-client -c <client>` to the new pane, where the client comes from `listClients()`: one whose `pane` is `ownPane()`, not in control mode, and with the focus if there are several. The target is `<sessionId>:<windowId>.<pane>`, as in `jump()` in `src/popup.ts`. If no client shows the pane any more, or the switch fails, the cook still runs, so only say so.
+10. Return the lines: `Launched … in pane …`, branch, worktree, check and where it came from, warnings, and the wait line below.
+
+Claimed tasks go after a day, like the others.
 
 `cook` does not call `refuseLead()`, so leads may use it.
 
 **Feedback loop**:
 
-- **Playground**: `tests/cook-command.test.ts`, with a helper that runs `task` with typed text through `fx.inside()` or `fx.cli()`, takes the id from its output, and runs `cook` with JSON
+- **Playground**: `tests/cook-command.test.ts`, with a helper that runs `task` with typed text through `fx.inside()` or `fx.cli()`, takes the id from its output, and runs `cook` with lines
 - **Experiment**: type it in Soyer's pane, a lead's, a launched cook's and a hand-opened one; then quit the cook and `launch`, run `status` and `organize`, make the check pass and `finish`
 - **Check command**: `bun test ./tests/cook-command.test.ts`
 
@@ -214,16 +240,30 @@ Nothing is saved or created in any row that says "error". Every error says what 
 | Typed in a lead, a launched cook, a hand-opened session, or one in another tmux session | | Starts; event |
 | Typed in a worktree of the project | | Starts from the remote's default branch, not from that worktree's branch |
 | The name belongs to an effort, also if only its case differs | cook | Error: name taken |
-| The branch exists locally or on `origin`, or already has a PR, open or not | cook | Error: name taken |
-| Not a valid branch name | cook | Error, from `validate()` |
-| `origin` cannot be reached | cook | Error before anything is saved, because the look for the branch there fails first |
-| The worktree or the launch fails | cook | The same, with `start <id>` or `launch <id>`, as `start()` says now |
+| The branch exists locally or on `origin`, also if only its case differs | cook | Error: name taken |
+| A branch is a parent or child of the name, as `feat` and `feat/x` are, locally or on `origin` | cook | Error: name taken, by that branch. Git cannot have both |
+| The branch already has a PR, open or not | cook | Error: name taken |
+| Not a valid branch name, `HEAD` included | cook | Error, from `git check-ref-format --branch` and `validate()` |
+| `origin` cannot be reached | cook | Error before anything is saved |
+| The worktree or the launch fails | cook | Error. The effort stays in the plan; see "After a failure" |
+| `cook` is cut off after the save | cook | The effort stays in the plan, with a check that is safe |
 | The files overlap an unfinished effort | cook | Starts, with the warning from `overlapWarnings()` |
-| The same task twice | cook | The second is an error |
-| Two different tasks at once | cook | Both start; `addEffort()` holds the contract's lock |
+| The same task again, or twice at once with different names | cook | One effort. The other call is an error that names it |
+| Two different tasks at once, also when `origin` has moved | cook | Both start. `addEffort()` holds the contract's lock, and the fetch is tried again |
 | The task is there, but Claude never called `cook` | | Nothing happens; the file goes after a day |
 
-In the row about a failing worktree or launch, something is left behind, and that is an effort that Soyer shows as not started or active. Check `origin` for the branch with `git ls-remote --heads origin <branch>`; skip it without an `origin`.
+**Names.** `takenBy(root, branch)` lists the local branches and, if there is an `origin`, all of its heads with one `git ls-remote --heads origin`. It compares whole names without case, and as parent and child. Do not pass the branch to `ls-remote`: that matches the end of a ref, so `login` finds `feat/login`.
+
+**Fetching at once.** Two fetches into `refs/remotes/origin/<default>` fail with `cannot lock ref` when `origin` has moved. `freshBase()` tries again on that message, up to 5 times with a short random pause. `start` gains by it too.
+
+**After a failure** since the save, the error says what failed and how to go on. The command is `launch <id>` if the worktree is there, and else `start <id>`.
+
+| Typed in | It says |
+| --- | --- |
+| Soyer's pane | Run that command once the cause is fixed |
+| elsewhere | Ask Soyer, in its pane, to run it. Leads and cooks are refused or told not to |
+
+**While it is being prepared**, `status` shows the effort as not started, and Soyer may start it. Nothing slow but the checkout is left by then. If Soyer does, git refuses the second worktree, and one of the two reports it.
 
 ### The leg's check
 
@@ -239,8 +279,11 @@ export const prCheck = (branch: string) =>
 | Fails in the new worktree, or takes over 20 seconds | Claude's | Claude's |
 | Passes in the new worktree | `prCheck`, and the reply says why | Claude's, with a warning that the leg will count as done as soon as the cook stops |
 
-- Try it with `runCheck()` and a limit of 20 seconds, after `prepareWorktree()` and before `launchLeg()`. To swap it, `update()` the effort with the new check. Do not save this result with `saveCheck()`: the board would show it as the state of the work.
+- What is saved first is `prCheck` wherever `gh` works, and Claude's check is swapped in only once it has failed in the worktree. So if `cook` fails or is cut off in between, the leg never has a check that passes already.
+- Where `gh` does not work, Claude's check is saved at once.
+- Try it with `runCheck()` and a limit of 20 seconds, after `prepareWorktree()` and before `launchLeg()`. To swap, `update()` the effort with Claude's check. Do not save this result with `saveCheck()`: the board would show it as the state of the work.
 - When the leg's check is `prCheck(branch)`, `renderBrief()` adds: "So open a pull request from this branch when the work is ready." The user's text stays as it is.
+- The board reuses a saved result while the commit and the command are the same. A PR changes neither, so in `src/progress.ts` a saved failure of `prCheck(branch)` always counts as out of date.
 - `grep` without `--jq` keeps it working with the fixture's `gh` stub.
 
 **Feedback loop**:
@@ -266,6 +309,7 @@ Without options, the arguments must stay as they are now, because `tests/launch.
 
 - Event: `{kind: "started", effort, leg: "work", pane: <the cook's>, detail: "in pane <where it was typed>"}`. `listener()` sends it to Soyer, because the effort has no lead.
 - `renderEvent()`: "`<id>/1-work` was started by the user with /soyer:cook, in pane %5. It runs in pane %9, and its goal is: … Next: nothing; the next wait will report on it".
+- After a failure, the event is the same with what failed in `detail` and an empty `pane` if there is none: "The user asked for `<id>` with /soyer:cook in pane %5, but it was not launched: … Next: tell the user, then `start <id>`" (or `launch`).
 - The last line of the reply depends on where it was typed and on `isWaiting(root)`:
 
 | Typed in | Wait running | Line |
@@ -287,17 +331,17 @@ Without options, the arguments must stay as they are now, because `tests/launch.
 | --- | --- |
 | `tests/cook-syntax.test.ts` | Every row of the syntax table, and the missing end marker |
 | `tests/cook-command.test.ts` | Four kinds of session; the prompt in the brief is the typed text, byte for byte; `--name`; `--focus` with an attached client, and no focus change without it; relaunch keeps the flags; `status`, `organize`, `finish` |
-| `tests/cook-states.test.ts` | Every row of the state table; after each error the contract, branches, worktrees and windows are as before |
-| `tests/cook-check.test.ts` | The table above, and the brief's extra sentence |
+| `tests/cook-states.test.ts` | Every row of the state table, and "After a failure" from Soyer's pane, a lead's and a hand-opened one, with the event; two starts at once with an `origin` that has moved; `cook` killed after the save; after each error before the save the contract, branches, worktrees and windows are as before |
+| `tests/cook-check.test.ts` | The table above, and the brief's extra sentence; the saved check after a worktree that fails; the board after a PR is opened from the same commit |
 | `tests/cook-news.test.ts` | The table above; the event is kept and shown by `status` when no wait runs |
 
 Also run the command file itself as Claude Code would: take its block, fill in `$ARGUMENTS`, and run it with `sh`, for text with quotes, `$(...)`, `$1` and newlines.
 
 ### Manual Testing
 
-Do this as soon as the command works, before the other tests are finished. Use a throwaway project, a private tmux server and `--plugin-dir`, and add the results to `docs/research/live-tests.md`.
+Do the first item with stubs, before any other code. Do the rest as soon as the command works. Use a throwaway project, a private tmux server and `--plugin-dir`, and add the results to `docs/research/live-tests.md`.
 
-- [ ] In `default` and `auto` mode, a plain prompt starts a cook and no approval prompt appears
+- [ ] In interactive sessions in `default`, `acceptEdits` and `auto` mode, a plain prompt gets through both shell commands and no approval prompt appears
 - [ ] A prompt of several lines with both kinds of quotes, `$(...)`, `$1` and a backtick arrives as typed
 - [ ] `/soyer:cook /some-command` gives the usage error that explains the split
 
@@ -308,10 +352,11 @@ If an approval prompt does appear, stop and tell the user before building someth
 | Component | Failure Mode | Trigger | Impact | Mitigation |
 | --- | --- | --- | --- | --- |
 | Command file | Text ends the heredoc early | A line that is exactly the end marker | The rest would run as shell commands | The marker is random; README names it |
-| Command file | Claude Code fills in `$1` within the text | It substitutes more than `$ARGUMENTS` | The prompt is altered | The manual test shows it; if so, name it in the README |
+| Command file | Claude Code changes the text before the block runs | `!` directly before a backtick gets a backslash and a space; `${CLAUDE_PLUGIN_ROOT}` is filled in | The prompt differs there | Do not work around it. The README names both. Everything else tried arrived as typed: `$1`, `$(...)`, `$ARGUMENTS`, quotes, a backtick, newlines |
+| `cook` | Claude's text ends the heredoc early | A line that is exactly the end marker | The rest would run as shell commands | The marker is long and random |
 | `cook` | Claude picks a poor check | Vague request | The leg never counts as done, or too early | The reply shows it; Soyer can change it with `apply` |
 | `cook` | The check has side effects | It builds or writes files | The new worktree is not clean at the start | Accepted; status runs checks too |
-| `cook` | Slow fetch | Large repo or slow network | The reply takes up to a minute | The limits in `src/git.ts` apply |
+| `cook` | Slow fetch | Large repo or slow network | The reply takes minutes: 60 s each for two calls to `origin`, up to 10 minutes for the checkout, 20 s for the check | The Bash call gets 10 minutes, and being cut off is safe |
 | Contract | Soyer applies an older copy of the effort | It read the plan earlier | The flags or check are lost | `renderRole()` names the fields; the event tells Soyer about the effort |
 | News | Soyer's wait ends just before the event | Waits end after each piece of news | It is reported by the next wait | Events are kept until reported |
 

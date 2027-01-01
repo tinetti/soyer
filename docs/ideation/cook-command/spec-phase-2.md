@@ -3,7 +3,7 @@
 **Contract**: ./contract.md
 **Estimated Effort**: M
 
-Needs phase 1. Checked against `main` at 8cba1be on 2027-01-01, with the status board merged.
+Needs phase 1. Checked against `main` at 79396d8, reviewed and corrected on 2027-01-01.
 
 ## Technical Approach
 
@@ -51,7 +51,7 @@ _Carried from the contract; consult before making gap decisions._
 | --- | --- |
 | `src/task.ts` | Instructions for each form; running a command for its output |
 | `src/cook.ts` | `prompt`, `brief`, `model` and `reasoning` in the choice, as the form allows |
-| `src/launch.ts` | Split the brief from a slash-command prompt |
+| `src/launch.ts` | Split the brief from a slash-command prompt; add the handoff brief to the cook's brief |
 | `bin/worker.sh` | Accept a prompt file |
 | `commands/cook.md` | The other forms in `argument-hint` |
 | `tests/helpers/fixture.ts` | Let the `claude` stub answer `-p` with a given output and exit code |
@@ -84,7 +84,7 @@ exec claude --name "$name" "$@" -- "$brief"
 **Feedback loop**:
 
 - **Playground**: `tests/cook-slash.test.ts`
-- **Experiment**: `/goal x`, `/a:b`, `/goal` and a newline with more text, `/etc/hosts is wrong`, ` /goal` with a leading space, and a relaunch; compare the stub's recorded arguments
+- **Experiment**: `/goal x`, `/a:b`, `/goal` and a newline with more text, `/etc/hosts is wrong`, ` /goal` with a leading space, with a handoff brief, and a relaunch; compare the stub's recorded arguments
 - **Check command**: `bun test ./tests/cook-slash.test.ts`
 
 ### Instructions for each form
@@ -93,13 +93,26 @@ exec claude --name "$name" "$@" -- "$brief"
 | --- | --- | --- | --- | --- |
 | `prompt` | The cook's prompt | | `prompt`, `brief` | The typed text |
 | `request` | A request to write a prompt from | `prompt` | `brief` | Claude's prompt |
-| `prompt` with `--handoff` | The cook's prompt, to write a brief for | `brief` | `prompt` | The typed text, then the brief's path |
-| `request` with `--handoff` | A request to write both from | `prompt`, `brief` | | Claude's prompt, then the brief's path |
+| `prompt` with `--handoff` | The cook's prompt, to write a brief for | `brief` | `prompt` | The typed text |
+| `request` with `--handoff` | A request to write both from | `prompt`, `brief` | | Claude's prompt |
 | `suggested` | Nothing; find the last suggestion | `prompt` | `brief` | The suggested command |
 | `command` | The output, already the prompt | | `prompt`, `brief` | The output |
-| `command` with `--handoff` | The output, to write a brief for | `brief` | `prompt` | The output, then the brief's path |
+| `command` with `--handoff` | The output, to write a brief for | `brief` | `prompt` | The output |
 
-Every form still asks for `goal`, `files`, and perhaps `branch` and `check`, in the same one call.
+Every form still asks for `goal`, files, and perhaps `branch` and `check`, in the same one call. The prompt and the brief follow the lines, each after its separator. This shape ran without a prompt, with a code block that has braces and quotes in it:
+
+```sh
+COMMAND cook <id> 2>&1 <<'SOYER_COOK_CHOICE_END_9d27f4'
+branch: feat/phase-2
+goal: Build phase 2
+=====SOYER-PROMPT=====
+/ideation:execute-spec docs/ideation/x/spec-phase-2.md
+=====SOYER-BRIEF=====
+# What was decided
+SOYER_COOK_CHOICE_END_9d27f4
+```
+
+`model: ` and `reasoning: ` lines are allowed for `suggested` only. The end marker is never `EOF`, because a prompt or brief may have such a line.
 
 Adapt these rules from `bin/pane`:
 
@@ -119,7 +132,11 @@ For `suggested`:
 
 ### Briefs
 
-`cook` writes the brief to `.soyer/handoffs/<effort id>.md` in the main checkout, which git ignores and every worktree can read. It adds to the leg's prompt, after an empty line: "Read the handoff brief from the launching session first: <absolute path>". The brief is written after the effort is saved and before the launch. It stays there after `finish`, like other files of `.soyer/`.
+The cook cannot read files outside its own folder without asking the user, in `default` and `acceptEdits` mode. So the brief's text goes into the cook's own brief, and the file is a record:
+
+- `cook` writes it to `.soyer/handoffs/<effort id>.<leg id>.md` in the main checkout, which git ignores, after the effort is saved and before the worktree. It stays there after `finish`.
+- `renderBrief()` adds a section if that file exists: "Handoff brief from the session that started this (also in <absolute path>):", and then its text. A relaunch gets it the same way.
+- The leg's prompt stays exactly what the user typed or Claude wrote. Do not add the path to it, as `bin/pane` does: after a slash command, that would become part of its arguments. For such a leg, the section is in the system prompt with the rest of the brief.
 
 ### `< /command`
 
@@ -143,8 +160,8 @@ For `suggested`:
 
 | Test File | Key cases |
 | --- | --- |
-| `tests/cook-forms.test.ts` | Every row of the forms table; the instructions contain the text, the task's id and one call; the brief's path is absolute, exists, and `git status` is clean; flags of the user win over those of a suggestion; the child of `< /command` has none of the removed variables, and a failure leaves no task, effort or worktree |
-| `tests/cook-slash.test.ts` | The experiments above; the brief in the system prompt has the goal, decisions and check; other prompts are passed as before |
+| `tests/cook-forms.test.ts` | Every row of the forms table; the instructions contain the text, the task's id and one call; the brief's text and absolute path are in the cook's brief, the file exists, and `git status` is clean; a prompt with a line `EOF` and one with a separator line in it; flags of the user win over those of a suggestion; the child of `< /command` has none of the removed variables, and a failure leaves no task, effort or worktree |
+| `tests/cook-slash.test.ts` | The experiments above; the brief in the system prompt has the goal, decisions, check and any handoff brief, and the command's arguments are as typed; other prompts are passed as before |
 
 ### Manual Testing
 
@@ -153,8 +170,9 @@ With real sessions, from a hand-opened pane, before the contract's trial. Add th
 - [ ] A cook that was given a slash command runs it, can say which leg it does, and still can after `/clear`
 - [ ] `< request` that refers to "the second option" names it in the prompt
 - [ ] `^` after Claude suggested a slash command
-- [ ] `--handoff`, and the cook reads the brief first
+- [ ] `--handoff` in `default` mode, and the cook uses the brief without asking for permission
 - [ ] `< /command` whose output is a `/goal` line
+- [ ] `< /command` that takes over two minutes: does Claude still get the instructions and call `cook`? If not, name the limit in the README
 - [ ] `< do that` in a new session gets a question and starts nothing
 
 If the brief does not survive `/clear` in the system prompt, stop and tell the user: the other way is the session-start hook, which the contract rejected as more work.

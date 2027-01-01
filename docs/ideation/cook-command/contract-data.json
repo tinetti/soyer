@@ -247,6 +247,11 @@
       "decision": "Build on Soyer 0.3.0, after ideation/soyer-board has merged",
       "rejected": "Building now, on main as it is",
       "reason": "The user's decision. 0.3.0 includes #12, #13, #14 and the /rename fix (#15), and the board changes many of the same files"
+    },
+    {
+      "decision": "Note of 2027-01-01: two exceptions to word for word. Claude Code changes an exclamation mark directly before a backtick, and fills in a typed ${CLAUDE_PLUGIN_ROOT}",
+      "rejected": "Working around it",
+      "reason": "Claude Code does this before Soyer sees the text. The spec review found it, and the README names both"
     }
   ],
   "execution": {
