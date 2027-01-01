@@ -262,7 +262,6 @@ function inWords(
   return [];
 }
 
-/** The arguments that are neither options nor the values of these options. */
 /** The flags of gh pr merge, and of gh itself, that take a value. */
 const GH_VALUES = [
   ...["-R", "--repo", "--hostname", "-b", "--body", "-F", "--body-file", "-t", "--subject"],
@@ -295,6 +294,7 @@ function merges(
   return [{ pr, ...(repo && { repo }) }];
 }
 
+/** The arguments that are neither options nor the values of these options. */
 function operands(args: string[], withValue: string[]): string[] {
   return args.filter((arg, index) => !arg.startsWith("-") && !withValue.includes(args[index - 1]!));
 }
