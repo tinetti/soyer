@@ -5,6 +5,7 @@ import type { Effort } from "../src/contract.ts";
 import { readEvents, writeEvent } from "../src/events.ts";
 import { COMMAND } from "../src/render.ts";
 import {
+  becomeSoyer,
   type Background,
   closeAll,
   createFixture,
@@ -524,7 +525,7 @@ test("a takeover leaves leads and their waits alone, and tells them", async () =
   const wait = await waitIn(fx, lead, "feat-a");
   const next = (await fx.openCook()).pane;
   await fx.fire(next, "SessionStart", { source: "startup" });
-  expect(fx.cli(["orchestrator"], { pane: next })).toMatchObject({ code: 0 });
+  expect(becomeSoyer(fx, { pane: next })).toMatchObject({ code: 0 });
   expect(fx.tmux("display-message", "-p", "-t", soyer, "#{pane_dead}")).toBe("1");
   expect(fx.option(lead, "@soyer_role")).toBe("lead");
   const text = told(await fx.fire(lead, "PostToolUse", { tool_name: "Bash" }))!;

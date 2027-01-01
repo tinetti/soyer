@@ -31,7 +31,7 @@ A session that started before Soyer was installed or updated becomes a cook at i
 
 ## Taking over
 
-A tmux session has one Soyer, and so does a project. `/soyer:soyer` makes the session you type it in Soyer, and replaces any other that is in the way, within 10 seconds:
+A tmux session has one Soyer, and so does a project. `/soyer:soyer` makes the session you type it in Soyer, and replaces any other that is in the way. If that would end a running Claude session, Claude Code's approval box comes up first and names the Soyer that would end: its project, pane and window. Nothing changes before your yes. After a no, the old Soyer stays and the new session does not become Soyer. Once you approve, it takes up to 10 seconds:
 
 - The old Soyer's Claude session exits, even if it is busy. Its pane stays open, and `claude --resume` in the project's folder brings its conversation back, as a cook.
 - Its background wait ends. News that it had not reported yet goes to the new Soyer.
@@ -133,11 +133,11 @@ Soyer, or the lead, then tells you what happened, proposes the next step and sta
 In a project with a Soyer plan, Claude Code asks you before any session, not only Soyer:
 
 - starts, launches or finishes an effort. It says when a lead is meant
-- makes itself Soyer through the shell, in any project. Typing `/soyer:soyer` yourself does not ask
+- makes itself Soyer through the shell, in any project. Typing `/soyer:soyer` yourself asks only if it would end a running Soyer
 - merges a pull request, with `gh pr merge` or the merge endpoint through `gh api`
 - deletes a worktree, with `git worktree remove`, `rm -r` under `.worktrees/`, or the `ExitWorktree` tool
 
-This holds in auto mode, and for commands you have allow-listed. In `bypassPermissions` and `dontAsk` modes, where Claude Code would not ask, they are denied.
+This holds in auto mode, and for commands you have allow-listed. In `bypassPermissions` and `dontAsk` modes, where Claude Code would not ask, they are denied. To replace a running Soyer from such a session, quit the old one first, then type `/soyer:soyer` again.
 
 **This is a guardrail, not a security boundary.** It recognises these forms of the commands. A script, an alias or another tool that merges or deletes is not caught. If the check itself fails, the call is blocked.
 

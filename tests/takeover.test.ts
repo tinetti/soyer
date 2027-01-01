@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import {
   alive,
+  becomeSoyer,
   closeAll,
   createFixture,
   effort,
@@ -24,7 +25,7 @@ const news = (fx: Fixture) => show(fx, fx.pane, "#{@soyer_news}");
 /** Takes over from a pane, and checks how long that took. */
 function takeOver(fx: Fixture, pane: string, cwd = fx.repo): string {
   const from = Date.now();
-  const result = fx.cli(["orchestrator"], { pane, cwd });
+  const result = becomeSoyer(fx, { pane, cwd });
   expect(result).toMatchObject({ code: 0, stderr: "" });
   expect(Date.now() - from).toBeLessThan(LIMIT_MS);
   return result.stdout;

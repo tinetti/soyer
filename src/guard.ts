@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { nameSoyer, runningRivals } from "./orchestrator.ts";
 import { overlapWarnings } from "./overlap.ts";
 import { type Command, parseCommands } from "./shell.ts";
 import { deriveState } from "./state.ts";
@@ -24,6 +25,7 @@ export type Action = { dir: string } & (
 const UNATTENDED = ["bypassPermissions", "dontAsk"];
 /** Well inside the hook's own limit, because a hook that runs out of time blocks nothing. */
 const OVERLAP_LIMIT_MS = 15_000;
+const TAKEOVER_LIMIT_MS = 10_000;
 
 /**
  * Whether a tool call needs the user's approval. Only calls in a Soyer project do, apart from a
@@ -53,7 +55,7 @@ async function describe(action: Action, root: string): Promise<string> {
     case "worktree":
       return "Delete this worktree, including any files in it that git ignores?";
     case "takeover":
-      return "Make this session Soyer? This ends any other Claude session that is Soyer for this project or tmux session.";
+      return describeTakeover(action.dir);
     case "launch":
       return action.lead
         ? `Launch a lead cook for ${action.effort}?`
@@ -66,6 +68,16 @@ async function describe(action: Action, root: string): Promise<string> {
         ...(await overlaps(root, action.effort)),
       ].join(" ");
   }
+}
+
+/** Says whose session would end. If that can't be told, or takes too long, it still asks. */
+async function describeTakeover(dir: string): Promise<string> {
+  const unknown = Bun.sleep(TAKEOVER_LIMIT_MS).then(() => null);
+  const running = await Promise.race([runningRivals(dir).catch(() => null), unknown]);
+  if (!running)
+    return "Make this session Soyer? This ends any other Claude session that is Soyer for this project or tmux session.";
+  if (running.length === 0) return "Make this session Soyer? No other Soyer is running.";
+  return `Make this session Soyer? This ends ${running.map(nameSoyer).join(", and ")}, even if it is busy. claude --resume brings its conversation back.`;
 }
 
 async function overlaps(root: string, effort: string): Promise<string[]> {
