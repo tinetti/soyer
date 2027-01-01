@@ -8,7 +8,8 @@ Soyer launches a worker only after you approve it. When a worker stops, Soyer ch
 
 - A plan has **efforts**, one per branch. Each effort has **legs**, done in order.
 - Each leg has a **check**: a shell command, run in the effort's worktree, that exits 0 once the leg is done. The current leg is the first one whose check does not pass.
-- The plan is stored in `.soyer/contract.json` in the main checkout, and git ignores it. Progress is never stored. It is worked out each time from git, GitHub, tmux and the checks, so it stays right when you merge a PR or close a pane yourself.
+- The plan is stored in `.soyer/contract.json` in the main checkout, and git ignores it. Progress is currently worked out each time from git, GitHub, tmux and the checks, so it stays right when you merge a PR or close a pane yourself.
+- Storing progress is encouraged where it makes Soyer faster or more useful, such as keeping check and PR results for a status board. Refresh what is stored when the work changes, and show its age when it may be out of date.
 
 ## Launching
 
