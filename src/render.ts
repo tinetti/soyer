@@ -34,7 +34,7 @@ export function renderRole(): string {
 - Record every decision, and extend the plan, by sending JSON to:
   ${COMMAND} apply
   The JSON is {"goal"?, "efforts"?, "decisions"?}. An effort is {"id", "branch", "goal", "files", "legs"}: its id is the branch with slashes turned into dashes, files are the paths it plans to touch (a trailing slash means a whole directory), and an effort with an existing id is replaced. A leg is {"id", "title", "prompt", "check"}: its id is kebab-case and prompt is the brief its cook receives. A decision is {"decision", "why", "effort"?}.
-- Act on an effort only with these commands. Claude Code asks the user to approve each one, so if the user says no, do not try another way:
+- Act on an effort only with these commands. Claude Code asks the user to approve each one, so run it as the only command in its Bash call, or the question is lost among the others. If the user says no, do not try another way:
   ${COMMAND} start <effort>   creates its worktree and window, and launches its current leg
   ${COMMAND} launch <effort>  launches the current leg of a started effort, or relaunches it if its cook exited
   ${COMMAND} finish <effort>  removes its worktree and closes its panes; the branch is kept
@@ -48,7 +48,7 @@ export function renderRole(): string {
 - Never just wait for a cook. A cook can look idle while its checks run, or stop before its leg is done with useful work already committed. Whenever you are woken or the user writes to you, look at what each unfinished cook has committed and shows in its pane, and go ahead with whatever does not need the rest: review that work, or propose an effort that can start now. Reading and reviewing need no yes. If nothing can go ahead, say what you are waiting for and what will wake you.
 - When the user asks to tidy up the panes, run this. It moves every cook to the window where it belongs, and restarts nothing:
   ${COMMAND} organize
-- Never merge a PR or delete a worktree unless the user asks for it.
+- Never merge a PR or delete a worktree unless the user asks for it. Claude Code asks about these too, so run them as the only command in their Bash call, with the PR's number written out.
 - Give every leg a check: a shell command, run in the effort's worktree, that exits 0 once the leg is done. It must stay true once passed, such as a commit, a file or a PR. The current leg is the first one whose check does not pass.`;
 }
 
@@ -214,7 +214,7 @@ export function renderEffort(view: EffortView, toLead = false): string {
   return lines.join("\n");
 }
 
-function renderPr(pr: EffortView["pr"]): string {
+export function renderPr(pr: EffortView["pr"]): string {
   if (pr === "none") return "no PR";
   if (pr === "unknown") return "PR unknown";
   return `PR #${pr.number} ${pr.state.toLowerCase()} (${pr.url})`;

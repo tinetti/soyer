@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { about, writeEvent } from "../events.ts";
 import { settleLeadArgs } from "../lead.ts";
+import { saveReport } from "../reports.ts";
 import { settleArgs } from "../settle.ts";
 import { changeState, isLead, listPanes, ownPane } from "../tmux.ts";
 import { answer } from "./input.ts";
@@ -61,6 +62,10 @@ await answer(event, async (input) => {
         detached: true,
         stdio: "ignore",
       }).unref();
+      // StopFailure has an error there. Last, because failing to save it must not stop the check.
+      const said = input.last_assistant_message;
+      if (event === "Stop" && !lead && typeof said === "string" && said.trim())
+        saveReport(root, effort, pane.leg, said);
     }
   }
   return null;

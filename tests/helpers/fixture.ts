@@ -32,6 +32,7 @@ delete process.env.TMUX_PANE;
 
 const GH_STUB = `#!/bin/sh
 stub="$(dirname "$0")/../stub"
+echo "$*" >> "$stub/gh-calls"
 if [ -f "$stub/gh-fails" ]; then cat "$stub/gh-fails" >&2; exit 1; fi
 case "$1 $2" in
   "auth status") exit 0 ;;
@@ -39,6 +40,9 @@ case "$1 $2" in
     while [ $# -gt 0 ]; do [ "$1" = --head ] && head="$2"; shift; done
     file="$stub/pr-$(printf %s "$head" | tr / -).json"
     if [ -f "$file" ]; then cat "$file"; else echo "[]"; fi ;;
+  "pr view")
+    case "$3" in -*) ref=current ;; *) ref="$3" ;; esac
+    cat "$stub/pr-view-$(printf %s "$ref" | tr / -).json" ;;
   *) echo "stub gh: unexpected $*" >&2; exit 1 ;;
 esac
 `;
@@ -118,6 +122,9 @@ export interface Fixture {
   addWorktree(effort: Effort): string;
   writeContract(contract: Partial<Contract>): void;
   setPr(branch: string, state: "OPEN" | "MERGED" | "CLOSED"): void;
+  /** What gh pr view says about a PR, or about that of the "current" branch. */
+  setPrView(ref: string, pr: Record<string, unknown>): void;
+  ghCalls(): string[];
   failGh(message: string | null): void;
   /** Replaces PATH with only the named tools and the basic ones that scripts use. */
   restrictPath(tools: string[]): void;
@@ -435,6 +442,10 @@ export function createFixture(name = "demo"): Fixture {
       const pr = { number: 7, state, url: "https://example.test/pull/7" };
       writeFileSync(join(stub, `pr-${branch.replaceAll("/", "-")}.json`), JSON.stringify([pr]));
     },
+    setPrView(ref, pr) {
+      writeFileSync(join(stub, `pr-view-${ref}.json`), JSON.stringify(pr));
+    },
+    ghCalls: () => readFileSync(join(stub, "gh-calls"), "utf8").trim().split("\n"),
     failGh(message) {
       const file = join(stub, "gh-fails");
       if (message === null) rmSync(file, { force: true });

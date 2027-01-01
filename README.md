@@ -132,9 +132,9 @@ Soyer, or the lead, then tells you what happened, proposes the next step and sta
 
 In a project with a Soyer plan, Claude Code asks you before any session, not only Soyer:
 
-- starts, launches or finishes an effort. It says when a lead is meant
+- starts, launches or finishes an effort. It says when a lead is meant. Before finishing, it shows the goal, the PR and what the cook on each leg last said
 - makes itself Soyer through the shell, in any project. Typing `/soyer:soyer` yourself does not ask
-- merges a pull request, with `gh pr merge` or the merge endpoint through `gh api`
+- merges a pull request, with `gh pr merge` or the merge endpoint through `gh api`. It shows which PR, its checks and size, and what the cooks on it last said
 - deletes a worktree, with `git worktree remove`, `rm -r` under `.worktrees/`, or the `ExitWorktree` tool
 
 This holds in auto mode, and for commands you have allow-listed. In `bypassPermissions` and `dontAsk` modes, where Claude Code would not ask, they are denied.

@@ -36,7 +36,7 @@ const renderLeadRules = (
 ) => `- Propose one step at a time, here in this pane, and wait for the user's yes before acting on it.
 - Progress is worked out live. To see it, run:
   ${COMMAND} status
-- To launch the current leg, or relaunch it if its cook exited, run this. Claude Code asks the user to approve it here, so if the user says no, do not try another way:
+- To launch the current leg, or relaunch it if its cook exited, run this. Claude Code asks the user to approve it here, so run it as the only command in its Bash call. If the user says no, do not try another way:
   ${COMMAND} launch ${quote(effort)}
 - After every launch, and every time a wait wakes you, run this with the Bash tool's run_in_background. You need not ask the user first, and one at a time is enough:
   ${COMMAND} wait

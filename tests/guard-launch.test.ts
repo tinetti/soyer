@@ -112,6 +112,36 @@ test("finish says that ignored files go too", () => {
   );
 });
 
+test("finish says what the effort was for and what its cooks reported last", async () => {
+  const fx = createFixture();
+  fx.writeContract({ efforts: [effort("feat/a")] });
+  fx.cli(["orchestrator"]);
+  fx.cli(["start", "feat-a"]);
+  const { pane } = (await fx.workers(1))[0]!;
+  const reason = () => decide(fx, `${COMMAND} finish feat-a`).permissionDecisionReason as string;
+  expect(reason()).toContain("Goal: Goal of feat/a");
+  expect(reason()).toContain("no PR");
+  expect(reason()).not.toContain("last said");
+
+  const last_assistant_message = `The plan\nis ready. ${"x".repeat(400)}\n\n- A detail`;
+  await fx.fire(pane, "Stop", { last_assistant_message });
+  expect(reason()).toContain("Leg 1 (plan) last said: The plan is ready. x");
+  expect(reason()).toContain("x…");
+  expect(reason()).not.toContain("A detail");
+  // Here it is the text of an API error.
+  await fx.fire(pane, "StopFailure", { last_assistant_message: "API Error" });
+  expect(reason()).toContain("The plan is ready");
+});
+
+test("finish still asks when there is nothing to tell", () => {
+  const fx = project();
+  expect(decide(fx, `${COMMAND} finish other`).permissionDecisionReason).toStartWith(
+    "Finish other? This deletes",
+  );
+  writeFileSync(fx.contractPath, "{");
+  expect(decide(fx, `${COMMAND} finish feat-a`).permissionDecision).toBe("ask");
+});
+
 test("commands that only read or plan are left alone", () => {
   const fx = project();
   for (const action of ["status", "organize", "apply", "status # start feat-a"])
