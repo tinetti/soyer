@@ -109,7 +109,7 @@ async function describeFinish(id: string, root: string, alone: boolean): Promise
   const contract = await load(join(root, ".soyer", "contract.json")).catch(() => null);
   const effort = contract?.efforts.find((candidate) => candidate.id === id);
   const lookup = effort && (await findPr(root, effort.branch));
-  const isAuto = isOn("auto-close-finished");
+  const isAuto = isOn("auto-finish-merged");
   const obstacle =
     effort && lookup ? await unmerged(root, effort, lookup) : "it is not in the plan";
   if (isAuto && alone && !obstacle) return null;
@@ -118,9 +118,9 @@ async function describeFinish(id: string, root: string, alone: boolean): Promise
     `Finish ${id}? This deletes its worktree, including any files in it that git ignores, and closes its panes.`,
     ...(await story(root, (candidate) => candidate.id === id)),
     ...(lookup ? [`On GitHub: ${renderPr(lookup.pr)}`] : []),
-    ...(isAuto ? [`auto-close-finished is on, but ${why}.`] : []),
+    ...(isAuto ? [`auto-finish-merged is on, but ${why}.`] : []),
     ...(!isAuto && !obstacle
-      ? ["To stop being asked about merged efforts, type /soyer:config auto-close-finished on"]
+      ? ["To stop being asked about merged efforts, type /soyer:config auto-finish-merged on"]
       : []),
   ].join("\n");
 }

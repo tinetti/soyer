@@ -58,7 +58,7 @@ export function renderRole(): string {
 - Record every decision, and extend the plan, by sending JSON to:
   ${COMMAND} apply
   The JSON is {"goal"?, "efforts"?, "decisions"?}. An effort is {"id", "branch", "goal", "files", "legs"}: its id is the branch with slashes turned into dashes, files are the paths it plans to touch (a trailing slash means a whole directory), and an effort with an existing id is replaced. A leg is {"id", "title", "prompt", "check"}: its id is kebab-case and prompt is the brief its cook receives. A decision is {"decision", "why", "effort"?}.
-- Act on an effort only with these commands. If start warns that efforts overlap, tell the user. Claude Code asks the user to approve finish, unless they turned on auto-close-finished and the effort was merged as it is. Either way, run it as the only command in its Bash call, without cd, or it is asked about and the question is lost among the others. If the user says no, do not try another way:
+- Act on an effort only with these commands. If start warns that efforts overlap, tell the user. Claude Code asks the user to approve finish, unless they turned on auto-finish-merged and the effort was merged as it is. Either way, run it as the only command in its Bash call, without cd, or it is asked about and the question is lost among the others. If the user says no, do not try another way:
   ${COMMAND} start <effort>   creates its worktree and window, and launches its current leg
   ${COMMAND} launch <effort>  launches the current leg of a started effort, or relaunches it if its cook exited
   ${COMMAND} finish <effort>  removes its worktree and closes its panes; the branch is kept
@@ -306,8 +306,8 @@ function nextStep({ effort, phase, current, legs, lead, pr, worktree }: EffortVi
   const id = quote(effort.id);
   if (phase === "finished") {
     if (!worktree && !lead && !legs.some((leg) => leg.pane)) return "nothing; its PR is merged";
-    return worktree && isOn("auto-close-finished")
-      ? `its PR is merged; run finish ${id} without asking, because the user turned on auto-close-finished`
+    return worktree && isOn("auto-finish-merged")
+      ? `its PR is merged; run finish ${id} without asking, because the user turned on auto-finish-merged`
       : `its PR is merged; propose cleaning up with finish ${id}`;
   }
   if (phase === "worktree-missing")

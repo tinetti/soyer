@@ -1,8 +1,8 @@
-# `/soyer:config auto-close-finished on`
+# `/soyer:config auto-finish-merged on`
 
 **Why:** once an effort's PR is merged, approving every `finish` is a click that decides nothing.
 
-**What:** `/soyer:config` shows the settings, and `/soyer:config <setting> on|off` changes one. The first setting is `auto-close-finished`, off by default. It holds in all of the user's projects and is stored in `~/.config/soyer/settings.json`.
+**What:** `/soyer:config` shows the settings, and `/soyer:config <setting> on|off` changes one. The first setting is `auto-finish-merged`, off by default. It holds in all of the user's projects and is stored in `~/.config/soyer/settings.json`.
 
 With it on, Soyer runs `finish` on a merged effort without proposing it first, and the guard does not ask, if all of this is true:
 

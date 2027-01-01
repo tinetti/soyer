@@ -1,5 +1,5 @@
 ---
-description: "Show Soyer's settings, or turn one on or off, such as auto-close-finished on"
+description: "Show Soyer's settings, or turn one on or off, such as auto-finish-merged on"
 argument-hint: "[<setting> on|off]"
 disable-model-invocation: true
 allowed-tools: Bash(bun:*), Bash(echo:*)

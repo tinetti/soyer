@@ -227,9 +227,9 @@ This holds for the actions above in auto mode, and for commands you have allow-l
 
 `/soyer:config` shows Soyer's settings, and `/soyer:config <setting> on` or `off` changes one. They hold in all your projects, and are stored in `~/.config/soyer/settings.json`, or under `$XDG_CONFIG_HOME` if you set that.
 
-| Setting               | While it is on                                                                                                |
-| --------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `auto-close-finished` | Once an effort's PR is merged, Soyer finishes it without asking: it removes the worktree and closes its panes |
+| Setting              | While it is on                                                                                                |
+| -------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `auto-finish-merged` | Once an effort's PR is merged, Soyer finishes it without asking: it removes the worktree and closes its panes |
 
 It is off until you turn it on. Even then, Soyer's approval box comes up, and says why, if:
 

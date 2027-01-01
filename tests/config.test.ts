@@ -15,7 +15,7 @@ import {
 setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
 
-const SETTING = "auto-close-finished";
+const SETTING = "auto-finish-merged";
 const FINISH = `${COMMAND} finish feat-a`;
 const settingsPath = (fx: Fixture) => join(fx.root, "config", "soyer", "settings.json");
 
