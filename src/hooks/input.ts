@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { locate } from "../contract.ts";
 import { holderRuns } from "../cooks.ts";
 import { claudeAbove, processes, type ProcessTable } from "../processes.ts";
-import { isLead, listPanes, ownPane, type Pane } from "../tmux.ts";
+import { inheritRole, isLead, listPanes, ownPane, type Pane } from "../tmux.ts";
 
 /** Answers a hook event. A failure is one line on stderr, never a failed hook. */
 export async function answer(
@@ -73,5 +73,19 @@ export async function orchestratedRoot(input: Record<string, unknown>): Promise<
   if (isOther && (!starts || (table && holderRuns(pane, table)))) return null;
   const cwd = String(input.cwd);
   const place = await locate(cwd);
-  return place && place.root === pane.root && existsSync(place.path) ? place.root : null;
+  if (!place || place.root !== pane.root || !existsSync(place.path)) return null;
+  // Before the brief, so that no session believes that it is Soyer without having the role.
+  const has =
+    pid === undefined ? exists(Number(pane.orchestrator)) : pane.orchestrator === `${pid}`;
+  if (starts && !has) await inheritRole(pane, pid);
+  return place.root;
+}
+
+/** Whether a process exists, for when ps cannot say. */
+function exists(pid: number): boolean {
+  try {
+    return pid > 0 && process.kill(pid, 0);
+  } catch {
+    return false;
+  }
 }

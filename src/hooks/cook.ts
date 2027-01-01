@@ -2,15 +2,7 @@ import { existsSync } from "node:fs";
 import { locate } from "../contract.ts";
 import { holderRuns, identify, isLaunched, orchestratorOf, placeText } from "../cooks.ts";
 import { COMMAND, isTakeover } from "../render.ts";
-import {
-  claimTelling,
-  endRole,
-  inheritRole,
-  listPanes,
-  liveLead,
-  registerCook,
-  tagPane,
-} from "../tmux.ts";
+import { claimTelling, endRole, listPanes, liveLead, registerCook, tagPane } from "../tmux.ts";
 import { answer, ownCook } from "./input.ts";
 
 const event = process.argv[2] ?? "";
@@ -30,21 +22,19 @@ await answer(event, async (input) => {
   };
   const isNew = input.source === "startup" || input.source === "resume";
 
-  // The role may belong to an earlier claude in this pane. It passes on only to one that has been
-  // briefed as Soyer. Otherwise a takeover would stop a session that has nothing to do with it.
+  // The role may belong to an earlier claude in this pane. It passes on only along with the brief,
+  // in orchestratedRoot. Otherwise a takeover would stop a session that has nothing to do with it.
   if (
     pane.role === "orchestrator" &&
     pane.orchestrator !== String(pid) &&
     !(pane.orchestrator !== "" && holderRuns(pane, table)) &&
-    !isTakeover(input.prompt)
+    !isTakeover(input.prompt) &&
+    (pane.orchestrator !== "" || isNew) &&
+    (await project()) !== pane.root
   ) {
-    if ((await project()) === pane.root) {
-      if (event === "SessionStart") await inheritRole(pane, pid);
-    } else if (pane.orchestrator !== "" || isNew) {
-      await endRole(pane);
-      panes = await listPanes();
-      pane = panes.find(({ id }) => id === pane.id) ?? pane;
-    }
+    await endRole(pane);
+    panes = await listPanes();
+    pane = panes.find(({ id }) => id === pane.id) ?? pane;
   }
 
   // Always the value read along with the panes: a later takeover must still count as news.

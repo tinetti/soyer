@@ -201,9 +201,12 @@ const roleIs = ({ orchestrator }: Pane) =>
 
 const NEWS = NEWS_COMMAND.map((word) => (word.includes("#") ? `'${word}'` : word)).join(" ");
 
-/** Gives the role in a pane to the claude that runs there now, which has been briefed as Soyer. */
-export async function inheritRole(pane: Pane, pid: number): Promise<void> {
-  await onlyIf(pane.id, roleIs(pane), [setTag(pane.id, "orchestrator", String(pid)), NEWS]);
+/**
+ * Gives the role in a pane to the claude that runs there now, which is briefed as Soyer. If its pid
+ * is unknown, a takeover refuses, rather than taking the orchestrator for ended.
+ */
+export async function inheritRole(pane: Pane, pid: number | undefined): Promise<void> {
+  await onlyIf(pane.id, roleIs(pane), [setTag(pane.id, "orchestrator", String(pid ?? "")), NEWS]);
 }
 
 /** Ends the role in a pane whose claude now belongs to other work. */

@@ -1,5 +1,5 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   alive,
@@ -87,6 +87,62 @@ test("a later claude there that was briefed as Soyer is the orchestrator, and is
   expect(brief.stdout).toContain("You are Soyer");
   await openOrchestrator(fx);
   expect(alive(later.pid)).toBe(false);
+});
+
+/** Makes ps fail while `act` runs, for every hook or only for the one in `script`. */
+async function withoutPs<T>(fx: Fixture, script: string, act: () => Promise<T>): Promise<T> {
+  const ps = join(fx.root, "bin", "ps");
+  const other = `case "$(/bin/ps -o command= -p $PPID)" in *${script}*) exit 1;; esac`;
+  writeFileSync(ps, `#!/bin/sh\n${other}\nexec /bin/ps "$@"\n`, { mode: 0o755 });
+  try {
+    return await act();
+  } finally {
+    rmSync(ps);
+  }
+}
+
+for (const source of ["startup", "resume"])
+  test(`the role goes with the brief, even if ps fails once (${source})`, async () => {
+    const fx = createFixture();
+    fx.newSession("two");
+    const old = await openOrchestrator(fx, { shell: true });
+    await fx.order(old.pane, "exit 0");
+    await until("the old claude has exited", () => !alive(old.pid));
+    const later = await fx.openCook({ pane: old.pane });
+    const brief = await withoutPs(fx, "", () => fx.fire(old.pane, "SessionStart", { source }));
+    expect(brief.stdout).toContain("You are Soyer");
+    await fx.fire(old.pane, "UserPromptSubmit", { prompt: "hi" });
+    // It is Soyer, but nobody knows its pid, so a takeover must not pass it by.
+    expect(fx.cli(["status"], { pane: old.pane }).stdout).toContain(`- Soyer: pane ${old.pane}`);
+    const own = await fx.openCook({ session: "two" });
+    expect(refused(fx, own.pane)).toContain(`Quit it in pane ${old.pane}`);
+    expect(alive(later.pid)).toBe(true);
+    // Its next start settles it.
+    await fx.fire(old.pane, "SessionStart", { source: "clear" });
+    expect(fx.cli(["orchestrator"], { pane: own.pane }).code).toBe(0);
+    expect(alive(later.pid)).toBe(false);
+  });
+
+test("the role goes with the brief when only the cook hook fails", async () => {
+  const fx = createFixture();
+  const old = await openOrchestrator(fx, { shell: true });
+  await fx.order(old.pane, "exit 0");
+  await until("the old claude has exited", () => !alive(old.pid));
+  const later = await fx.openCook({ pane: old.pane });
+  const brief = await withoutPs(fx, "cook.ts", () =>
+    fx.fire(old.pane, "SessionStart", { source: "startup" }),
+  );
+  expect(brief.stdout).toContain("You are Soyer");
+  expect(fx.option(old.pane, "@soyer_orchestrator")).toBe(String(later.pid));
+  await openOrchestrator(fx);
+  expect(alive(later.pid)).toBe(false);
+});
+
+test("the orchestrator stays known when ps fails while it clears its conversation", async () => {
+  const fx = createFixture();
+  const soyer = await openOrchestrator(fx);
+  await withoutPs(fx, "", () => fx.fire(soyer.pane, "SessionStart", { source: "clear" }));
+  expect(fx.option(soyer.pane, "@soyer_orchestrator")).toBe(String(soyer.pid));
 });
 
 test("a later claude there takes the role itself by asking for it", async () => {
