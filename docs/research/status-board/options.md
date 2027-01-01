@@ -1,5 +1,7 @@
 # Soyer's status board: two architectures
 
+> **Outcome, 2026-12-31: neither option was chosen.** The board will be a count in tmux's status line plus a popup that lists the work and jumps to a worker. tmux is on screen in every window and outlives each Claude session, so this needs neither Claude Code's pane API (Option A) nor a separate program that takes over launches and approvals (Option B). The rest of this document is kept as it was written before that decision.
+
 Written on 2026-12-31 as input for an adversarial review. Nothing here is built or decided, and this document makes no recommendation.
 
 - **Option A, inside Claude Code:** Soyer stays a Claude Code plugin, and draws the board in a pane that Claude Code places beside the chat.
