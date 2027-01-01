@@ -1,5 +1,5 @@
 {
-  "description": "Soyer: re-briefs the orchestrator, names its session, asks before launches, merges and worktree deletion, follows its cooks, and tells them who the orchestrator is",
+  "description": "Soyer: re-briefs and names the Soyer session, asks before launches, merges and worktree deletion, follows its cooks, and tells them who Soyer is",
   "hooks": {
     "SessionStart": [
       {

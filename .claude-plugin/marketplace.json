@@ -9,7 +9,7 @@
     {
       "name": "soyer",
       "source": "./",
-      "description": "Turns one Claude Code session into the orchestrator of a tmux session",
+      "description": "Turns one Claude Code session into Soyer, the orchestrator of a tmux session",
       "version": "0.1.0"
     }
   ]

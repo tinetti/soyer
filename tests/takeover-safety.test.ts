@@ -215,7 +215,7 @@ test("one that does not exit keeps the role, and the next try needs only that on
   const failed = fx.cli(["orchestrator"], { pane: own.pane });
   expect(Date.now() - from).toBeLessThan(12_000);
   expect(failed).toMatchObject({ code: 1, stdout: "" });
-  expect(failed.stderr).toContain(`the orchestrator in pane ${stubborn.pane} `);
+  expect(failed.stderr).toContain(`Soyer in pane ${stubborn.pane} `);
   expect(failed.stderr).toContain("did not exit");
   expect(failed.stderr).toContain(`The one in pane ${willing.pane} `);
   expect([alive(stubborn.pid), alive(willing.pid)]).toEqual([true, false]);

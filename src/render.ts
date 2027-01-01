@@ -21,7 +21,7 @@ export const COMMAND =
   quote(join(import.meta.dir, "cli.ts"));
 
 /** Whether a prompt is the command that makes its session the orchestrator. */
-export const isTakeover = (prompt: unknown) => /^\/soyer:orchestrator(\s|$)/.test(String(prompt));
+export const isTakeover = (prompt: unknown) => /^\/soyer:soyer(\s|$)/.test(String(prompt));
 
 export const orchestratorTitle = (project: string) => `Soyer (${project})`;
 
@@ -109,8 +109,8 @@ export function renderStatus(
 function renderCooks({ orchestrator, launched, byHand, others }: CookTree): string {
   const lines = [
     orchestrator
-      ? `- Soyer: pane ${orchestrator} (this project's orchestrator)`
-      : "- Soyer: this project has no orchestrator now",
+      ? `- Soyer: pane ${orchestrator} (this project)`
+      : "- Soyer: none for this project now",
   ];
   for (const [effort, cooks] of Map.groupBy(launched, (cook) => cook.effort)) {
     const led = cooks.some((cook) => cook.lead && cook.state !== "exited");
@@ -124,7 +124,7 @@ function renderCooks({ orchestrator, launched, byHand, others }: CookTree): stri
   for (const other of others)
     lines.push(
       "orchestrator" in other
-        ? `- project ${other.project}: pane ${other.orchestrator} (its orchestrator)`
+        ? `- project ${other.project}: pane ${other.orchestrator} (its Soyer)`
         : `- project ${other.project}: ${other.effort}, ${renderCook(other)}`,
     );
   return `Cooks:\n${lines.join("\n")}`;

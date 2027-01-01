@@ -50,7 +50,7 @@ test("a launched cook is refused, whether its tags or its variables say so", asy
     const result = fx.cli(["orchestrator"], options);
     expect(result).toMatchObject({ code: 1, stdout: "" });
     expect(result.stderr).toContain("launched this session as a cook");
-    expect(result.stderr).toContain(`The orchestrator is in pane ${soyer.pane}`);
+    expect(result.stderr).toContain(`Soyer is in pane ${soyer.pane}`);
   }
   expect(state(fx)).toEqual(before);
   expect(readFileSync(pidFile, "utf8").trim()).toBe(String(wait.pid));
@@ -59,7 +59,7 @@ test("a launched cook is refused, whether its tags or its variables say so", asy
 
 test("the refused session keeps its title", async () => {
   const { fx, cook } = await launched();
-  const { stdout } = await fx.fire(cook, "UserPromptSubmit", { prompt: "/soyer:orchestrator" });
+  const { stdout } = await fx.fire(cook, "UserPromptSubmit", { prompt: "/soyer:soyer" });
   expect(stdout).not.toContain("sessionTitle");
 });
 
@@ -68,7 +68,7 @@ test("an orchestrator whose session has ended is not named", async () => {
   await fx.order(soyer.pane, "exit 0");
   await until("the orchestrator has exited", () => !alive(soyer.pid));
   const { stderr } = fx.cli(["orchestrator"], { pane: cook });
-  expect(stderr).toContain("Its project has no orchestrator now");
+  expect(stderr).toContain("Its project has no Soyer now");
 });
 
 test("the refusal comes first, and says when there is no orchestrator", async () => {
@@ -76,5 +76,5 @@ test("the refusal comes first, and says when there is no orchestrator", async ()
   fx.tmux("kill-pane", "-t", soyer.pane);
   const result = fx.cli(["orchestrator"], { pane: cook, cwd: fx.root });
   expect(result.stderr).toContain("launched this session as a cook");
-  expect(result.stderr).toContain("no orchestrator");
+  expect(result.stderr).toContain("no Soyer");
 });

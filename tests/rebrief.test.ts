@@ -147,10 +147,10 @@ describe("UserPromptSubmit", () => {
 
   test("names the session when promoting", () => {
     const fx = createFixture();
-    expect(title(fx, { prompt: "/soyer:orchestrator" })).toEqual(named);
-    expect(title(fx, { prompt: "/soyer:orchestrator", session_title: "old" })).toEqual(named);
-    expect(title(fx, { prompt: "/soyer:orchestrator" }, { cwd: fx.root })).toBeNull();
-    expect(title(fx, { prompt: "/soyer:orchestrator" }, { pane: null })).toBeNull();
+    expect(title(fx, { prompt: "/soyer:soyer" })).toEqual(named);
+    expect(title(fx, { prompt: "/soyer:soyer", session_title: "old" })).toEqual(named);
+    expect(title(fx, { prompt: "/soyer:soyer" }, { cwd: fx.root })).toBeNull();
+    expect(title(fx, { prompt: "/soyer:soyer" }, { pane: null })).toBeNull();
   });
 
   test("names an unnamed orchestrator, and nothing else", () => {

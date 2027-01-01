@@ -44,8 +44,7 @@ export async function takeOver(cwd: string, checkBudgetMs: number): Promise<stri
 
   const panes = await listPanes();
   const own = panes.find((pane) => pane.id === id);
-  if (!own)
-    throw new Error(`tmux has no pane ${id}, so this session cannot become the orchestrator`);
+  if (!own) throw new Error(`tmux has no pane ${id}, so this session cannot become Soyer`);
   const held = own.role === "orchestrator" ? own.root : "";
   const inTheWay = findRivals(panes, id, root);
   const rivals = inTheWay.length > 0 ? examine(inTheWay, await processes()) : [];
@@ -100,10 +99,10 @@ async function refuseLaunched(panes: Pane[], id: string | null): Promise<void> {
   const table = await processes().catch(() => null);
   const holder = panes.find((pane) => pane.root === root && isLive(pane, table));
   throw new Error(
-    "Soyer launched this session as a cook, so it cannot become the orchestrator. " +
+    "Soyer launched this session as a cook, so it cannot become Soyer. " +
       (holder
-        ? `The orchestrator is in ${where(holder)}`
-        : "Its project has no orchestrator now. Run /soyer:orchestrator in a session that you opened yourself"),
+        ? `Soyer is in ${where(holder)}`
+        : "Its project has no Soyer now. Run /soyer:soyer in a session that you opened yourself"),
   );
 }
 
@@ -133,8 +132,8 @@ function examine(panes: Pane[], table: ProcessTable): Rival[] {
       );
     else if (pane.orchestrator === "")
       doubts.push(
-        `${where(pane)} has the role, but it is not known whether the Claude session there is the ` +
-          `orchestrator. Quit it in pane ${pane.id}, or close that pane`,
+        `${where(pane)} has the role, but it is not known whether the Claude session there is ` +
+          `Soyer. Quit it in pane ${pane.id}, or close that pane`,
       );
     return { pane, pid: claudes[0]! };
   });
@@ -170,7 +169,7 @@ async function stop(rivals: Rival[]): Promise<void> {
   const gone = targets.filter((target) => !left.includes(target));
   throw new Error(
     [
-      `the orchestrator in ${left.map(({ pane }) => where(pane)).join(", and the one in ")} did not exit, ` +
+      `Soyer in ${left.map(({ pane }) => where(pane)).join(", and the one in ")} did not exit, ` +
         `so it keeps the role. Its background wait has ended`,
       ...(gone.length > 0
         ? [`The one in ${gone.map(({ pane }) => where(pane)).join(", and in ")} has exited`]
@@ -200,8 +199,7 @@ async function claim(
   for (;;) {
     const panes = await listPanes();
     const other = findRivals(panes, id, root).find((pane) => !known.has(pane.id));
-    if (other)
-      throw new Error(`${where(other)} became the orchestrator at the same moment. Try again`);
+    if (other) throw new Error(`${where(other)} became Soyer at the same moment. Try again`);
     const old = unique(panes).filter((pane) => known.has(pane.id));
     try {
       await tmuxAll(
@@ -230,8 +228,8 @@ async function abandoned(projects: Set<string>, held: string): Promise<string[]>
     const still =
       cooks.length > 0 ? `, but still has cooks in ${cooks.map((pane) => pane.id).join(", ")}` : "";
     return [
-      `the project ${root} has no orchestrator now${still}. ` +
-        `To give it one, run /soyer:orchestrator there in another tmux session`,
+      `the project ${root} has no Soyer now${still}. ` +
+        `To give it one, run /soyer:soyer there in another tmux session`,
     ];
   });
 }
@@ -247,5 +245,5 @@ async function nameWindows(own: Pane, rivals: Rival[]): Promise<void> {
 }
 
 const replaced = ({ pane, pid }: Rival) =>
-  `Replaced the orchestrator of ${pane.root} in ${where(pane)}. Its Claude session ` +
+  `Replaced the Soyer of ${pane.root} in ${where(pane)}. Its Claude session ` +
   `${pid === null ? "had already ended" : "has exited"}; claude --resume, run in that folder, brings the conversation back.`;

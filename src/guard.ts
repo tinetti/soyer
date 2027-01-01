@@ -53,7 +53,7 @@ async function describe(action: Action, root: string): Promise<string> {
     case "worktree":
       return "Delete this worktree, including any files in it that git ignores?";
     case "takeover":
-      return "Make this session the orchestrator? This ends the Claude session of any other orchestrator of this project or tmux session.";
+      return "Make this session Soyer? This ends any other Claude session that is Soyer for this project or tmux session.";
     case "launch":
       return action.lead
         ? `Launch a lead cook for ${action.effort}?`

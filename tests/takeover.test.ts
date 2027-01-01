@@ -109,7 +109,7 @@ test("a pane can move on to another project, and hears what it left", async () =
   const own = await openOrchestrator(fx);
   const before = news(fx);
   const text = takeOver(fx, own.pane, other);
-  expect(text).toContain(`the project ${fx.repo} has no orchestrator now.`);
+  expect(text).toContain(`the project ${fx.repo} has no Soyer now.`);
   expect(orchestrators(fx)).toEqual([`${own.pane} ${other}`]);
   expect(Number(news(fx))).toBe(Number(before) + 1);
   expect(alive(own.pid)).toBe(true);
@@ -156,7 +156,7 @@ test("warns about a project whose cooks are left without an orchestrator", async
   const own = await openOrchestrator(fx, { cwd: other });
   expect(alive(old.pid)).toBe(false);
   expect(own.stdout).toContain(
-    `the project ${fx.repo} has no orchestrator now, but still has cooks in ${cook}`,
+    `the project ${fx.repo} has no Soyer now, but still has cooks in ${cook}`,
   );
   // Its plan is left as it was.
   expect(existsSync(fx.contractPath)).toBe(true);

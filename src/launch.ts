@@ -111,7 +111,7 @@ function refuseMainCheckout(root: string, { effort, worktree }: EffortView): voi
 function orchestrator(panes: Pane[], root: string): Pane {
   const pane = panes.find((candidate) => isOrchestrator(candidate, root));
   if (!pane)
-    throw new Error("this project has no orchestrator. Run /soyer:orchestrator in one first");
+    throw new Error("this project has no Soyer. Run /soyer:soyer in a Claude session first");
   return pane;
 }
 

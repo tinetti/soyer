@@ -94,7 +94,7 @@ test("the orchestrator is registered but never told, also as it takes over", asy
   const fx = createFixture();
   await openOrchestrator(fx);
   const own = await fx.openCook();
-  expect(await prompted(fx, own.pane, "/soyer:orchestrator")).toBeNull();
+  expect(await prompted(fx, own.pane, "/soyer:soyer")).toBeNull();
   expect(fx.option(own.pane, "@soyer_cook")).toBe(String(own.pid));
   expect(fx.cli(["orchestrator"], { pane: own.pane }).code).toBe(0);
   expect(await usedTool(fx, own.pane)).toBeNull();
@@ -109,7 +109,7 @@ test("a replaced orchestrator that is resumed hears that it is a cook now", asyn
   const resumed = await fx.openCook({ pane: old.pane });
   const text = await starts(fx, resumed.pane, "resume");
   expect(text).toContain(`in pane ${own.pane} `);
-  expect(text).toContain("made you the orchestrator");
+  expect(text).toContain("made you Soyer");
 });
 
 test("one that is resumed in another tmux session hears it too, and follows its project", async () => {
@@ -123,7 +123,7 @@ test("one that is resumed in another tmux session hears it too, and follows its 
   for (const { pane } of resumed) {
     const text = await starts(fx, pane, "resume");
     expect(text).toContain(`in pane ${second.pane} `);
-    expect(text).toContain("made you the orchestrator");
+    expect(text).toContain("made you Soyer");
     expect(await prompted(fx, pane)).toBeNull();
   }
   const third = await openOrchestrator(fx, { session: "two" });
@@ -134,7 +134,7 @@ test("one that is resumed in another tmux session hears it too, and follows its 
   // With nobody left, it must still not think that it is Soyer.
   fx.tmux("kill-pane", "-t", third.pane);
   const late = await fx.openCook();
-  expect(await starts(fx, late.pane, "resume")).toContain("there is no orchestrator");
+  expect(await starts(fx, late.pane, "resume")).toContain("there is no Soyer");
   expect(await prompted(fx, late.pane)).toBeNull();
 });
 
@@ -155,7 +155,7 @@ test("a cook opened by hand follows its tmux session, and hears when nobody is l
 
   await fx.order(soyer.pane, "exit 0");
   await until("the orchestrator has exited", () => !alive(soyer.pid));
-  expect(await starts(fx, near.pane, "clear")).toContain("there is no orchestrator");
+  expect(await starts(fx, near.pane, "clear")).toContain("there is no Soyer");
   expect(await starts(fx, far.pane, "clear")).toBeNull();
   // A new conversation in that pane was never told of one.
   await fx.order(near.pane, "exit 0");
@@ -172,7 +172,7 @@ test("a cook hears of an orchestrator that quit and was started again in its pan
 
   await fx.order(soyer.pane, "exit 0");
   await until("the orchestrator has exited", () => !alive(soyer.pid));
-  expect(await starts(fx, cleared.pane, "clear")).toContain("there is no orchestrator");
+  expect(await starts(fx, cleared.pane, "clear")).toContain("there is no Soyer");
   const again = await fx.openCook({ pane: soyer.pane });
   expect(await starts(fx, again.pane)).toStartWith("You are Soyer");
 
@@ -197,7 +197,7 @@ test("a launched cook follows its project, in any tmux session", async () => {
   // Another project takes this tmux session.
   const other = fx.addRepo("other");
   await openOrchestrator(fx, { cwd: other });
-  expect(await usedTool(fx, cook)).toContain("your project has no orchestrator now");
+  expect(await usedTool(fx, cook)).toContain("your project has no Soyer now");
   expect(await usedTool(fx, cook)).toBeNull();
   // And its own project gets one elsewhere.
   fx.newSession("two");

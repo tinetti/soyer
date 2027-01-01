@@ -175,7 +175,7 @@ test("a wait ends when the orchestrator's pane goes, and needs one to start", as
   fx.writeContract({ efforts: [effort("feat/a")] });
   const refused = fx.cli(["wait"]);
   expect(refused.code).toBe(1);
-  expect(refused.stderr).toContain("/soyer:orchestrator");
+  expect(refused.stderr).toContain("/soyer:soyer");
   fx.newWindow("other");
   fx.cli(["orchestrator"]);
   const wait = fx.background(["wait"]);

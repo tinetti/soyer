@@ -85,8 +85,8 @@ export async function organize(): Promise<{ text: string; complete: boolean }> {
   const soyer = live.find((pane) => pane.root === own.root) ?? live[0];
   if (!soyer)
     throw new Error(
-      "this tmux session has no live orchestrator. " +
-        "Run /soyer:orchestrator in one of its Claude sessions first",
+      "Soyer is not running in this tmux session. " +
+        "Run /soyer:soyer in one of its Claude sessions first",
     );
 
   const { session } = soyer;

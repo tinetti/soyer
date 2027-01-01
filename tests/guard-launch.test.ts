@@ -97,7 +97,7 @@ test("a takeover is asked about in every project, since it can end another one's
     ]) {
       const verdict = decide(fx, command);
       expect([command, verdict?.permissionDecision]).toEqual([command, "ask"]);
-      expect(verdict.permissionDecisionReason).toContain("Make this session the orchestrator?");
+      expect(verdict.permissionDecisionReason).toContain("Make this session Soyer?");
       expect(decide(fx, command, "bypassPermissions").permissionDecision).toBe("deny");
     }
   // Only the takeover counts there.

@@ -102,7 +102,7 @@ test("replacing another project's orchestrator leaves this pane's own wait runni
   await waiting(fx.repo, wait.pid);
   fx.tag(fx.newWindow("left"), { role: "orchestrator", root: "/somewhere/else" });
   const again = fx.cli(["orchestrator"], { pane: own.pane });
-  expect(again.stdout).toStartWith("Replaced the orchestrator of /somewhere/else");
+  expect(again.stdout).toStartWith("Replaced the Soyer of /somewhere/else");
   expect(again.stdout).toContain("a wait is already running");
   expect(readFileSync(pidFile(fx.repo), "utf8").trim()).toBe(String(wait.pid));
 });
@@ -113,7 +113,7 @@ test("only the orchestrator and leads can wait, since a wait wakes the session t
   const cook = await fx.openCook();
   const before = fx.cli(["wait"], { pane: cook.pane });
   expect(before).toMatchObject({ code: 1, stdout: "" });
-  expect(before.stderr).toContain(`The orchestrator is in pane ${soyer.pane}`);
+  expect(before.stderr).toContain(`Soyer is in pane ${soyer.pane}`);
   expect(existsSync(pidFile(fx.repo))).toBe(false);
   const wait = fx.background(["wait"], { pane: soyer.pane });
   await waiting(fx.repo, wait.pid);

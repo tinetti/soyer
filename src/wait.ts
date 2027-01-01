@@ -62,12 +62,12 @@ export async function wait(root: string, print: (text: string) => Promise<unknow
   const owner = lead ?? before.find((pane) => isOrchestrator(pane, root));
   if (!owner)
     throw new Error(
-      "this project has no orchestrator to wake. Run /soyer:orchestrator in one first",
+      "this project has no Soyer to wake. Run /soyer:soyer in a Claude session first",
     );
   if (owner.id !== ownPane())
     throw new Error(
-      "a wait wakes the session that runs it, so only the orchestrator and lead cooks can wait. " +
-        `The orchestrator is in pane ${owner.id}`,
+      "a wait wakes the session that runs it, so only Soyer and lead cooks can wait. " +
+        `Soyer is in pane ${owner.id}`,
     );
   if (await isWaiting(root, led)) {
     const what = lead ? "this effort" : "this project";
@@ -101,7 +101,7 @@ export async function wait(root: string, print: (text: string) => Promise<unknow
       if (await replaced()) return;
       if (panes) {
         if (!panes.some(isOwner)) {
-          const whose = lead ? "this lead cook has exited" : "the orchestrator's pane is gone";
+          const whose = lead ? "this lead cook has exited" : "Soyer's pane is gone";
           await print(`This wait has ended, because ${whose}.`);
           return;
         }

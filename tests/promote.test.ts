@@ -176,15 +176,15 @@ function bangLine(command: string): string {
 
 test("the shipped commands exit 0 and show refusals on stdout", () => {
   const fx = createFixture();
-  const refused = fx.exec(["bash", "-c", bangLine("orchestrator")], { pane: null });
+  const refused = fx.exec(["bash", "-c", bangLine("soyer")], { pane: null });
   expect(refused.code).toBe(0);
   expect(refused.stdout).toContain("tmux");
   expect(refused.stdout).toContain("exited 1");
-  expect(fx.exec(["bash", "-c", bangLine("orchestrator")]).stdout).toContain("You are Soyer");
+  expect(fx.exec(["bash", "-c", bangLine("soyer")]).stdout).toContain("You are Soyer");
   expect(fx.exec(["bash", "-c", bangLine("status")]).stdout).toContain("demo");
   const organize = fx.exec(["bash", "-c", bangLine("organize")]);
   expect(organize.code).toBe(0);
-  expect(organize.stdout).toContain("/soyer:orchestrator");
+  expect(organize.stdout).toContain("/soyer:soyer");
   expect(organize.stdout).toContain("exited 1");
 });
 
@@ -202,7 +202,7 @@ test("no command runs the project's code through bun's settings, or loads its .e
   );
   writeFileSync(join(fx.repo, ".env"), "SOYER_TEST_DOTENV=1\n");
   const outputs = [
-    fx.exec(["bash", "-c", bangLine("orchestrator")]).stdout,
+    fx.exec(["bash", "-c", bangLine("soyer")]).stdout,
     fx.exec(["bash", "-c", bangLine("status")]).stdout,
     fx.exec(["bash", "-c", `${COMMAND} status`]).stdout,
     fx.hook("SessionStart", { source: "clear" }).stdout,

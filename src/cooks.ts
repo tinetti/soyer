@@ -63,8 +63,8 @@ export function placeText(
   const launched = isLaunched(cook);
   if (!orchestrator)
     return launched
-      ? "Soyer: your project has no orchestrator now. You are still a cook: finish your leg and stop as usual."
-      : "Soyer: there is no orchestrator in this tmux session now. Anything earlier in this conversation that named one, or made you the orchestrator, no longer applies.";
+      ? "Soyer: your project has no Soyer now. You are still a cook: finish your leg and stop as usual."
+      : "Soyer: there is no Soyer in this tmux session now. Anything earlier in this conversation that named one, or made you Soyer, no longer applies.";
   const { root } = orchestrator;
   const here = launched ? "your project" : "this tmux session";
   const scope = launched || orchestrator.session === cook.session ? here : `the project ${root}`;
@@ -74,7 +74,7 @@ export function placeText(
   return [
     whereText(orchestrator, scope),
     `You are a cook: Soyer > ${place}.`,
-    "Anything earlier in this conversation that made you the orchestrator, or named another one, no longer applies.",
+    "Anything earlier in this conversation that made you Soyer, or named another session as Soyer, no longer applies.",
     "Do not start, launch or finish efforts.",
     launched
       ? "Do only your leg. When it is done, or if you are stuck, say so and stop."
@@ -89,11 +89,11 @@ const whereText = ({ id, window }: Pane, scope: string) =>
 function leadPlaceText({ effort }: Pane, orchestrator: Pane | null): string {
   const id = short(effort);
   if (!orchestrator)
-    return `Soyer: your project has no orchestrator now. You are still the lead cook of ${id}: go on with it as usual.`;
+    return `Soyer: your project has no Soyer now. You are still the lead cook of ${id}: go on with it as usual.`;
   return [
     whereText(orchestrator, "your project"),
     `You are a lead cook: Soyer > ${id} > lead.`,
-    "Anything earlier in this conversation that named another orchestrator no longer applies.",
+    "Anything earlier in this conversation that named another session as Soyer no longer applies.",
     `Go on running ${id}, and launch only its legs. Other efforts, finishing and changes to the plan belong in Soyer's pane.`,
   ].join(" ");
 }

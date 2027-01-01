@@ -98,7 +98,7 @@ export async function refuseLead(root: string, launches?: string): Promise<void>
   const soyer = panes.find((pane) => isOrchestrator(pane, own.root));
   throw new Error(
     `this session is the lead cook of ${own.effort}, which may only launch the legs of that effort. ` +
-      `Ask the user to do this in Soyer's pane${soyer ? `, ${soyer.id}` : "; the project has no orchestrator now"}`,
+      `Ask the user to do this in Soyer's pane${soyer ? `, ${soyer.id}` : "; the project has no Soyer now"}`,
   );
 }
 

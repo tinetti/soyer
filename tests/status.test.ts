@@ -214,7 +214,7 @@ test("refuses without a contract, outside a repo, and with a tracked contract", 
   expect(tracked.stderr).toContain("git tracks");
   expect(existsSync(join(worktree, "ran"))).toBe(false);
   expect(fx.cli(["status"], { cwd: fx.root }).stderr).toContain("git repo");
-  expect(createFixture().cli(["status"]).stderr).toContain("/soyer:orchestrator");
+  expect(createFixture().cli(["status"]).stderr).toContain("/soyer:soyer");
 });
 
 test("an unknown command prints usage", () => {
