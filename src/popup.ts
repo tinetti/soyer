@@ -1,5 +1,13 @@
 import { basename } from "node:path";
-import { type BoardCook, boardCooks, cookStatus, counts, seenKey } from "./board.ts";
+import {
+  type BoardCook,
+  boardCooks,
+  cookStatus,
+  counts,
+  seenKey,
+  type SoyerPlace,
+  soyerOf,
+} from "./board.ts";
 import { boards } from "./board-setup.ts";
 import { planView } from "./plan.ts";
 import { type Progress, readProgress, readResults, refreshProgress } from "./progress.ts";
@@ -24,13 +32,14 @@ const HIDE_CURSOR = "\x1b[?25l";
 const SHOW_CURSOR = "\x1b[?25h";
 const CLEAR = "\x1b[2J\x1b[H";
 
-export type Key = "up" | "down" | "enter" | "refresh" | "close";
+export type Key = "up" | "down" | "enter" | "soyer" | "refresh" | "close";
 
 const KEYS: Record<string, Key> = {
   ...{ k: "up", "\x1b[A": "up", "\x1bOA": "up" },
   ...{ j: "down", "\x1b[B": "down", "\x1bOB": "down" },
   // A newline is what Enter gives before the terminal is set up.
   ...{ "\r": "enter", "\n": "enter" },
+  s: "soyer",
   r: "refresh",
   ...{ q: "close", "\x03": "close", "\x1b": "close" },
 };
@@ -59,6 +68,7 @@ export function parseKeys(input: string): { keys: Key[]; rest: string } {
 interface Look {
   root: string;
   cooks: BoardCook[];
+  soyer: SoyerPlace;
   at: number;
 }
 
@@ -98,7 +108,7 @@ export async function popup(client: string, sessionId: string): Promise<void> {
 
   const draw = () => {
     if (!look) return;
-    const next = boardRows(look.cooks, Date.now() / 1000, planSection(look));
+    const next = boardRows(look.cooks, Date.now() / 1000, planSection(look), look.soyer);
     cursor = keepCursor(rows, next, cursor);
     rows = next;
     const { needs, running } = counts(look.cooks);
@@ -180,14 +190,26 @@ export async function popup(client: string, sessionId: string): Promise<void> {
       scroll = 0;
       return;
     }
-    message = (await jump(client, sessionId, cursor)) ?? undefined;
+    await goTo(cursor);
+  };
+
+  const goTo = async (pane: string) => {
+    message = (await jump(client, sessionId, pane)) ?? undefined;
     if (message === undefined) close();
+  };
+
+  const goToSoyer = async () => {
+    if (!look) return;
+    const { pane, running } = look.soyer;
+    if (pane !== undefined && running) await goTo(pane);
+    else message = "Soyer has exited";
   };
 
   const press = async (key: Key) => {
     message = undefined;
     touched = true;
     if (key === "enter") await go();
+    else if (key === "soyer") await goToSoyer();
     // Not awaited, because the other keys have to go on working.
     else if (key === "refresh") void update(true).catch(closed.reject);
     else ({ cursor, scroll } = move(rows, stdout.rows, { cursor, scroll }, key === "up" ? -1 : 1));
@@ -239,6 +261,7 @@ async function see(sessionId: string): Promise<(Omit<Look, "at"> & { clients: st
   return {
     root,
     cooks: boardCooks(root, sessionId, panes, Date.now() / 1000),
+    soyer: soyerOf(root, panes),
     clients: clients.map(({ name }) => name),
   };
 }

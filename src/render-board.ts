@@ -1,4 +1,4 @@
-import { type BoardCook, REASONS } from "./board.ts";
+import { type BoardCook, REASONS, type SoyerPlace } from "./board.ts";
 import { byPlace } from "./cooks.ts";
 import { cooksIn, type LegState, oldest, type PlanEffort, type PlanLeg } from "./plan.ts";
 import { isLead } from "./tmux.ts";
@@ -10,6 +10,8 @@ export interface BoardRow {
   /** Shown at the right edge, and not cut off with a long text. */
   age?: string;
   heading?: boolean;
+  /** Whether the cursor starts here, rather than at the first row that it can reach. */
+  start?: boolean;
 }
 
 export interface BoardView {
@@ -21,9 +23,9 @@ export interface BoardView {
   message?: string;
 }
 
-const HELP = "Enter go to pane   r refresh   Esc close";
+const HELP = "Enter go to pane   s Soyer   r refresh   Esc close";
 /** The same for a popup that is too narrow for that. */
-const SHORT_HELP = "Enter go  r refresh  Esc close";
+const SHORT_HELP = "Enter  s Soyer  r refresh  Esc";
 /** How wide the name of a cook may be, and the leg in it. */
 const NAME_WIDTH = 36;
 const LEG_WIDTH = 18;
@@ -50,16 +52,21 @@ export interface PlanSection {
 }
 
 /** A row before it is known how wide the column of names has to be. */
-interface Entry extends Pick<BoardRow, "pane" | "age"> {
+interface Entry extends Pick<BoardRow, "pane" | "age" | "start"> {
   name: string;
   text: string;
 }
 
 /**
- * Lists the cooks that need the user, then the plan with its cooks, then all others. Each cook has
- * one row that the cursor can reach.
+ * Lists Soyer, the cooks that need the user, then the plan with its cooks, then all others. Each
+ * pane has one row that the cursor can reach.
  */
-export function boardRows(cooks: BoardCook[], now: number, section?: PlanSection): BoardRow[] {
+export function boardRows(
+  cooks: BoardCook[],
+  now: number,
+  section?: PlanSection,
+  soyer?: SoyerPlace,
+): BoardRow[] {
   const { plan, checking = false, problems = [] } = section ?? {};
   const needy = cooks
     .filter(({ status }) => status.need)
@@ -89,8 +96,16 @@ export function boardRows(cooks: BoardCook[], now: number, section?: PlanSection
   if (plan?.length === 0) notes.push({ text: "  The plan has no efforts yet" });
   const noCooks = [{ text: "There are no cooks." }, { text: "Plan: /soyer:status" }];
 
-  const sections: { heading: string; age?: string; notes?: BoardRow[]; entries: Entry[] }[] = [
-    { heading: "NEEDS YOU", entries: needy.map(cookEntry) },
+  const sections: { heading?: string; age?: string; notes?: BoardRow[]; entries: Entry[] }[] = [
+    { entries: soyer ? [soyerEntry(soyer, cooks)] : [] },
+    { notes: !plan && cooks.length === 0 ? noCooks : [], entries: [] },
+    {
+      heading: "NEEDS YOU",
+      entries: needy.map((cook, index) => ({
+        ...cookEntry(cook),
+        ...(index === 0 && calls(cook) && { start: true }),
+      })),
+    },
     {
       heading: "PLAN",
       age: checking ? "checking…" : checked && `checked ${checked} ago`,
@@ -112,12 +127,17 @@ export function boardRows(cooks: BoardCook[], now: number, section?: PlanSection
   const shown = sections
     .filter(({ entries, notes = [] }) => entries.length + notes.length > 0)
     .map(({ heading, age, notes = [], entries }): BoardRow[] => [
-      { text: heading, heading: true, ...(age && { age }) },
+      ...(heading ? [{ text: heading, heading: true, ...(age && { age }) }] : []),
       ...notes,
       ...entries.map(row),
     ]);
-  if (!plan && cooks.length === 0) shown.unshift(noCooks);
   return shown.flatMap((rows, index) => (index > 0 ? [{ text: "" }, ...rows] : rows));
+}
+
+function soyerEntry({ pane, running }: SoyerPlace, cooks: BoardCook[]): Entry {
+  // Once Soyer has exited, a session opened by hand may run in its pane, and has its own row.
+  const taken = cooks.some((cook) => cook.pane.id === pane);
+  return { ...(!taken && { pane }), name: "Soyer", text: running ? "" : "exited" };
 }
 
 const wordsOf = ({ status: { text, need } }: BoardCook) => `${text}${need?.seen ? " · seen" : ""}`;
@@ -298,7 +318,8 @@ export function keepCursor(
   cursor: string | undefined,
 ): string | undefined {
   const panes = panesOf(after);
-  if (cursor !== undefined && panes.includes(cursor)) return cursor;
+  if (cursor === undefined) return after.find(({ start }) => start)?.pane ?? panes[0];
+  if (panes.includes(cursor)) return cursor;
   const was = panesOf(before).findIndex((pane) => pane === cursor);
   return panes[Math.max(0, Math.min(was, panes.length - 1))];
 }
