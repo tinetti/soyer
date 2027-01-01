@@ -3,6 +3,7 @@ import type { Contract, Effort } from "./contract.ts";
 import type { CookTree, LaunchedCook } from "./cooks.ts";
 import type { StoredEvent, WorkerEvent } from "./events.ts";
 import { leadName, sessionName } from "./names.ts";
+import { age } from "./render-board.ts";
 import { isOn } from "./settings.ts";
 import {
   type EffortView,
@@ -57,7 +58,9 @@ export function renderRole(): string {
   ${COMMAND} status
 - Record every decision, and extend the plan, by sending JSON to:
   ${COMMAND} apply
-  The JSON is {"goal"?, "efforts"?, "decisions"?}. An effort is {"id", "branch", "goal", "files", "legs"}: its id is the branch with slashes turned into dashes, files are the paths it plans to touch (a trailing slash means a whole directory), and an effort with an existing id is replaced. A leg is {"id", "title", "prompt", "check"}: its id is kebab-case and prompt is the brief its cook receives. A decision is {"decision", "why", "effort"?}.
+  The JSON is {"goal"?, "efforts"?, "decisions"?, "note"?}. An effort is {"id", "branch", "goal", "files", "legs"}: its id is the branch with slashes turned into dashes, files are the paths it plans to touch (a trailing slash means a whole directory), and an effort with an existing id is replaced. A leg is {"id", "title", "prompt", "check"}: its id is kebab-case and prompt is the brief its cook receives. A decision is {"decision", "why", "effort"?}. The note is a string that replaces the earlier one, and an empty string removes it.
+- Keep the note on where things stand up to date, because /clear and compaction lose whatever was only said. Rewrite it whenever something in it changes: what runs, including sessions that you did not launch and what you agreed with them; what you wait for, and what you do then; approvals the user gave that are not used yet, with their exact limits; and what the user still has to answer. Keep it short, without secrets, and leave out what status works out live. Decisions are for lasting choices and their reasons.
+- After a new brief, check the note against the live state before you act on it, because it may be out of date.
 - Act on an effort only with these commands. If start warns that efforts overlap, tell the user. Claude Code asks the user to approve finish, unless they turned on auto-finish-merged and the effort was merged as it is. Either way, run it as the only command in its Bash call, without cd, or it is asked about and the question is lost among the others. If the user says no, do not try another way:
   ${COMMAND} start <effort>   creates its worktree and window, and launches its current leg
   ${COMMAND} launch <effort>  launches the current leg of a started effort, or relaunches it if its cook exited
@@ -92,7 +95,8 @@ export function renderRebrief(
 
 /**
  * Events that a wait has not reported yet are shown, but left for it. The next steps are Soyer's,
- * except for the effort that the reader leads, if any.
+ * except for the effort that the reader leads, if any. The note is Soyer's too, so a lead does not
+ * see it.
  */
 export function renderStatus(
   view: ProjectView,
@@ -118,6 +122,11 @@ export function renderStatus(
       return `- ${leads.length > 0 ? reader : ""}${text}`;
     });
     sections.push(`Not reported by a wait yet, so possibly out of date:\n${lines.join("\n")}`);
+  }
+  if (contract.note && led === undefined) {
+    const { at, text } = contract.note;
+    const saved = age(Date.parse(at) / 1000, Date.now() / 1000);
+    sections.push(`Where things stand (note saved ${saved} ago):\n${text.trim()}`);
   }
   if (contract.decisions.length > 0) {
     const lines = contract.decisions.map(

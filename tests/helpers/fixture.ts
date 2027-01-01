@@ -29,6 +29,8 @@ export const CLI = [
 // The suite may itself run inside tmux. Nothing here may ever reach that server.
 delete process.env.TMUX;
 delete process.env.TMUX_PANE;
+// It may also run in a cook's session, whose settings would make every test look like that cook.
+for (const key of Object.keys(process.env)) if (key.startsWith("SOYER_")) delete process.env[key];
 
 const GH_STUB = `#!/bin/sh
 stub="$(dirname "$0")/../stub"
