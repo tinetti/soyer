@@ -88,3 +88,13 @@ export function promptCode(event: string, input: Record<string, unknown>): NeedC
     return input.notification_type === "elicitation_dialog" ? "dialog" : "permission";
   return input.tool_name === "AskUserQuestion" ? "question" : "permission";
 }
+
+/**
+ * When such an event is news. One prompt can fire several of them, and only the first is. The state
+ * alone can't tell them from a new prompt, because nothing may fire when the user denies one.
+ */
+export const promptIsNew = (event: string, input: Record<string, unknown>): string =>
+  input.notification_type === "permission_prompt" ||
+  (event === "PermissionRequest" && input.tool_name === "AskUserQuestion")
+    ? "#{!=:#{@soyer_state},attention}"
+    : "1";

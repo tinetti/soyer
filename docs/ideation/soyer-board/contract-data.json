@@ -105,14 +105,14 @@
       }
     },
     {
-      "criterion": "The whole test suite passes, first half",
+      "criterion": "The whole test suite passes, first half. Each half may take 300 seconds since 2027-01-01, not the 120 that verify.mjs allows",
       "check": {
         "cmd": "bun test --parallel=4 --shard=1/2",
         "expect": "exits 0"
       }
     },
     {
-      "criterion": "The whole test suite passes, second half",
+      "criterion": "The whole test suite passes, second half. Each half may take 300 seconds since 2027-01-01, not the 120 that verify.mjs allows",
       "check": {
         "cmd": "bun test --parallel=4 --shard=2/2",
         "expect": "exits 0"

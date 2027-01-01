@@ -29,8 +29,8 @@ They have also lost the big picture: which efforts and legs are done, running or
 - [ ] The popup shows every effort and leg in plan order from saved results while a check and gh are still running, with the age of the results; a merged effort is one line; if a refresh fails, the last results stay and the reason is shown — check: `bun test ./tests/board-plan.test.ts` → exits 0
 - [ ] The check that runs when a cook stops saves its result and is not run twice; opening the popup re-runs a check only if its commit or command has changed, and the refresh key re-runs the current one; no check runs while that effort has a working cook; PRs are looked up on opening and on refresh; deleting the saved results loses nothing but time — check: `bun test ./tests/progress.test.ts` → exits 0
 - [ ] Types, lint and formatting pass — check: `bun run typecheck && bun run lint && bun run format:check` → exits 0
-- [ ] The whole test suite passes, first half — check: `bun test --parallel=4 --shard=1/2` → exits 0
-- [ ] The whole test suite passes, second half — check: `bun test --parallel=4 --shard=2/2` → exits 0
+- [ ] The whole test suite passes, first half. Each half may take 300 seconds since 2027-01-01, not the 120 that verify.mjs allows — check: `bun test --parallel=4 --shard=1/2` → exits 0
+- [ ] The whole test suite passes, second half. Each half may take 300 seconds since 2027-01-01, not the 120 that verify.mjs allows — check: `bun test --parallel=4 --shard=2/2` → exits 0
 - [ ] With real Claude sessions: a launched cook and a hand-opened one each raise the count when they ask a question; approving, denying and interrupting each leave the needs-you count right once the pane has been visited; the popup opens over a busy Claude session, and Enter reaches each one — judgment call: The user runs it in their own tmux setup and confirms each result
 - [ ] With a real plan of at least two efforts, the popup agrees with /soyer:status and the user can say what is done, running and to come from it alone — judgment call: The user compares the two on real work
 

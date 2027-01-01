@@ -199,6 +199,38 @@ test("bun starts after a tool call only if the state has to change", async () =>
   }
 });
 
+test("a new permission prompt counts again after a visit, but late events of the old one do not", async () => {
+  const fx = createFixture();
+  const { pane } = await fx.openCook();
+  const counted = async () => {
+    const { need } = (await board(fx))[pane]!;
+    return need && !need.seen;
+  };
+  const visit = () => fx.tag(pane, { seen: `${need(fx, pane)}:${since(fx, pane)}` });
+  const notified = { notification_type: "permission_prompt" };
+  await fx.fire(pane, "UserPromptSubmit", { prompt: "go" });
+  await fx.fire(pane, "PermissionRequest", BASH);
+  // The user visits it and says no, after which no event comes. The next prompt may be the same.
+  for (let round = 0; round < 2; round++) {
+    expect(await counted()).toBe(true);
+    visit();
+    await nextSecond();
+    await fx.fire(pane, "Notification", notified);
+    expect(await counted()).toBe(false);
+    await fx.fire(pane, "PermissionRequest", BASH);
+  }
+  expect(await counted()).toBe(true);
+
+  // A question fires PermissionRequest as well, which is no news either.
+  await fx.fire(pane, "PreToolUse", QUESTION);
+  expect(await counted()).toBe(true);
+  visit();
+  await nextSecond();
+  await fx.fire(pane, "PermissionRequest", QUESTION);
+  await fx.fire(pane, "Notification", notified);
+  expect(await counted()).toBe(false);
+});
+
 test("a visit stops a need from counting until there is a new one", async () => {
   const fx = createFixture();
   const { pane } = await fx.openCook();

@@ -1,7 +1,7 @@
 import type { NeedCode } from "../board.ts";
 import { isLaunched, isSoyer } from "../cooks.ts";
 import { changeState, registerCook } from "../tmux.ts";
-import { answer, ownCook, promptCode } from "./input.ts";
+import { answer, ownCook, promptCode, promptIsNew } from "./input.ts";
 
 const event = process.argv[2] ?? "";
 
@@ -34,12 +34,9 @@ await answer(event, async (input) => {
       await change("working", "#{!=:#{@soyer_state},working}");
       break;
     case "PreToolUse":
-      await change("attention", "1", promptCode(event, input));
-      break;
     case "PermissionRequest":
     case "Notification":
-      // One prompt can fire several of these.
-      await change("attention", "#{!=:#{@soyer_state},attention}", promptCode(event, input));
+      await change("attention", promptIsNew(event, input), promptCode(event, input));
       break;
     case "Stop":
     case "StopFailure":

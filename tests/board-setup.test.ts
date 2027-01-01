@@ -1,8 +1,10 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { boardCooks } from "../src/board.ts";
 import { removeBoard, setUpBoard } from "../src/board-setup.ts";
 import { quote } from "../src/render.ts";
+import { listPanes } from "../src/tmux.ts";
 import {
   alive,
   type Client,
@@ -71,6 +73,28 @@ test("the count has room beside a status line that fills its own", async () => {
   const other = fx.attachClient({ session: "two" });
   await shows(other, COUNT);
   expect(two).not.toBe(next.pane);
+});
+
+test("after a takeover in one session, its board leaves out the dead pane of the previous Soyer", async () => {
+  const fx = createFixture();
+  const old = await openOrchestrator(fx);
+  const client = fx.attachClient();
+  await shows(client, `0 ${COUNT}0 running`);
+  const next = await openOrchestrator(fx);
+  const look = (pane: string) =>
+    fx.tmux("display-message", "-p", "-t", pane, "#{window_name} #{pane_dead}");
+  expect([look(old.pane), look(next.pane)]).toEqual(["Previous Soyer 1", "Soyer 0"]);
+  const session = fx.tmux("display-message", "-p", "-t", next.pane, "#{session_id}");
+  expect(boardCooks(fx.repo, session, await listPanes(), Date.now() / 1000)).toEqual([]);
+
+  // Seen from the dead pane's own window, the count still follows and the key still works.
+  fx.tmux("select-window", "-t", old.pane);
+  const cook = await fx.openCook();
+  await fx.fire(cook.pane, "UserPromptSubmit", { prompt: "go" });
+  await shows(client, `0 ${COUNT}1 running`);
+  client.keys("C-b", "S");
+  await showsOnScreen(client, "Soyer: demo");
+  client.keys("q");
 });
 
 test("a takeover that still needs approval leaves the board where it is", async () => {

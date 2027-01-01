@@ -33,7 +33,7 @@ Out of scope: a count across several Soyers, sounds and notifications, and notic
 
 ## State Table
 
-The user approved this table on 2026-12-31, so ask before changing what counts. `cookStatus()` implements it row by row, and `tests/board-states.test.ts` has one case per row.
+The user approved this table on 2026-12-31, so ask before changing what counts. On 2027-01-01 the user decided that every new permission prompt counts again, also right after one that was visited and denied, in sessions opened by hand as in launched cooks. `cookStatus()` implements it row by row, and `tests/board-states.test.ts` has one case per row.
 
 - **Needs** counts as "need you" until seen. Once seen it counts as nothing, keeps its reason and is marked `seen`.
 - **Running** counts as "running". **Quiet** counts as nothing.
@@ -246,7 +246,8 @@ export function counts(cooks: BoardCook[]): { needs: number; running: number };
 | SessionStart: compact | unchanged |
 | UserPromptSubmit | `working` |
 | PreToolUse: AskUserQuestion | `attention`, `question` |
-| PermissionRequest, Notification | `attention`, with its code, unless it is already `attention` |
+| PermissionRequest, `Notification: elicitation_dialog` | `attention`, with its code and a new time, because nothing fires when the prompt before it was denied |
+| `Notification: permission_prompt`, PermissionRequest for AskUserQuestion | The same, unless it is already `attention`: they repeat a prompt that another event has reported |
 | PostToolUse, PostToolUseFailure | `working`, if it is not already |
 | Stop, StopFailure | `stopped` |
 
@@ -338,7 +339,7 @@ The segment is always this text, so Soyer can recognize it:
 | `tests/board-count.test.ts` | Each change in criterion 1, drawn in a real client, with no wait running |
 | `tests/board-setup.test.ts` | Status line only: the key's cases are added in phase 2 |
 
-Write each test first and see it fail. Keep each file under 100 seconds, because acceptance stops a command at 120.
+Write each test first and see it fail. Keep each file under 100 seconds, because acceptance stops a command at 120. Since 2027-01-01 the two full-suite checks may take 300.
 
 ### Manual Testing
 
