@@ -7,6 +7,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { constants } from "node:os";
 import { join } from "node:path";
 import { load, locate, MODELS, REASONING } from "./contract.ts";
 import { isLive } from "./cooks.ts";
@@ -36,6 +37,8 @@ export const isWritten = (form: Form) => form === "request" || form === "suggest
 
 /** A command that somebody typed after < may do real work first. */
 const COMMAND_LIMIT_MS = 10 * 60_000;
+/** How long that command may clean up once it is stopped. */
+const COMMAND_GRACE_S = 5;
 const COMMAND_FAILED = "SOYER_COMMAND_FAILED:";
 
 const folder = (root: string) => join(root, ".soyer", "tasks");
@@ -80,12 +83,12 @@ async function outputOf(root: string, command: string): Promise<string> {
     "prompt or command for the user to paste or run, reply with exactly that text, unchanged. Add " +
     "no introduction, code fence, notes or reminders. If the command does not exist, cannot be " +
     `completed, or has nothing to pass on, reply with only one line: ${COMMAND_FAILED} and the reason.`;
-  const { code, stdout, stderr, timedOut } = await run(
+  const { code, stdout, stderr, timedOut } = await runUntilStopped(
     [
       ...(["env", ...unset, "claude", "-p", "--no-session-persistence"] as [string, ...string[]]),
       ...["--append-system-prompt", rules, "--", command],
     ],
-    { cwd: root, timeoutMs: COMMAND_LIMIT_MS },
+    { cwd: root, timeoutMs: COMMAND_LIMIT_MS, graceS: COMMAND_GRACE_S, keepOutput: true },
   );
   const text = stdout.trim();
   if (timedOut)
@@ -101,6 +104,22 @@ async function outputOf(root: string, command: string): Promise<string> {
       `${command} gave no prompt: ${text.slice(failed + COMMAND_FAILED.length).trim()}`,
     );
   return text;
+}
+
+/** Runs a command that does not outlive this process, if that is told to stop. */
+async function runUntilStopped(...[argv, options]: Parameters<typeof run>) {
+  const controller = new AbortController();
+  const signals = ["SIGHUP", "SIGINT", "SIGTERM"] as const;
+  const stop = (signal: NodeJS.Signals) => {
+    controller.abort();
+    process.exit(128 + constants.signals[signal]);
+  };
+  for (const signal of signals) process.on(signal, stop);
+  try {
+    return await run(argv, { ...options, signal: controller.signal });
+  } finally {
+    for (const signal of signals) process.off(signal, stop);
+  }
 }
 
 /** The pane of the project's live Soyer, and the one that this runs in. */
@@ -177,6 +196,12 @@ function read(file: string): Record<string, unknown> | null {
   }
 }
 
+/**
+ * Claude Code cannot read a command of more than about 10,000 characters, and then asks the user to
+ * approve it. The rest is for the other lines of the call.
+ */
+const WRITTEN_LIMIT = 7000;
+
 const PROMPT_RULES = `The prompt:
 - States what the request asks for, and nothing that it does not ask for: no extra steps, advice, reporting or commit instructions.
 - Names the concrete path, branch, name or value for every reference to this conversation ("it", "phase 2", "the second option"). If a file defines the work, such as a spec, the prompt gives its path. Before the call, reread the prompt as someone who has seen nothing else, and fix any reference that they could not follow.
@@ -189,6 +214,7 @@ function renderText({ id, form, handoff, text }: Task): string {
   if (form === "suggested")
     return `They typed ^, which means: "Yes, a cook should do that." Find the command that you most recently suggested to the user in this conversation, before this message. If there is none, or it is unclear which one is meant, start nothing: say so, list the candidates and stop. Otherwise:
 - If it is a slash command, or claude with a prompt, the cook's prompt is that slash command, or the prompt that claude was to get. Copy it exactly and change nothing in it.
+- If it is /soyer:cook with a prompt, the cook's prompt is only what follows /soyer:cook and its options. Use what the options say for the lines below, where there is one.
 - Any other shell command is not work for a cook. Start nothing, and tell the user that /tmux:pane ^ runs it.`;
   const line = `----- ${id} -----`;
   const means =
@@ -274,7 +300,7 @@ ${end}
 ${
   written.length === 0
     ? ""
-    : `The ${written.join(" and the ")} may have several lines, and quotes and other special characters need no escaping. No line of ${written.length > 1 ? "them" : "it"} may be exactly ${end}, because a shell would run what follows.${written.length > 1 ? ` No line of the prompt may be exactly ${BRIEF_LINE}, because the brief would start there.` : ""}\n`
+    : `The ${written.join(" and the ")} may have several lines, and quotes and other special characters need no escaping. No line of ${written.length > 1 ? "them" : "it"} may be exactly ${end}, because a shell would run what follows. What you write there has at most ${WRITTEN_LIMIT} characters in all, because Claude Code cannot read a longer call. Put long material in a file and name its path.${written.length > 1 ? ` No line of the prompt may be exactly ${BRIEF_LINE}, because the brief would start there.` : ""}\n`
 }${
     name === undefined ? "" : `The user named the branch: ${name}. `
   }${flags ? `Soyer starts the cook with ${flags}, as the user asked. ` : ""}If it tells you to make the call again, do so. After any other failure, do not: tell the user what it says.

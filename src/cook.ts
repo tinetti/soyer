@@ -1,4 +1,4 @@
-import { rmSync, writeFileSync } from "node:fs";
+import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { runCheck } from "./checks.ts";
 import {
@@ -16,7 +16,7 @@ import {
 import { type WorkerEvent, writeEvent } from "./events.ts";
 import { freshBase, isBranchName, takenBy, worktrees } from "./git.ts";
 import { findPr, prCheck, type PrLookup } from "./github.ts";
-import { handoffFile, launchLeg, prepareWorktree } from "./launch.ts";
+import { handoffFile, launchLeg, prepareWorktree, worktreePath } from "./launch.ts";
 import { effortId } from "./names.ts";
 import { COMMAND, renderWait } from "./render.ts";
 import { quote } from "./shell.ts";
@@ -144,6 +144,10 @@ export async function cook(root: string, taskId: string, text: string): Promise<
   if ("effort" in task) throw new Error(await alreadyStarted(contract, task.effort, goOn));
 
   const choice = correctable(() => parseChoice(text, task));
+  if (/^\/soyer:cook(\s|$)/.test(choice.prompt ?? ""))
+    throw new Error(
+      `this cook would start another one. Give its prompt without /soyer:cook and its options. ${CORRECT}`,
+    );
   const branch = task.name ?? choice.branch;
   if (branch === undefined) throw new Error(`there is no branch: line; add one. ${CORRECT}`);
   const isUsers = task.name !== undefined;
@@ -239,6 +243,7 @@ export async function cook(root: string, taskId: string, text: string): Promise<
     ...started.notes,
     ...notes,
     ...(choice.prompt === undefined ? [] : renderPrompt(taskId, choice.prompt)),
+    ...(task.shortened ? renderPrompt(taskId, task.text, ", without the word claude") : []),
     ...(await renderNews(root, here)),
   ].join("\n");
 }
@@ -259,9 +264,9 @@ function saveHandoff(root: string, effort: string, brief?: string): void {
   }
 }
 
-/** Shows what the cook was told, if Claude wrote that, so that the user can see a mistake. */
-const renderPrompt = (id: string, prompt: string) => [
-  "The cook's prompt, between the two lines. It is for the cook, so do not act on it:",
+/** Shows what the cook was told, if that is not just what was typed, so that the user can see a mistake. */
+const renderPrompt = (id: string, prompt: string, note = "") => [
+  `The cook's prompt${note}, between the two lines. It is for the cook, so do not act on it:`,
   ...[`----- ${id} -----`, prompt, `----- ${id} -----`],
 ];
 
@@ -299,6 +304,8 @@ async function refuseName(
   const taken = (by: string) => nameTaken(branch, by, isUsers);
   const effort = effortTaking(contract, branch);
   if (effort) throw taken(`the effort ${effort.id}`);
+  const folder = worktreePath(root, effortId(branch));
+  if (isInUse(folder)) throw taken(`the folder ${folder}`);
   const other = await takenBy(root, branch).catch((error) => {
     throw new Error(`cannot tell which names are taken: ${reasonOf(error)}. ${RETYPE}`, {
       cause: error,
@@ -309,6 +316,15 @@ async function refuseName(
   if (typeof lookup.pr === "object")
     throw taken(`PR #${lookup.pr.number}, which is ${lookup.pr.state.toLowerCase()}`);
   return lookup;
+}
+
+/** Whether git could not put a worktree here. */
+function isInUse(folder: string): boolean {
+  try {
+    return readdirSync(folder).length > 0;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ENOENT";
+  }
 }
 
 interface Started {
@@ -345,6 +361,24 @@ async function launch(
   const leg = effort.legs[0]!;
   const passes =
     !!check && (await runCheck({ ...leg, check }, worktree, TRIAL_LIMIT_MS)).kind === "pass";
+  // Soyer may have launched it during the trial. That cook was told the check in the plan.
+  const running = (await listPanes()).find(
+    (pane) => pane.root === root && pane.effort === effort.id && !pane.dead,
+  );
+  if (running) {
+    const plan = (await load(path)).efforts.find(({ id }) => id === effort.id);
+    const current = plan?.legs.find(({ id }) => id === running.leg)?.check ?? leg.check;
+    return {
+      pane: running.id,
+      text: `Soyer launched it already, in pane ${running.id}`,
+      worktree,
+      notes: [
+        ...(check && hasGitHub ? [`The check that you gave is not used: ${check}`] : []),
+        `Check: ${current}`,
+        ...warnings,
+      ],
+    };
+  }
   const expected = check && !passes ? check : leg.check;
   const latest = await settleCheck(path, effort, expected);
   const saved = latest.effort.legs[latest.number - 1]!.check;

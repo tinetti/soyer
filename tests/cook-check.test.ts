@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readEvents } from "../src/events.ts";
 import { prCheck } from "../src/github.ts";
 import { readProgress, refreshProgress } from "../src/progress.ts";
 import { choice, efforts, launchedPane, project, start, state, type } from "./helpers/cook.ts";
@@ -82,6 +83,30 @@ test.each([
   const legs = [{ ...changed.legs[0]!, check: theirs ?? ours }];
   expect(efforts(fx)).toEqual([{ ...changed, legs }]);
   expect(await brief(fx)).toContain("changed too");
+});
+
+test("a cook that Soyer launches during the trial is reported, and its check stays", async () => {
+  const { fx, soyer } = await project();
+  const { pane } = await fx.openCook();
+  const go = join(fx.root, "go");
+  const given = `until test -f '${go}'; do sleep 0.1; done; false`;
+  const id = type(fx, pane, "fix it");
+  const running = fx.background(["cook", id], { pane, input: check(`check: ${given}`) });
+  await until("the worktree is there", () =>
+    existsSync(join(fx.repo, ".worktrees", "fix-it", ".git")),
+  );
+  const launched = launchedPane(fx.cli(["launch", "fix-it"], { pane: soyer }).stdout);
+  writeFileSync(go, "");
+
+  const { code, stdout } = await running.done;
+  expect(code).toBe(0);
+  expect(stdout).toContain(`launched it already, in pane ${launched}`);
+  expect(stdout).toContain("is not used");
+  expect(savedCheck(fx)).toBe(prCheck("fix/it"));
+  expect(await fx.workers(1)).toHaveLength(1);
+  const [event] = readEvents(fx.repo).map(({ event }) => event);
+  expect(event).toMatchObject({ kind: "started", effort: "fix-it", pane: launched });
+  expect(event).not.toHaveProperty("retry");
 });
 
 describe("without GitHub", () => {

@@ -68,6 +68,9 @@ export async function start(
   return lines.join("\n");
 }
 
+/** Where an effort's worktree is created. */
+export const worktreePath = (root: string, effort: string) => join(root, ".worktrees", effort);
+
 /** Creates an effort's worktree. A new branch starts from `base`, or else from a fresh one. */
 export async function prepareWorktree(
   root: string,
@@ -75,7 +78,7 @@ export async function prepareWorktree(
   { effort, pr }: EffortView,
   base?: string,
 ): Promise<{ path: string; warnings: string[] }> {
-  const path = join(root, ".worktrees", effort.id);
+  const path = worktreePath(root, effort.id);
   await ignoreWorktrees(root);
   await addWorktree(root, path, effort.branch, base);
   const warnings = overlapWarnings(view, effort.id);

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { MODELS, REASONING } from "./contract.ts";
 
 /**
@@ -13,6 +14,8 @@ export interface Request {
   handoff: boolean;
   /** What follows the options, as typed. Empty for "suggested". */
   text: string;
+  /** Whether the word claude was left out of the text. */
+  shortened?: true;
   /** The branch. */
   name?: string;
   focus: boolean;
@@ -20,8 +23,14 @@ export interface Request {
   reasoning?: (typeof REASONING)[number];
 }
 
-/** Whether Claude Code would run this prompt as a command. A second slash means a path. */
-export const isSlashCommand = (prompt: string) => /^\/[\w:-]+(\s|$)/.test(prompt);
+/** Whether Claude Code would run this prompt as a command, and not see a path such as /tmp in it. */
+export function isSlashCommand(prompt: string): boolean {
+  const [word] = /^\/[\w:-]+(?=\s|$)/.exec(prompt) ?? [];
+  return word !== undefined && !existsSync(word);
+}
+
+/** Whether a word that starts with < is a tag, such as <Header>, and not a request. */
+const isTag = (word: string) => /^<[^\s<>]+>/.test(word);
 
 const USAGE =
   "usage: /soyer:cook [--low|--medium|--high|--xhigh|--max] [--opus|--sonnet|--haiku|--fable] " +
@@ -70,14 +79,14 @@ export function parseRequest(raw: string): Request {
     else if (word === "^" && !after) {
       if (handoff) throw new Error("--handoff cannot be combined with ^; leave one of them out");
       return request("suggested", "");
-    } else if (word.startsWith("<")) {
+    } else if (word.startsWith("<") && !isTag(word)) {
       const text = rest.slice(1).trimStart();
       if (!text) throw new Error("< needs text after it: what the cook should do");
       return request(isSlashCommand(text) ? "command" : "request", text);
     } else {
       const text = unquote(word === "claude" ? withoutClaude(after) : rest);
       if (!text) break;
-      return request("prompt", text);
+      return { ...request("prompt", text), ...(word === "claude" && { shortened: true }) };
     }
     rest = after;
   }

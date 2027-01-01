@@ -270,3 +270,10 @@ test("a plan may say which model and reasoning a leg gets, but not another one",
   expect(apply({ model: "opus", reasoning: "max" }).code).toBe(0);
   expect(efforts(fx)[0]!.legs[0]).toMatchObject({ model: "opus", reasoning: "max" });
 });
+
+test("the reply shows a prompt that is not all of what was typed", async () => {
+  const { fx, soyer } = await project();
+  const { stdout } = start(fx, soyer, "claude crashes on resume", choice("fix/it"));
+  expect(stdout).toContain("without the word claude");
+  expect(stdout).toContain("\ncrashes on resume\n");
+});

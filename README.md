@@ -87,7 +87,8 @@ Options come first. The first other word starts the prompt, and everything from 
 | `--opus fix it`          | `fix it`, with Opus                                                                     |
 | `fix it --opus`          | `fix it --opus`                                                                         |
 | `'fix it'` or `"fix it"` | `fix it`. Double quotes stay if there is a `"`, a backtick, a `$` or a `\` between them |
-| `claude fix it`          | `fix it`                                                                                |
+| `<Header> is too wide`   | `<Header> is too wide`, because a tag is not a request                                  |
+| `claude fix it`          | `fix it`, and the reply shows that                                                      |
 | `< do the second option` | What Claude writes from this request and your conversation                              |
 | `< /command`             | The output of that command                                                              |
 | `^`                      | The command that Claude suggested last                                                  |
@@ -95,7 +96,7 @@ Options come first. The first other word starts the prompt, and everything from 
 `<` with a request, `^` and `--handoff` use the conversation that you type them in. `< /command` cannot see it:
 
 - **`<` with a request.** The cook cannot see your conversation, so Claude writes a prompt that names what "it" or "the second option" is. If Claude cannot tell, it asks you and starts nothing. The reply shows the prompt.
-- **`< /command`.** The command really runs, in a Claude session of its own in the main checkout, so it can change files there. It cannot ask for a permission, and fails if it needs one. Nothing is saved until it ends, and it gets at most 10 minutes. Claude Code may stop waiting for a command that takes over two.
+- **`< /command`.** The command really runs, in a Claude session of its own in the main checkout, so it can change files there. It cannot ask for a permission, and fails if it needs one. Nothing is saved until it ends, and it gets at most 10 minutes. If you stop `/soyer:cook`, it is stopped too. Claude Code may stop waiting for a command that takes over two.
 - **`^`.** This is for a slash command, or `claude` with a prompt. It takes the model and reasoning from the suggestion too, unless you give your own. For any other shell command, use `/tmux:pane ^`.
 - **`--handoff`.** It goes with a prompt, `<` or `< /command`, but not with `^`. The brief has the goal, paths, decisions and pitfalls from your conversation. The cook gets it with its own brief, also when it is relaunched, and it is kept in `.soyer/handoffs/`.
 
@@ -104,7 +105,7 @@ If the prompt is a slash command, such as `/goal the tests pass`, the cook runs 
 If Claude asks you something first, Claude Code may ask you to approve the call that starts the cook after you answer.
 
 - **The check.** If Claude finds a command that shows when this work is done, and that fails in the new worktree, that is the leg's check. Otherwise the leg is done once its branch has a pull request that is open or merged. Without a working `gh`, you have to say how to tell that the work is done.
-- The name is taken if an effort, a branch here or on `origin`, or a pull request has it, or if git could not have both, such as `feat` and `feat/x`.
+- The name is taken if an effort, a branch here or on `origin`, a pull request or a folder in `.worktrees/` has it, or if git could not have both, such as `feat` and `feat/x`.
 - If the worktree or the cook cannot be started, the effort stays in the plan, and the reply says how to go on.
 
 It differs from `/tmux:pane` in a few ways:
@@ -114,6 +115,8 @@ It differs from `/tmux:pane` in a few ways:
 - No shell reads your text, not even the value of `--name`.
 - A `/command` directly after `/soyer:cook` does not work, because Claude Code runs it separately. Put a flag between them, as in `/soyer:cook --opus /command`, or type `/soyer:cook < run /command`.
 - Type `/soyer:cook` yourself. Claude Code does not run it as a command if you paste it along with a text of several lines. Pasting the text after it is fine.
+
+Your text can have about 9,000 characters. Claude Code cannot read a longer command, and stops with `Parser aborted` before Soyer sees it. Put a long spec or log in a file and refer to that. What Claude writes, which is the prompt for `<` and `^` and the brief, is kept under 7,000 characters for the same reason.
 
 Claude Code changes three things before Soyer sees your text. `!` directly before a backtick gets a backslash and a space, `${CLAUDE_PLUGIN_ROOT}` is filled in, and three backticks cut the text short, which is an error. Put such text in a file and refer to that. Never use a line that is exactly `SOYER_COOK_ARGS_END_5c1e8b`: it ends the text, and a shell would run what follows.
 

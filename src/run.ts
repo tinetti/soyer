@@ -15,6 +15,8 @@ export interface RunOptions {
    * process, and writing to that could end the clean-up.
    */
   graceS?: number;
+  /** Keeps the output even so. */
+  keepOutput?: boolean;
 }
 
 export interface RunResult {
@@ -37,11 +39,12 @@ kill -s KILL -- "-$1" 2>/dev/null`;
 /** Runs a command in its own process group with stdin closed. Never throws. */
 export function run(argv: [string, ...string[]], options: RunOptions = {}): Promise<RunResult> {
   const { cwd, timeoutMs = 10_000, tailBytes, killLeftovers = false, signal, graceS } = options;
+  const { keepOutput = graceS === undefined } = options;
   if (signal?.aborted)
     return Promise.resolve({ code: -1, stdout: "", stderr: "", timedOut: false });
   return new Promise((resolve) => {
     const [command, ...args] = argv;
-    const output = graceS === undefined ? "pipe" : "ignore";
+    const output = keepOutput ? "pipe" : "ignore";
     const child = spawn(command, args, {
       cwd,
       env: process.env,

@@ -98,7 +98,17 @@ test.each(["/etc/hosts is wrong", " /goal x", "do /goal x"])(
 test("a second slash in the first word means a path", () => {
   for (const command of ["/goal", "/goal x", "/a:b-c_d", "/goal\nmore"])
     expect(isSlashCommand(command)).toBe(true);
-  for (const other of ["/etc/hosts", "/", "/ x", "goal", " /goal", "/goal, then", ""])
+  for (const other of [
+    "/etc/hosts",
+    "/",
+    "/ x",
+    "goal",
+    " /goal",
+    "/goal, then",
+    "",
+    "/tmp is full",
+    "/usr",
+  ])
     expect(isSlashCommand(other)).toBe(false);
 });
 

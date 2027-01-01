@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from "node:path";
 import { ASKING, COMMAND } from "../src/render.ts";
 import { choice, efforts, project, start, state, taskId, type, typed } from "./helpers/cook.ts";
-import { closeAll, type Fixture, TEST_TIMEOUT } from "./helpers/fixture.ts";
+import { closeAll, type Fixture, TEST_TIMEOUT, until } from "./helpers/fixture.ts";
 
 setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
@@ -284,4 +284,45 @@ describe("< /command", () => {
     expect(told(fx, pane, "< /next")).toContain("Run /soyer:soyer");
     expect(fx.printed()).toBeNull();
   });
+});
+
+test("a stopped `< /command` does not go on", async () => {
+  const { fx, soyer } = await project();
+  const [began, ended, cleaned] = ["began", "ended", "cleaned"].map((name) => join(fx.root, name));
+  const stub = `#!/bin/sh
+trap "touch '${cleaned}'; exit 1" TERM
+touch '${began}'
+i=0
+while [ $i -lt 30 ]; do sleep 0.1; i=$((i + 1)); done
+touch '${ended}'
+echo hi
+`;
+  writeFileSync(join(fx.root, "bin", "claude"), stub);
+  const running = fx.background(["task"], { pane: soyer, input: typed("< /next") });
+  await until("the command runs", () => existsSync(began!));
+  process.kill(running.pid, "SIGTERM");
+  expect((await running.done).code).toBe(143);
+  await until("the command cleans up", () => existsSync(cleaned!));
+  await Bun.sleep(3500);
+  expect(existsSync(ended!)).toBe(false);
+});
+
+test("the instructions limit what Claude writes, in characters", async () => {
+  const { fx, soyer } = await project();
+  const limit = "at most 7000 characters";
+  for (const text of ["< do it", "--handoff fix it", "--handoff < do it", "^"])
+    expect(told(fx, soyer, text)).toContain(limit);
+  expect(told(fx, soyer, "fix it")).not.toContain(limit);
+});
+
+test("a cook does not start with /soyer:cook", async () => {
+  const { fx, soyer } = await project();
+  expect(told(fx, soyer, "^")).toContain("If it is /soyer:cook");
+  const id = type(fx, soyer, "^");
+  const before = state(fx);
+  const input = written(PROMPT, "/soyer:cook --opus fix it");
+  const { code, stderr } = fx.cli(["cook", id], { pane: soyer, input });
+  expect(code).toBe(1);
+  expect(stderr).toContain("without /soyer:cook and its options");
+  expect(state(fx)).toEqual(before);
 });

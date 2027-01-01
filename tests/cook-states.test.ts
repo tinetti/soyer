@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { readEvents } from "../src/events.ts";
 import { prCheck } from "../src/github.ts";
 import { renderEvent } from "../src/render.ts";
@@ -206,16 +206,17 @@ describe("after a failure since the save", () => {
   test.each(Object.keys(panes))("of the worktree, from %s", async (kind) => {
     const { fx, soyer } = await project(effort("feat/a"));
     const pane = await panes[kind]!(fx, soyer);
-    const inTheWay = join(fx.repo, ".worktrees", "fix-it");
-    mkdirSync(inTheWay, { recursive: true });
-    writeFileSync(join(inTheWay, "file"), "");
+    // As a git that was killed leaves it, so the branch cannot be created.
+    const lock = join(fx.repo, ".git", "refs", "heads", "fix", "it.lock");
+    mkdirSync(dirname(lock), { recursive: true });
+    writeFileSync(lock, "");
     const reply = start(fx, pane, "fix it", choice("fix/it", "check: true"));
     expect(reply).toMatchObject({ code: 1, stdout: "" });
     expectGuidance(fx, reply.stderr, pane, soyer, "start");
     // Not the one that Claude gave, which passes already.
     expect(efforts(fx).at(-1)!.legs[0]!.check).toBe(prCheck("fix/it"));
 
-    rmSync(inTheWay, { recursive: true });
+    rmSync(lock);
     expect(fx.cli(["start", "fix-it"], { pane: soyer })).toMatchObject({ code: 0, stderr: "" });
   });
 
@@ -383,4 +384,20 @@ test("tasks go after a day", async () => {
   const recent = type(fx, soyer, "two");
   const latest = type(fx, soyer, "three");
   expect(readdirSync(folder).sort()).toEqual([`${recent}.json`, `${latest}.json`].sort());
+});
+
+test("a folder that is in use takes the name, and an empty one does not", async () => {
+  const { fx, soyer } = await project();
+  const folder = join(fx.repo, ".worktrees", "fix-it");
+  fx.git(["worktree", "add", "-q", "-b", "fix-it", folder]);
+  const id = type(fx, soyer, "fix it");
+  const before = state(fx);
+  const { code, stderr } = fx.cli(["cook", id], { pane: soyer, input: choice("fix/it") });
+  expect(code).toBe(1);
+  expect(stderr).toContain(`the name fix/it is taken by the folder ${folder}`);
+  expect(stderr).toContain("Pick another branch and make the call again");
+  expect(state(fx)).toEqual(before);
+
+  mkdirSync(join(fx.repo, ".worktrees", "fix-other"));
+  expect(fx.cli(["cook", id], { pane: soyer, input: choice("fix/other") }).code).toBe(0);
 });
