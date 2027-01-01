@@ -2,6 +2,7 @@
   "name": "soyer",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "test": "bun test --parallel=4",

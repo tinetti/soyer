@@ -194,3 +194,7 @@ just release 0.4.0    # or major, minor or patch
 ```
 
 It runs every check, opens a PR that changes the version and merges it, then tags it and publishes a GitHub release. A `feat` or a breaking change (`!`) makes a minor version, and anything else a patch. [tinetti/claude-plugins](https://github.com/tinetti/claude-plugins) lists Soyer without a version, so it needs no change.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
