@@ -1,3 +1,4 @@
+import type { NeedCode } from "./board.ts";
 import { CHECK_LIMIT_MS } from "./checks.ts";
 import type { Contract, Effort } from "./contract.ts";
 import { type WorkerEvent, writeEvent } from "./events.ts";
@@ -121,10 +122,10 @@ export async function settleLead(job: LeadTurn): Promise<void> {
   const store = (kind: WorkerEvent["kind"], detail?: string) =>
     writeEvent(root, { kind, effort, leg: "", lead: true, pane, ...(detail && { detail }) });
 
-  const { state, problem } = await judge(root, effort);
+  const { state, code, problem } = await judge(root, effort);
   let outcome: Outcome;
   try {
-    outcome = await endTurn(job, state);
+    outcome = await endTurn(job, state, code);
   } catch (error) {
     // The lead may have gone on since, so this must not say that the effort is done.
     store("needs-attention", `its pane could not be updated (${message(error)})`);
@@ -138,7 +139,7 @@ export async function settleLead(job: LeadTurn): Promise<void> {
 async function judge(
   root: string,
   id: string,
-): Promise<{ state: "done" | "idle" | "attention"; problem?: string }> {
+): Promise<{ state: "done" | "idle" | "attention"; code?: NeedCode; problem?: string }> {
   const deadline = Date.now() + WAIT_GRACE_MS;
   try {
     const view = await deriveState(root, { checkBudgetMs: CHECK_LIMIT_MS, only: id });
@@ -147,6 +148,7 @@ async function judge(
       if (Date.now() >= deadline)
         return {
           state: "attention",
+          code: "no-wait",
           problem: "not every leg is done, and it has no wait running that would wake it",
         };
       await Bun.sleep(200);
@@ -155,6 +157,7 @@ async function judge(
   } catch (error) {
     return {
       state: "attention",
+      code: "lost",
       problem: `Soyer could not work out how its effort stands: ${message(error)}`,
     };
   }

@@ -15,6 +15,7 @@ import {
   openOrchestrator,
   TEST_TIMEOUT,
 } from "./helpers/fixture.ts";
+import { pane as makePane } from "./helpers/pane.ts";
 
 setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
@@ -506,14 +507,8 @@ test("a window linked into two tmux sessions is handled once", async () => {
 });
 
 describe("the decision", () => {
-  const pane = (id: string, windowId: string, values: Partial<Pane> = {}): Pane => ({
-    ...{ id, windowId, session: "0", window: windowId, dead: false, role: "", root: "" },
-    ...{ effort: "", leg: "", state: "", attempt: "", windowRoot: "", windowEffort: "" },
-    ...{ windowCooks: "", turn: "", startedAt: "", settling: "", reported: "", pid: 1 },
-    ...{ number: "", cook: "", told: "", toldWho: "", news: "" },
-    ...{ orchestrator: "", follows: "" },
-    ...values,
-  });
+  const pane = (id: string, windowId: string, values: Partial<Pane> = {}): Pane =>
+    makePane(id, { windowId, window: windowId, ...values });
   const soyer = pane("%0", "@0", { role: "orchestrator", root: "/p" });
   const ours = { windowRoot: "/p", windowEffort: "a" };
   const theirs = { windowRoot: "/q", windowEffort: "x" };

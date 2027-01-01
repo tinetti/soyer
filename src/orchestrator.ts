@@ -1,17 +1,19 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { setUpBoard } from "./board-setup.ts";
 import { load, locate, refuseTracked, save } from "./contract.ts";
 import { cookTree, holderRuns, isLaunched, isLive, panesIn, sessionsOf, unique } from "./cooks.ts";
 import { readEvents } from "./events.ts";
 import { checkPrereqs } from "./prereqs.ts";
 import { claudeAbove, claudesIn, isClaude, processes, type ProcessTable } from "./processes.ts";
-import { COMMAND, orchestratorTitle, renderRebrief } from "./render.ts";
+import { COMMAND, renderRebrief } from "./render.ts";
 import { deriveState } from "./state.ts";
 import {
   isOrchestrator,
   listPanes,
   NEWS_COMMAND,
   ownPane,
+  PREVIOUS_WINDOW,
   type Pane,
   ROLE_TAGS,
   tagCommands,
@@ -80,13 +82,13 @@ export async function takeOver(
     warnings.push(...(await abandoned(projects, held)));
   }
   await nameWindows(own, rivals);
+  warnings.push(...(await setUpBoard(id, root)));
 
   const [view, cooks] = await Promise.all([deriveState(root, { checkBudgetMs }), cookTree(root)]);
   view.warnings.unshift(...warnings);
   return [
     ...(rivals.length > 0 ? [rivals.map(replaced).join("\n")] : []),
     renderRebrief(view, readEvents(root), await isWaiting(root), cooks),
-    `/rename ${orchestratorTitle(basename(root))}`,
   ].join("\n\n");
 }
 
@@ -270,11 +272,16 @@ async function abandoned(projects: Set<string>, held: string): Promise<string[]>
 async function nameWindows(own: Pane, rivals: Rival[]): Promise<void> {
   await tmux("rename-window", "-t", own.id, WINDOW);
   await tmux("set-option", "-w", "-t", own.id, "automatic-rename", "off");
-  for (const { pane } of rivals)
-    if (pane.window === WINDOW && pane.windowId !== own.windowId)
-      await ifThere(pane.id, () =>
-        tmux("set-option", "-w", "-t", pane.id, "automatic-rename", "on"),
-      );
+  for (const { pane, pid } of rivals) {
+    if (pane.window !== WINDOW || pane.windowId === own.windowId) continue;
+    // By itself, tmux would name it after the folder of its pane, and a dead pane has none.
+    const isDead = pane.dead || pane.pid === pid;
+    await ifThere(pane.id, () =>
+      isDead
+        ? tmux("rename-window", "-t", pane.id, PREVIOUS_WINDOW)
+        : tmux("set-option", "-w", "-t", pane.id, "automatic-rename", "on"),
+    );
+  }
 }
 
 const replaced = ({ pane, pid }: Rival) =>

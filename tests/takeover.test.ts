@@ -48,7 +48,7 @@ for (const [how, shell] of [
     expect(first).toContain(`pane ${old.pane} in window Soyer`);
     expect(first).toContain("claude --resume");
     expect(text).toContain("You are Soyer");
-    expect(text).toEndWith("/rename Soyer (demo)\n");
+    expect(text).not.toContain("/rename");
   });
 
 test("replaces both the project's orchestrator elsewhere and the session's own", async () => {
@@ -146,6 +146,24 @@ test("the window name moves along, also between panes of one window", async () =
   expect(show(fx, beside, "#{window_name}")).toBe("Soyer");
   expect(naming(beside)).toBe("off");
   expect(alive(own.pid)).toBe(false);
+});
+
+test("the window of a Soyer whose pane is dead says so, until the next Soyer is there", async () => {
+  const fx = createFixture();
+  fx.tmux("set-option", "-g", "automatic-rename", "on");
+  const old = await openOrchestrator(fx);
+  const own = await openOrchestrator(fx);
+  expect(show(fx, old.pane, "#{pane_dead}")).toBe("1");
+  const name = () => show(fx, old.pane, "#{window_name}");
+  expect(name()).toBe("Previous Soyer");
+  // tmux names a window after its pane's folder, and a dead pane has none.
+  await Bun.sleep(1000);
+  expect(name()).toBe("Previous Soyer");
+  expect(show(fx, own.pane, "#{window_name}")).toBe("Soyer");
+  fx.tmux("respawn-pane", "-t", old.pane, "sh");
+  await openOrchestrator(fx, { pane: old.pane });
+  expect(name()).toBe("Soyer");
+  expect(show(fx, own.pane, "#{window_name}")).toBe("Previous Soyer");
 });
 
 test("warns about a project whose cooks are left without an orchestrator", async () => {

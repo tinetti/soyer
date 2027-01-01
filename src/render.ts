@@ -14,11 +14,17 @@ import {
 export const quote = (path: string) =>
   /^[\w@%+=:,./-]+$/.test(path) ? path : `'${path.replaceAll("'", `'\\''`)}'`;
 
-/** How to run Soyer from a shell. The options keep bun from using the project's own settings. */
-export const COMMAND =
-  `bun --config=${quote(join(import.meta.dir, "..", "bunfig.toml"))} ` +
+/** The options keep bun from using the project's own settings. */
+const ARGUMENTS =
+  `--config=${quote(join(import.meta.dir, "..", "bunfig.toml"))} ` +
   `--tsconfig-override=${quote(join(import.meta.dir, "..", "tsconfig.json"))} ` +
   quote(join(import.meta.dir, "cli.ts"));
+
+/** How to run Soyer from a shell. */
+export const COMMAND = `bun ${ARGUMENTS}`;
+
+/** The same for tmux, whose server may have another PATH. */
+export const BOARD_COMMAND = `${quote(process.execPath)} ${ARGUMENTS}`;
 
 /** Whether a prompt is the command that makes its session the orchestrator. */
 export const isTakeover = (prompt: unknown) => /^\/soyer:soyer(\s|$)/.test(String(prompt));
@@ -31,6 +37,15 @@ export const ASKING =
   "a file or an earlier decision instead of only naming it. Ask only what you cannot settle yourself.";
 
 export const orchestratorTitle = (project: string) => `Soyer (${project})`;
+
+const PREVIOUS = "Previous ";
+
+/** What to call a session that kept the title of an orchestrator, or null if it has another. */
+export const previousTitle = (title: string) =>
+  /^Soyer \(.+\)$/.test(title) ? PREVIOUS + title : null;
+
+export const isPreviousTitle = (title: string) =>
+  title.startsWith(PREVIOUS) && previousTitle(title.slice(PREVIOUS.length)) !== null;
 
 export function renderRole(): string {
   return `You are Soyer, the orchestrator of this project. You direct and remember; cooks do the work.

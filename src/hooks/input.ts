@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
+import type { NeedCode } from "../board.ts";
 import { locate } from "../contract.ts";
 import { holderRuns } from "../cooks.ts";
-import { claudeAbove, processes, type ProcessTable } from "../processes.ts";
+import { claudeAbove, exists, processes, type ProcessTable } from "../processes.ts";
 import { inheritRole, isLead, listPanes, ownPane, type Pane } from "../tmux.ts";
 
 /** Answers a hook event. A failure is one line on stderr, never a failed hook. */
@@ -81,11 +82,19 @@ export async function orchestratedRoot(input: Record<string, unknown>): Promise<
   return place.root;
 }
 
-/** Whether a process exists, for when ps cannot say. */
-function exists(pid: number): boolean {
-  try {
-    return pid > 0 && process.kill(pid, 0);
-  } catch {
-    return false;
-  }
+/** What a session asks the user for, in an event that says it shows a prompt. */
+export function promptCode(event: string, input: Record<string, unknown>): NeedCode {
+  if (event === "Notification")
+    return input.notification_type === "elicitation_dialog" ? "dialog" : "permission";
+  return input.tool_name === "AskUserQuestion" ? "question" : "permission";
 }
+
+/**
+ * When such an event is news. One prompt can fire several of them, and only the first is. The state
+ * alone can't tell them from a new prompt, because nothing may fire when the user denies one.
+ */
+export const promptIsNew = (event: string, input: Record<string, unknown>): string =>
+  input.notification_type === "permission_prompt" ||
+  (event === "PermissionRequest" && input.tool_name === "AskUserQuestion")
+    ? "#{!=:#{@soyer_state},attention}"
+    : "1";

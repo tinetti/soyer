@@ -1,0 +1,346 @@
+{
+  "projectName": "Soyer Board",
+  "slug": "soyer-board",
+  "date": "2026-12-31",
+  "status": "Approved",
+  "gates": {
+    "dimensions": [
+      {
+        "key": "problem",
+        "label": "Problem Clarity",
+        "status": "ready",
+        "evidence": "The user confirmed that both have happened: workers sat waiting or stopped unnoticed, and they lost track of which efforts and legs were done, running or to come."
+      },
+      {
+        "key": "goals",
+        "label": "Goal Definition",
+        "status": "ready",
+        "evidence": "Each goal names an observable change with a limit, such as a count that is right within 5 seconds and a popup that opens within 1 second."
+      },
+      {
+        "key": "criteria",
+        "label": "Success Criteria",
+        "status": "ready",
+        "evidence": "Every goal has a test command, and two trials with real Claude sessions are named as judgment calls."
+      },
+      {
+        "key": "scope",
+        "label": "Scope Boundaries",
+        "status": "ready",
+        "evidence": "The user put the board before multi-repo plans, limited it to one Soyer's tmux session, and left HTML for later."
+      },
+      {
+        "key": "consistency",
+        "label": "Consistency",
+        "status": "ready",
+        "evidence": "The last conflict, whether a plain stop counts, was settled: it counts until the user visits the pane or prompts it."
+      }
+    ]
+  },
+  "problem": [
+    "A developer runs several Claude Code sessions in tmux, some launched by Soyer and some opened by hand. Sessions have waited on a question, or stopped, without the developer noticing until later.",
+    "They have also lost the big picture: which efforts and legs are done, running or still to come. /soyer:status answers only when asked, takes a model turn, and leaves out legs that have no pane."
+  ],
+  "goals": [
+    "While the user is anywhere in a Soyer's tmux session, its status line shows how many cooks need them and how many are running, and is right within 5 seconds of a change that Soyer can see, without a model turn.",
+    "Every cook that needs the user shows why and for how long, including cooks that exited, never started or were opened by hand.",
+    "From any window of that tmux session, prefix then S opens the board within 1 second, and Enter goes to the selected cook's pane.",
+    "The board shows every effort and leg of the plan, in plan order, without waiting for checks or GitHub, and opening it refreshes what is out of date."
+  ],
+  "successCriteria": [
+    {
+      "criterion": "With no wait running, an attached client shows the right needs-you and running counts within 5 seconds of each of these: a cook starts, asks a question, asks for permission, fails its check, passes it, exits or has its pane killed; a hand-opened session stops; a pane that needs the user is visited; and a start passes its 20-second limit",
+      "check": {
+        "cmd": "bun test ./tests/board-count.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "Every combination in the state table of spec-phase-1.md (leg cook, lead or hand-opened; tag; live or dead pane; settling; overdue; visited or not) gives the listed state, reason and count",
+      "check": {
+        "cmd": "bun test ./tests/board-states.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "A session opened by hand gets working, needs-you and stopped states from the registered hooks; subagents and nested claude processes change nothing; what needs the user counts until its pane is visited or the session moves on, and a pane in view when it stops counts as visited",
+      "check": {
+        "cmd": "bun test ./tests/board-hand-opened.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "Taking over adds the count to that session's status line, visible in an attached client even when the existing status-right fills its length; other sessions' status lines and the config file stay as they are; prefix S is bound only if it is free or already Soyer's, and in a session without a Soyer it only says so; a second Soyer on the same server works; repeating the setup adds nothing, and a takeover from another tmux session restores the old one",
+      "check": {
+        "cmd": "bun test ./tests/board-setup.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "From a window other than Soyer, in an unrelated directory, prefix S opens the popup within 1 second with cooks that need the user first, each with its reason and the time since it began, which a refresh does not reset; Enter moves the client that opened it, and no other, to the chosen pane; Escape closes it; a pane that has gone gives a message; 60 rows scroll on a 24-row terminal",
+      "check": {
+        "cmd": "bun test ./tests/board-popup.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "The popup shows every effort and leg in plan order from saved results while a check and gh are still running, with the age of the results; a merged effort is one line; if a refresh fails, the last results stay and the reason is shown",
+      "check": {
+        "cmd": "bun test ./tests/board-plan.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "The check that runs when a cook stops saves its result and is not run twice; opening the popup re-runs a check only if its commit or command has changed, and the refresh key re-runs the current one; no check runs while that effort has a working cook; PRs are looked up on opening and on refresh; deleting the saved results loses nothing but time",
+      "check": {
+        "cmd": "bun test ./tests/progress.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "Types, lint and formatting pass",
+      "check": {
+        "cmd": "bun run typecheck && bun run lint && bun run format:check",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "The whole test suite passes, first half. Each half may take 300 seconds since 2027-01-01, not the 120 that verify.mjs allows",
+      "check": {
+        "cmd": "bun test --parallel=4 --shard=1/2",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "The whole test suite passes, second half. Each half may take 300 seconds since 2027-01-01, not the 120 that verify.mjs allows",
+      "check": {
+        "cmd": "bun test --parallel=4 --shard=2/2",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "With real Claude sessions: a launched cook and a hand-opened one each raise the count when they ask a question; approving, denying and interrupting each leave the needs-you count right once the pane has been visited; the popup opens over a busy Claude session, and Enter reaches each one",
+      "check": {
+        "judgment": "The user runs it in their own tmux setup and confirms each result"
+      }
+    },
+    {
+      "criterion": "With a real plan of at least two efforts, the popup agrees with /soyer:status and the user can say what is done, running and to come from it alone",
+      "check": {
+        "judgment": "The user compares the two on real work"
+      }
+    }
+  ],
+  "scope": {
+    "mvp": [
+      {
+        "item": "A count in the status line of the Soyer's tmux session",
+        "reason": "The user missed stuck sessions while looking at other windows; the running count comes from the same states and tells a quiet count from a finished one"
+      },
+      {
+        "item": "A reason and a start time stored with each needs-you state",
+        "reason": "Today the reason is lost once a wait reports it"
+      },
+      {
+        "item": "States for sessions opened by hand",
+        "reason": "The user chose to count them, and they can get stuck as easily"
+      },
+      {
+        "item": "Anything that needs the user stops counting once they visit its pane, and stays in the popup as seen",
+        "reason": "Claude Code reports nothing when a prompt is approved or denied, so without this the count would stay wrong"
+      },
+      {
+        "item": "A popup that lists cooks, those needing the user first, and jumps to one",
+        "reason": "Turns noticing into acting with three keys"
+      },
+      {
+        "item": "Soyer sets up the count and the key when it becomes the orchestrator",
+        "reason": "The user chose this over editing their tmux config"
+      }
+    ],
+    "full": [
+      {
+        "item": "Saved check and PR results in .soyer/, written by the check that already runs when a cook stops",
+        "reason": "Without them every refresh re-runs checks, which can take minutes"
+      },
+      {
+        "item": "The whole plan in the popup, in plan order",
+        "reason": "Losing the big picture has happened too"
+      },
+      {
+        "item": "A refresh key in the popup",
+        "reason": "A check can depend on something no commit shows, such as a PR or an uncommitted file"
+      }
+    ],
+    "outOfScope": [
+      {
+        "item": "Plans with efforts in several repos",
+        "reason": "Its own project, next: the user chose the board first"
+      },
+      {
+        "item": "A count or popup across several Soyers",
+        "reason": "The user chose each Soyer's own tmux session, accepting that a stuck cook elsewhere stays unseen until they switch"
+      },
+      {
+        "item": "A live HTML page",
+        "reason": "It needs the same saved results, so it can follow if the popup is too small"
+      },
+      {
+        "item": "Launching, merging or finishing from the popup",
+        "reason": "Approvals stay in Claude Code's prompt, so there is one approval path. Since #13, on 2027-01-01, launches do not ask, so this reason now covers only merging and finishing"
+      },
+      {
+        "item": "Sounds and desktop notifications",
+        "reason": "Not asked for; the count is tried first"
+      },
+      {
+        "item": "Noticing at once that a prompt was approved or a command interrupted",
+        "reason": "Claude Code reports neither, so the running count can leave out an approved command until it ends, and include an interrupted session until its next prompt"
+      }
+    ],
+    "future": [
+      "Multi-repo plans: one plan lives in its main repo, and an effort may name another repo. The user's work needs one Soyer over tickets in several repos",
+      "A live HTML page from the same saved results. For a second screen"
+    ],
+    "stretch": []
+  },
+  "decisions": [
+    {
+      "decision": "tmux is the board: a status-line count and a popup",
+      "rejected": "A pane inside Claude Code, or Soyer as its own program",
+      "reason": "It is visible from every window of the session, outlives each Claude session and leaves approvals alone"
+    },
+    {
+      "decision": "A popup running a small Soyer program",
+      "rejected": "tmux's display-menu",
+      "reason": "A trial showed that the menu does not scroll and silently fails to open when taller than the terminal"
+    },
+    {
+      "decision": "The count goes in the status line",
+      "rejected": "Naming the window Soyer !2",
+      "reason": "Takeover and organize look for a window named exactly Soyer and rename it back"
+    },
+    {
+      "decision": "Progress may be stored",
+      "rejected": "Working it out afresh every time",
+      "reason": "The user dropped that rule; a full board would otherwise be slow"
+    },
+    {
+      "decision": "One Soyer per plan; the work plan will live in the main work repo",
+      "rejected": "A plan in a folder above the repos",
+      "reason": "Most tickets are in one repo, and Soyer keeps that repo's context"
+    },
+    {
+      "decision": "The board before multi-repo plans",
+      "rejected": "Multi-repo first, or both in one contract",
+      "reason": "The user wants the alerts sooner"
+    },
+    {
+      "decision": "The count covers one Soyer, in its own tmux session",
+      "rejected": "One total in every tmux session, or a marker for the others",
+      "reason": "The user's choice"
+    },
+    {
+      "decision": "Count launched and hand-opened sessions",
+      "rejected": "Only launched ones",
+      "reason": "Either can get stuck"
+    },
+    {
+      "decision": "A plain stop of a hand-opened session counts until the user visits or prompts it",
+      "rejected": "Never counting it, or counting it until prompted",
+      "reason": "Finished work is noticed and the count can still reach zero"
+    },
+    {
+      "decision": "Cooks that need the user come first in the popup, then the plan",
+      "rejected": "Plan order only",
+      "reason": "Prefix, S, Enter reaches the first one that needs the user"
+    },
+    {
+      "decision": "Soyer sets up the status line and key at takeover",
+      "rejected": "Lines the user pastes into their tmux config",
+      "reason": "The user's choice. The status line is set for one session, which survives a config reload; the key belongs to the whole tmux server, so it acts only in a Soyer's session"
+    },
+    {
+      "decision": "Build on main, once soyer-cooks and PR #4 are merged there",
+      "rejected": "Building from main as it was, or merging both branches into ideation/soyer-board",
+      "reason": "The board touches many of the files that soyer-cooks changes, and a squash merge of soyer-cooks would leave a board built on its branch with conflicts"
+    },
+    {
+      "decision": "Anything that needs the user counts until they visit its pane",
+      "rejected": "Counting questions and permission prompts until Claude Code reports an answer (critic blocker)",
+      "reason": "A live test on 2.1.358 showed no hook when a prompt is approved until the tool ends, and none when it is denied or a command is interrupted. Visiting without answering therefore lowers the count, and the popup still lists it as seen"
+    },
+    {
+      "decision": "PRs are looked up when the popup opens and on refresh",
+      "rejected": "Looking them up every minute (critic finding)",
+      "reason": "The popup is open briefly, and the age of the results is shown"
+    },
+    {
+      "decision": "The count works out exits and failed starts from tmux itself",
+      "rejected": "Relying on the orchestrator's background wait (critic finding)",
+      "reason": "The wait is often not running, and ends after each piece of news"
+    }
+  ],
+  "execution": {
+    "strategy": "Sequential",
+    "phases": [
+      {
+        "title": "Base is ready",
+        "kind": "gate",
+        "risk": "low",
+        "blocking": true,
+        "notes": "soyer-cooks and PR #4 (progress may be stored) are merged into main, and ideation/soyer-board has been brought onto that main. No board code before then."
+      },
+      {
+        "title": "States and count",
+        "risk": "high",
+        "blocking": true,
+        "prereqs": [
+          "Base is ready"
+        ],
+        "specPath": "docs/ideation/soyer-board/spec-phase-1.md",
+        "notes": "Reasons and start times, hand-opened states, visited panes, the count and its setup. Names status-right-length, status-interval and status, and stores the full path to bun, because tmux does not have Claude's environment. Starts with a test helper that attaches real tmux clients. The user sees the state table before this phase is built."
+      },
+      {
+        "title": "Popup and jump",
+        "risk": "medium",
+        "blocking": true,
+        "prereqs": [
+          "States and count"
+        ],
+        "specPath": "docs/ideation/soyer-board/spec-phase-2.md",
+        "notes": "The popup program, its key, the list of cooks and jumping to one."
+      },
+      {
+        "title": "Trial of the alerts",
+        "kind": "gate",
+        "risk": "low",
+        "blocking": false,
+        "prereqs": [
+          "Popup and jump"
+        ],
+        "notes": "The user tries the count and popup with real sessions."
+      },
+      {
+        "title": "Saved progress and the full plan",
+        "risk": "medium",
+        "blocking": true,
+        "prereqs": [
+          "Popup and jump"
+        ],
+        "specPath": "docs/ideation/soyer-board/spec-phase-3.md",
+        "notes": "The check that runs when a cook stops saves its result; the popup shows every effort and leg and refreshes only what is out of date."
+      },
+      {
+        "title": "Trial of the full board",
+        "kind": "gate",
+        "risk": "low",
+        "blocking": false,
+        "prereqs": [
+          "Saved progress and the full plan"
+        ],
+        "notes": "The user compares the popup with /soyer:status on real work."
+      }
+    ]
+  }
+}

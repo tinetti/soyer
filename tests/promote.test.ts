@@ -44,7 +44,7 @@ test("writes a valid, ignored contract and claims the pane and its window", () =
   expect(fx.tmux("show-options", "-w", "-v", "-t", fx.pane, "automatic-rename")).toBe("off");
   expect(result.stdout).toContain("You are Soyer");
   expect(result.stdout).toContain(`${PLUGIN_ROOT}/src/cli.ts`);
-  expect(result.stdout).toContain("\n/rename Soyer (demo)\n");
+  expect(result.stdout).not.toContain("/rename");
 });
 
 test("claims its own pane, not the active one", () => {
@@ -95,12 +95,6 @@ test("a missing or logged-out gh is only a warning", () => {
   const without = missing.cli(["orchestrator"]);
   expect(without.code).toBe(0);
   expect(without.stdout).toContain("gh is not installed");
-});
-
-test("the /rename line uses the folder's name, as the hook's title does", () => {
-  const fx = createFixture();
-  fx.writeContract({ project: "old-name" });
-  expect(fx.cli(["orchestrator"]).stdout).toContain("\n/rename Soyer (demo)\n");
 });
 
 test("promoting twice from one pane keeps the contract", () => {

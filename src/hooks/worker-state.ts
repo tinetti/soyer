@@ -5,7 +5,7 @@ import { settleLeadArgs } from "../lead.ts";
 import { saveReport } from "../reports.ts";
 import { settleArgs } from "../settle.ts";
 import { changeState, isLead, listPanes, ownPane } from "../tmux.ts";
-import { answer } from "./input.ts";
+import { answer, promptCode, promptIsNew } from "./input.ts";
 
 const PLUGIN_ROOT = join(import.meta.dir, "..", "..");
 const event = process.argv[2] ?? "";
@@ -38,13 +38,9 @@ await answer(event, async (input) => {
     case "PreToolUse":
     case "PermissionRequest":
     case "Notification": {
-      // One prompt can fire several of these, and only the first is news. The state alone can't tell
-      // them from a new prompt, because nothing may fire when the user denies one.
-      const repeats =
-        input.notification_type === "permission_prompt" ||
-        (event === "PermissionRequest" && input.tool_name === "AskUserQuestion");
-      const when = repeats ? "#{!=:#{@soyer_state},attention}" : "1";
-      if ((await changeState(pane.id, "attention", { when })) !== null)
+      const when = promptIsNew(event, input);
+      const need = { code: promptCode(event, input), since: Math.floor(Date.now() / 1000) };
+      if ((await changeState(pane.id, "attention", { when, need })) !== null)
         writeEvent(root, { kind: "waiting", ...about(pane), ...question(input) });
       break;
     }

@@ -1,5 +1,5 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   alive,
@@ -120,6 +120,55 @@ for (const source of ["startup", "resume", "clear"])
     expect(await prompted(fx, own.pane)).toBeNull();
   });
 
+/** Runs only the hook that notes a session's state, which may get ahead of the one that tells it. */
+const stateHookFirst = async (fx: Fixture, pane: string, event: string, input: object) => {
+  const done = join(fx.root, `state-hook-${pane.slice(1)}-${event}`);
+  const stdin = JSON.stringify({
+    hook_event_name: event,
+    session_id: "test",
+    cwd: fx.repo,
+    ...input,
+  });
+  const hook = `sh '${join(PLUGIN_ROOT, "hooks/hand.sh")}' ${event}`;
+  await fx.order(pane, `printf '%s' '${stdin}' | ${hook}; touch '${done}'`);
+  await until("the state hook has run", () => existsSync(done));
+};
+
+for (const source of ["startup", "resume", "clear"])
+  for (const prompt of ["hi", "/soyer:soyer"])
+    test(`after ${source}, "${prompt}" is the first to tell, also if the state hook is first`, async () => {
+      const fx = createFixture();
+      const soyer = await openOrchestrator(fx);
+      const own = await fx.openCook();
+      if (source === "clear") await starts(fx, own.pane);
+      await stateHookFirst(fx, own.pane, "SessionStart", { source });
+      expect(told(await fx.fire(own.pane, "SessionStart", { source }))).toBeNull();
+      await stateHookFirst(fx, own.pane, "UserPromptSubmit", { prompt });
+      const text = await prompted(fx, own.pane, prompt);
+      if (prompt === "hi") expect(text).toContain(`in pane ${soyer.pane} `);
+      else expect(text).toBeNull();
+      expect(fx.option(own.pane, "@soyer_cook")).toBe(String(own.pid));
+      expect(fx.option(own.pane, "@soyer_state")).toBe("working");
+    });
+
+test("a resumed session hears that its Soyer is gone, also if the state hook is first", async () => {
+  const fx = createFixture();
+  const soyer = await openOrchestrator(fx, { shell: true });
+  const cook = await fx.openCook({ shell: true });
+  expect(await starts(fx, cook.pane)).toContain(soyer.pane);
+  for (const { pane, pid } of [soyer, cook]) {
+    await fx.order(pane, "exit 0");
+    await until("it has exited", () => !alive(pid));
+  }
+  const resumed = await fx.openCook({ pane: cook.pane });
+  // Where a project has a contract, a resumed session follows it and is told in any case.
+  const input = { source: "resume", cwd: fx.root };
+  await stateHookFirst(fx, resumed.pane, "SessionStart", input);
+  expect(told(await fx.fire(resumed.pane, "SessionStart", input))).toBeNull();
+  expect(await prompted(fx, resumed.pane)).toContain("there is no Soyer");
+  expect(fx.option(resumed.pane, "@soyer_cook")).toBe(String(resumed.pid));
+});
+
 test("a replaced orchestrator that is resumed hears that it is a cook now", async () => {
   const fx = createFixture();
   const old = await openOrchestrator(fx, { shell: true });
@@ -154,6 +203,26 @@ test("one that is resumed in another tmux session hears it too, and follows its 
   const late = await fx.openCook();
   expect(await starts(fx, late.pane, "resume")).toContain("there is no Soyer");
   expect(await prompted(fx, late.pane)).toBeNull();
+});
+
+test("a replaced orchestrator's session says so in its name, until it is Soyer again", async () => {
+  const fx = createFixture();
+  const old = await openOrchestrator(fx, { shell: true });
+  const title = async (pane: string, session_title: string) => {
+    const input = { prompt: "hi", session_title };
+    const { stdout } = await fx.fire(pane, "UserPromptSubmit", input);
+    return /"sessionTitle":"([^"]*)"/.exec(stdout)?.[1];
+  };
+  expect(await title(old.pane, "Soyer (demo)")).toBeUndefined();
+  await openOrchestrator(fx);
+  const resumed = await fx.openCook({ pane: old.pane });
+  expect(await title(resumed.pane, "Soyer (demo)")).toBe("Previous Soyer (demo)");
+  expect(await title(resumed.pane, "Previous Soyer (demo)")).toBeUndefined();
+  expect(await title(resumed.pane, "Mine")).toBeUndefined();
+  // As after an approved takeover, which cannot name the session itself.
+  expect(becomeSoyer(fx, { pane: resumed.pane }).code).toBe(0);
+  expect(await title(resumed.pane, "Previous Soyer (demo)")).toBe("Soyer (demo)");
+  expect(await title(resumed.pane, "Mine")).toBeUndefined();
 });
 
 test("a session resumed outside Soyer's projects hears nothing", async () => {
@@ -292,6 +361,7 @@ test("a cook with nothing to hear costs no bun", async () => {
   await openOrchestrator(fx);
   const cook = await fx.openCook();
   await starts(fx, cook.pane);
+  await prompted(fx, cook.pane);
   fx.restrictPath(["tmux"]);
   const bun = join(fx.root, "only", "bun");
   await Bun.write(bun, `#!/bin/sh\necho started >&2\n`);
