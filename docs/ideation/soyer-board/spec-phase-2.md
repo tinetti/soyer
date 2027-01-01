@@ -198,4 +198,4 @@ bun run test
 
 ## Rollout Considerations
 
-The key is bound at the next `/soyer:soyer` or session start. To remove it, run `tmux unbind-key S`. The user tries the count and the popup with real sessions after this phase.
+The key is bound at the next `/soyer:soyer` or session start. To remove it, run `tmux unbind-key S`. The user tries the count and the popup with real sessions after this phase. Cooks that Soyer launches use the installed plugin and not `--plugin-dir`, so a trial with launched cooks needs a release (see Releasing in the README). Before one, only Soyer's own session and hand-opened sessions can be tried, each started with `--plugin-dir`.

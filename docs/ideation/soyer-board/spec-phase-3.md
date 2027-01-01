@@ -241,4 +241,4 @@ bun run test
 
 ## Rollout Considerations
 
-Nothing has to be moved. The first opening after the update has no saved results, so legs show `?` until their checks have run. To go back, install the previous version; `.soyer/progress` can stay or be deleted.
+Nothing has to be moved. The first opening after the update has no saved results, so legs show `?` until their checks have run. Cooks that Soyer launches use the installed plugin and not `--plugin-dir`, so the trial on a real plan needs a release (see Releasing in the README). Before one, only Soyer's own session and hand-opened sessions can be tried, each started with `--plugin-dir`. To go back, install the previous version; `.soyer/progress` can stay or be deleted.

@@ -9,7 +9,7 @@ Every cook's pane gets enough tags to say why it needs the user and since when. 
 
 The count is printed by one small process, `soyer count`, that tmux itself starts from the session's `status-right` with `#( )`. It looks at the panes every second and prints a line when something changed. tmux shows the last line of a command that is still running, and ends it when the client detaches, so there is no daemon to manage. It also notices which pane the user is looking at.
 
-Soyer sets this up in `takeOver()`. The base is `main` once soyer-cooks and PR #4 are both merged there. Do not start before that. If `src/lead.ts` is missing, or `tests/wording.test.ts` is, the base is wrong. The files and functions named here were checked against `ideation/soyer-cooks` at `7a140c9`.
+Soyer sets this up in `takeOver()`. The base is `main` with soyer-cooks and PR #4 merged, as it has been since `1d54e08`. If `src/lead.ts` is missing, or `tests/wording.test.ts` is, the base is wrong. The files and functions named here were checked against `main` at `f24f283`.
 
 `tests/wording.test.ts` fails if the README, a command, a hook description or a message in `src` says "orchestrator". Everything that people or sessions read says Soyer instead. Names inside the code, such as `src/orchestrator.ts`, the role tag and the CLI subcommand, keep the word, and so do these specs when they mean the code.
 
