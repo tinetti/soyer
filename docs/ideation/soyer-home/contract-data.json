@@ -1,0 +1,317 @@
+{
+  "projectName": "Soyer Home",
+  "slug": "soyer-home",
+  "date": "2027-01-01",
+  "status": "Approved",
+  "gates": {
+    "dimensions": [
+      {
+        "key": "problem",
+        "label": "Problem Clarity",
+        "status": "ready",
+        "evidence": "The user named three costs: work tickets that span repos don't fit in a plan, unrelated work shares one plan, and a second Soyer on a repo ends the first even from another tmux session; findRivals in src/orchestrator.ts confirms the last one."
+      },
+      {
+        "key": "goals",
+        "label": "Goal Definition",
+        "status": "ready",
+        "evidence": "Each goal names an observable change: two Soyers live on one repo, one effort with a PR in each of several repos, MR states read from GitLab, and no .soyer folder created in a repo."
+      },
+      {
+        "key": "criteria",
+        "label": "Success Criteria",
+        "status": "ready",
+        "evidence": "Every goal has at least one test file that runs against real tmux and git; the user chose a stand-in glab as sufficient proof for GitLab."
+      },
+      {
+        "key": "scope",
+        "label": "Scope Boundaries",
+        "status": "ready",
+        "evidence": "The user chose three PRs in a set order and confirmed four exclusions: a board across Soyers, two Soyers in one tmux session, order between efforts, and cleaning up old plans."
+      },
+      {
+        "key": "consistency",
+        "label": "Consistency",
+        "status": "ready",
+        "evidence": "The reversals of earlier contracts are recorded as decisions, and a test on tmux 3.6b showed that a mark on the session survives a rename, so a plan keyed by session name can follow one."
+      }
+    ]
+  },
+  "problem": [
+    "Soyer keeps its state in .soyer/ in a repo's main checkout, and that checkout's path is also Soyer's identity and the folder where git and gh run. So a repo can have only one Soyer, and a Soyer only one repo.",
+    "For the user, work tickets that need changes in several repos can't be held in one plan, and some work repos are on GitLab, which Soyer can't read at all. In a single repo, unrelated lines of work share one plan, note and context. Starting a second Soyer on a repo ends the first one, even from another tmux session."
+  ],
+  "goals": [
+    "Two Soyers can work on the same repo at the same time, each in its own tmux session with its own plan, and starting one never ends the other.",
+    "All of Soyer's state is under ~/.soyer/, and Soyer never creates a .soyer folder in a repo.",
+    "After a tmux session is renamed, its plan and running cooks carry on, and the plan's folder takes the new name at the next Soyer command or hook.",
+    "One effort can span several repos, with one branch name and a worktree and PR in each, and counts as finished only when every one of those PRs is merged.",
+    "Efforts in GitLab repos are tracked from start to finish as they are in GitHub repos, and one effort can use both."
+  ],
+  "successCriteria": [
+    {
+      "criterion": "Two Soyers in two tmux sessions on one repo are both alive after the second starts, each with its own plan, status, wait and board count; finishing an effort or replacing Soyer in one session changes nothing in the other",
+      "check": {
+        "cmd": "bun test tests/two-soyers.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "An unfinished effort's branch is refused to another plan in the same repo, also when both plans are saved at once, and the refusal names the other plan's folder; a finished effort blocks nothing; efforts of two plans that list the same file in one repo give a warning",
+      "check": {
+        "cmd": "bun test tests/across-plans.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "Everything Soyer writes, including settings, /soyer:cook tasks, handoffs and the board's saved progress, lands under ~/.soyer/, and the repo has no .soyer folder afterwards; the tests use their own home folder and leave the real ~/.soyer/ untouched",
+      "check": {
+        "cmd": "bun test tests/home.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "After a session is renamed while a cook runs and a wait is open, the next Soyer command moves the folder to the new name, and the cook's result still wakes Soyer; if the new name already has a plan, nothing moves and Soyer says so",
+      "check": {
+        "cmd": "bun test tests/rename.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "After tmux restarts, /soyer:soyer in a session with the same name opens the same plan; in a session whose name is only a number it changes nothing and asks for a name; names with a slash, or that differ only in upper and lower case, never share a folder",
+      "check": {
+        "cmd": "bun test tests/plan-lookup.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "An effort over two repos gets a worktree in each, runs each leg and its check in that leg's repo, and is finished only once both PRs are merged; until then Soyer does not propose or automatically run finish, and an explicit finish removes every worktree or none",
+      "check": {
+        "cmd": "bun test tests/multi-repo.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "/soyer:cook starts its work in the repo where it is typed, and adds that repo to the plan if it is missing; typed in a session without a Soyer, it uses the only live Soyer that has the repo, and refuses with their names if there are several",
+      "check": {
+        "cmd": "bun test tests/cook-repo.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "In a GitLab repo, opened, merged, closed, missing and unreachable merge requests each give the same status as their GitHub counterpart; a /soyer:cook leg passes its check once its merge request is open or merged; an effort over one GitHub and one GitLab repo finishes when both are merged; an unknown host is refused until its type is given",
+      "check": {
+        "cmd": "bun test tests/gitlab.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "Types, lint, formatting and the whole test suite pass",
+      "check": {
+        "cmd": "bun run check",
+        "expect": "exits 0"
+      }
+    }
+  ],
+  "scope": {
+    "mvp": [
+      {
+        "item": "Plans in ~/.soyer/, one folder per tmux session, found by a mark on the session and then by its name",
+        "reason": "The user asked for it, and both other goals depend on it"
+      },
+      {
+        "item": "Settings move to ~/.soyer/settings.json",
+        "reason": "The user asked for all state in ~/.soyer/"
+      },
+      {
+        "item": "Several Soyers per repo, one per tmux session",
+        "reason": "First half of the request; only the one-per-project rule goes"
+      },
+      {
+        "item": "The plan's folder follows a session rename at the next use",
+        "reason": "Without it, keying by session name loses plans"
+      },
+      {
+        "item": "Refuse a branch that an unfinished effort of another plan uses in the same repo",
+        "reason": "Two Soyers would otherwise share one worktree"
+      },
+      {
+        "item": "Warn when efforts of two plans list the same file in one repo",
+        "reason": "The user chose it, to learn of clashes before the merge"
+      },
+      {
+        "item": "The plan file already has its final multi-repo shape, limited to one repo",
+        "reason": "Plans made after the first release keep working in the later two"
+      }
+    ],
+    "full": [
+      {
+        "item": "Efforts over several repos, where each leg names one repo",
+        "reason": "Second half of the request: work tickets span repos"
+      },
+      {
+        "item": "/soyer:cook works in the repo where it is typed, and adds that repo to the plan if needed",
+        "reason": "With several repos in a plan, the command has to choose one"
+      },
+      {
+        "item": "GitLab merge requests through glab, chosen per repo",
+        "reason": "The user's work repos are a mix of GitHub and GitLab"
+      }
+    ],
+    "outOfScope": [
+      {
+        "item": "A board across all Soyers",
+        "reason": "The user left it out; each board shows its own session's Soyer"
+      },
+      {
+        "item": "Two Soyers in one tmux session",
+        "reason": "The user left it out; the session name is the key"
+      },
+      {
+        "item": "Order between efforts",
+        "reason": "The user left it out; legs inside an effort stay in order"
+      },
+      {
+        "item": "Listing or deleting old plans",
+        "reason": "The user left it out; delete the folder by hand"
+      },
+      {
+        "item": "Migrating .soyer/ or ~/.config/soyer/settings.json",
+        "reason": "The user chose to start afresh, and wants no compatibility code before 1.x"
+      },
+      {
+        "item": "Hosts other than GitHub and GitLab",
+        "reason": "None of the user's repos need one"
+      }
+    ],
+    "future": [
+      "A view of every plan in ~/.soyer/, possible once all plans are in one place"
+    ],
+    "stretch": []
+  },
+  "decisions": [
+    {
+      "decision": "A plan belongs to a tmux session, in ~/.soyer/<session name>/",
+      "rejected": "A plan with a name the user chooses, or a folder per repo and name",
+      "reason": "The user chose to always use the session name. A folder per repo would give a multi-repo plan an arbitrary home"
+    },
+    {
+      "decision": "The folder follows a session rename at the next Soyer command or hook",
+      "rejected": "A tmux session-renamed hook, keeping the first name, or a rename command",
+      "reason": "Nothing has to be installed in tmux. Accepted gap: a rename followed by a tmux restart before Soyer runs leaves the plan under the old name"
+    },
+    {
+      "decision": "Each plan has a fixed random id, which marks the session and its panes; the folder name is only for finding the plan after a tmux restart",
+      "rejected": "Marking panes with the session name or the folder path",
+      "reason": "A rename would make the marks of running cooks and background checks wrong"
+    },
+    {
+      "decision": "A session whose name is only a number has to be named first",
+      "rejected": "Using 0, 1 and so on as plan names",
+      "reason": "tmux gives those to unnamed sessions and reuses them, so an unrelated session could open an old plan"
+    },
+    {
+      "decision": "All state moves out of the repo, settings included",
+      "rejected": "The earlier contracts: .soyer/ in the main checkout, and the work plan in the main work repo",
+      "reason": "The user now needs several Soyers per repo and several repos per Soyer"
+    },
+    {
+      "decision": "One Soyer per tmux session, and any number per repo",
+      "rejected": "The soyer-cooks rule of one per project",
+      "reason": "That rule protected a plan from two writers; the plan no longer belongs to the project"
+    },
+    {
+      "decision": "One effort spans several repos, with one branch name",
+      "rejected": "One effort per repo, with or without an enforced order",
+      "reason": "The user's choice: it matches a work ticket"
+    },
+    {
+      "decision": "Each leg names exactly one repo, and its cook is told where the effort's other worktrees are",
+      "rejected": "Legs that cover several repos",
+      "reason": "Cook, check and worktree stay one to one, as they are now"
+    },
+    {
+      "decision": "The plan file gets its final shape in phase 1: a list of repos with their host type, a repo on each leg, files by repo. Phase 1 accepts one repo only",
+      "rejected": "Adding the repo fields in phase 2",
+      "reason": "Plans made after the first release keep working in the second without migration"
+    },
+    {
+      "decision": "Read GitLab through glab api and its documented REST fields",
+      "rejected": "glab mr list --output json",
+      "reason": "Its docs don't say which JSON fields it prints, and no real GitLab is used to check the stand-in"
+    },
+    {
+      "decision": "A repo's host type is stored in the plan. It is worked out from origin if the host's name contains github or gitlab, and has to be given for any other",
+      "rejected": "Asking gh and glab which hosts they are logged in to",
+      "reason": "The result doesn't depend on logins, and the exit codes for unknown hosts are not documented"
+    },
+    {
+      "decision": "GitLab is proven with a stand-in glab only",
+      "rejected": "A trial at work before release, or a scratch project on gitlab.com",
+      "reason": "The user's choice; a difference from the real glab would show up at work"
+    },
+    {
+      "decision": "Start afresh, without migration",
+      "rejected": "Moving the current plan by hand",
+      "reason": "All three efforts in it are merged"
+    },
+    {
+      "decision": "An explicit finish still works before the PRs are merged, and removes every worktree of the effort or none. Soyer proposes finish, or runs it automatically, only once all PRs are merged",
+      "rejected": "Refusing finish until every PR is merged (the draft's wording)",
+      "reason": "finish does not look at PRs today, and it is the only way to clean up an abandoned effort. Found in review"
+    },
+    {
+      "decision": "/soyer:cook uses the Soyer of its own tmux session, or the cook's own plan. Without one, it uses the only live Soyer that has the repo in its plan, and refuses if there are several",
+      "rejected": "Finding Soyer by repo alone, as today",
+      "reason": "A repo can now have several Soyers; the fallback keeps the command usable from other sessions. Found in review"
+    },
+    {
+      "decision": "Waits, checks, hooks and the board look up the plan's folder by plan id at each use",
+      "rejected": "Passing the folder's path to them once",
+      "reason": "The folder can move while they run. Found in review"
+    },
+    {
+      "decision": "One lock in ~/.soyer/ covers checking for a branch clash and saving the plan",
+      "rejected": "Only the lock that each plan has",
+      "reason": "Two Soyers could otherwise both take the same branch. Found in review"
+    },
+    {
+      "decision": "Cooks get the effort's other worktrees through claude's --add-dir, and a lead starts in the worktree of the first leg's repo",
+      "rejected": "Only telling them the paths",
+      "reason": "Every read outside their folder would otherwise need an approval. Found in review"
+    }
+  ],
+  "execution": {
+    "strategy": "Sequential",
+    "phases": [
+      {
+        "title": "Plans by session in ~/.soyer",
+        "risk": "high",
+        "blocking": true,
+        "specPath": "docs/ideation/soyer-home/spec-phase-1.md",
+        "notes": "First step: give the tests their own home folder and a session name that is not a number. Then the plan id and marks replace the repo path as Soyer's identity, state and settings move, renames, several Soyers per repo, clashes across plans, and how /soyer:cook finds its Soyer. High risk: it changes how every command and hook finds its plan. Finish the live Soyer's cooks before installing the release that contains it."
+      },
+      {
+        "title": "Efforts over several repos",
+        "risk": "high",
+        "blocking": true,
+        "prereqs": [
+          "Plans by session in ~/.soyer"
+        ],
+        "specPath": "docs/ideation/soyer-home/spec-phase-2.md",
+        "notes": "Git, worktrees, PRs, checks and finish run per repo of an effort. /soyer:cook chooses a repo. Cooks and leads get access to the effort's other worktrees."
+      },
+      {
+        "title": "GitLab",
+        "risk": "medium",
+        "blocking": false,
+        "prereqs": [
+          "Efforts over several repos"
+        ],
+        "specPath": "docs/ideation/soyer-home/spec-phase-3.md",
+        "notes": "Merge requests through glab api, glab's form of the default leg check, a warning when glab is missing and a plan has a GitLab repo, and a stand-in glab in the tests."
+      }
+    ]
+  },
+  "approvedOn": "2027-01-01"
+}
