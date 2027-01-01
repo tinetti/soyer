@@ -160,6 +160,14 @@ describe("UserPromptSubmit", () => {
     expect(title(fx, { prompt: "/soyer:soyer" }, { pane: null })).toBeNull();
   });
 
+  test("the title uses the folder's name, not the contract's project name", () => {
+    const fx = createFixture();
+    fx.writeContract({ project: "old-name" });
+    expect(title(fx, { prompt: "/soyer:soyer" })).toEqual(named);
+    expect(fx.cli(["orchestrator"]).code).toBe(0);
+    expect(title(fx, { prompt: "hi" })).toEqual(named);
+  });
+
   test("names an unnamed orchestrator, and nothing else", () => {
     const { fx } = promoted();
     expect(title(fx, { prompt: "hi" })).toEqual(named);
