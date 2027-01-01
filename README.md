@@ -82,6 +82,8 @@ In Claude Code:
 
 Install it for your user, not for one project, so that it is also active in the worktrees where workers run.
 
+Use the path of your main checkout, never a worktree. Claude Code runs the plugin from that folder, so if the folder is deleted, Soyer's hooks fail in every session that has it loaded. If you see `Plugin directory does not exist`, run `/reload-plugins` in that session. If Soyer is still installed from the deleted folder, remove the marketplace and install again from the main checkout first.
+
 ## Commands
 
 | Command          | What it does                                                                                                      |
