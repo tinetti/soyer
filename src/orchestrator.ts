@@ -13,6 +13,7 @@ import {
   listPanes,
   NEWS_COMMAND,
   ownPane,
+  PREVIOUS_WINDOW,
   type Pane,
   ROLE_TAGS,
   tagCommands,
@@ -271,11 +272,16 @@ async function abandoned(projects: Set<string>, held: string): Promise<string[]>
 async function nameWindows(own: Pane, rivals: Rival[]): Promise<void> {
   await tmux("rename-window", "-t", own.id, WINDOW);
   await tmux("set-option", "-w", "-t", own.id, "automatic-rename", "off");
-  for (const { pane } of rivals)
-    if (pane.window === WINDOW && pane.windowId !== own.windowId)
-      await ifThere(pane.id, () =>
-        tmux("set-option", "-w", "-t", pane.id, "automatic-rename", "on"),
-      );
+  for (const { pane, pid } of rivals) {
+    if (pane.window !== WINDOW || pane.windowId === own.windowId) continue;
+    // By itself, tmux would name it after the folder of its pane, and a dead pane has none.
+    const isDead = pane.dead || pane.pid === pid;
+    await ifThere(pane.id, () =>
+      isDead
+        ? tmux("rename-window", "-t", pane.id, PREVIOUS_WINDOW)
+        : tmux("set-option", "-w", "-t", pane.id, "automatic-rename", "on"),
+    );
+  }
 }
 
 const replaced = ({ pane, pid }: Rival) =>

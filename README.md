@@ -33,7 +33,7 @@ A session that started before Soyer was installed or updated becomes a cook at i
 
 A tmux session has one Soyer, and so does a project. `/soyer:soyer` makes the session you type it in Soyer, and replaces any other that is in the way. If that would end a running Claude session, Claude Code's approval box comes up first and names the Soyer that would end: its project, pane and window. Nothing changes before your yes. After a no, the old Soyer stays and the new session does not become Soyer. Once you approve, it takes up to 10 seconds:
 
-- The old Soyer's Claude session exits, even if it is busy. Its pane stays open, and `claude --resume` in the project's folder brings its conversation back, as a cook.
+- The old Soyer's Claude session exits, even if it is busy. Its pane stays open, and `claude --resume` in the project's folder brings its conversation back, as a cook. If its window was called `Soyer`, and the pane does not go back to a shell, the window is now called `Previous Soyer`. At its next prompt, the resumed session is renamed from `Soyer (<project>)` to `Previous Soyer (<project>)`.
 - Its background wait ends. News that it had not reported yet goes to the new Soyer.
 - Cooks that Soyer launched stay with their project. If the takeover leaves another project's cooks without a Soyer, you get a warning.
 
