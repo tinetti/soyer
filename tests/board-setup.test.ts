@@ -73,6 +73,20 @@ test("the count has room beside a status line that fills its own", async () => {
   expect(two).not.toBe(next.pane);
 });
 
+test("a takeover that still needs approval leaves the board where it is", async () => {
+  const fx = createFixture();
+  fx.newSession("two");
+  const soyer = await openOrchestrator(fx);
+  const [first, bound] = [own(fx), keyS(fx)];
+  const next = await fx.openCook({ session: "two" });
+  const asked = fx.cli(["orchestrator"], { pane: next.pane });
+  expect(asked.stdout).toContain("This session is not Soyer yet");
+  expect(own(fx)).toEqual(first);
+  expect(keyS(fx)).toEqual(bound);
+  expect(own(fx, "two").join()).not.toContain("@soyer_board");
+  expect(alive(soyer.pid)).toBe(true);
+});
+
 test("repeating the setup adds nothing, and follows the user's config", async () => {
   const fx = createFixture();
   const soyer = await openOrchestrator(fx);

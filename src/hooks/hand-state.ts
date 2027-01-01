@@ -11,8 +11,9 @@ await answer(event, async (input) => {
   if (!own) return null;
   const pane = { ...own.pane, cook: String(own.pid) };
   if (isLaunched(pane) || isSoyer(pane)) return null;
-  // cook.sh runs at the same time, and may not have done this yet.
-  await registerCook(pane.id, own.pid);
+  // cook.sh runs at the same time, and may not have done this yet. At a start it has to come first,
+  // because it reads what this pane was told before that is cleared. It clears the state as well.
+  if (event !== "SessionStart") await registerCook(pane.id, own.pid);
 
   // Not if another claude has registered here since.
   const change = (state: string, when = "1", code?: NeedCode) =>
