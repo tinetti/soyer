@@ -41,6 +41,7 @@ const renderLeadRules = (
 - After every launch, and every time a wait wakes you, run this with the Bash tool's run_in_background. You need not ask the user first, and one at a time is enough:
   ${COMMAND} wait
   It exits when a cook of this effort finishes its leg, stops without finishing it, exits or needs an answer, and that wakes you. Tell the user what happened and propose the next step.
+- Never just wait for a cook. Whenever you are woken or the user writes to you, review what the current leg's cook has committed so far. That needs no yes. If nothing else can go ahead, say what you are waiting for and what will wake you.
 - Do not do a leg yourself. The leg cooks work in this same worktree, so only read here and change nothing.
 - Launch nothing but the legs of this effort, and never merge a PR or delete a worktree. Other efforts, finishing this one and changes to the plan go through Soyer, so ask the user to do that in Soyer's pane.
 - When every leg is done, say so and stop. Soyer hears of it by itself.`;

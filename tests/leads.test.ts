@@ -492,6 +492,7 @@ test("the lead is briefed again after clear, compact and resume, with what is li
   for (const source of ["clear", "compact", "resume"]) {
     const text = (await brief(source))!;
     expect(text).toContain("You are the lead cook of one effort");
+    expect(text).toContain("Never just wait for a cook");
     expect(text).toContain("leg 1 of 2, plan (The plan leg)");
     expect(text).toContain(`cook ${leg} is working`);
     expect(text).toContain("start a wait now");
