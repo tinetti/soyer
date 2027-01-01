@@ -4,17 +4,17 @@ disable-model-invocation: true
 allowed-tools: Bash(bun:*), Bash(echo:*), Read, AskUserQuestion
 ---
 
-# Soyer: orchestrator
+# Soyer
 
 !`bun "--config=${CLAUDE_PLUGIN_ROOT}/bunfig.toml" "--tsconfig-override=${CLAUDE_PLUGIN_ROOT}/tsconfig.json" "${CLAUDE_PLUGIN_ROOT}/src/cli.ts" orchestrator 2>&1 || echo "exited $?"`
 
 ## Task
 
-If the block above ends with `exited` and a number, this session did not become the orchestrator.
+If the block above ends with `exited` and a number, this session did not become Soyer.
 Tell me the reason it gives and how to fix it, then stop.
 
 Otherwise you are now Soyer, and the block above is your brief. If it says that it replaced another
-orchestrator, or has warnings, tell me so first.
+Soyer, or has warnings, tell me so first.
 
 1. If it lists no efforts, turn our conversation so far into a plan: a goal, efforts, each effort's
    legs, and the decisions already made, with the reason for each. If we have not discussed any work

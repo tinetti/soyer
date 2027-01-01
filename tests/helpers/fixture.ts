@@ -223,7 +223,7 @@ export async function openOrchestrator(
   { cwd = fx.repo, ...options }: CookOptions & { cwd?: string } = {},
 ): Promise<OpenedCook & { stdout: string }> {
   const cook = await fx.openCook(options);
-  await fx.fire(cook.pane, "UserPromptSubmit", { prompt: "/soyer:orchestrator", cwd });
+  await fx.fire(cook.pane, "UserPromptSubmit", { prompt: "/soyer:soyer", cwd });
   const { code, stdout, stderr } = fx.cli(["orchestrator"], { pane: cook.pane, cwd });
   if (code !== 0) throw new Error(`soyer orchestrator failed: ${stderr}`);
   return { ...cook, stdout };

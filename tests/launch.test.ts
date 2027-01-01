@@ -172,7 +172,7 @@ test("ignores .worktrees/ in git's own file, once, and never in .gitignore", () 
 test("start refuses an unknown, started or finished effort, and one without an orchestrator", () => {
   const fx = createFixture();
   fx.writeContract({ efforts: [effort("feat/a"), effort("feat/b")] });
-  refused(fx, ["start", "feat-a"], "/soyer:orchestrator");
+  refused(fx, ["start", "feat-a"], "/soyer:soyer");
   expect(existsSync(join(fx.repo, ".worktrees"))).toBe(false);
   fx.cli(["orchestrator"]);
   refused(fx, ["start", "nope"], "nope", "feat-a");

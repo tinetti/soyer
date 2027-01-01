@@ -283,7 +283,7 @@ describe("Soyer's window", () => {
     organize(fx, first.pane);
     const window = windowOf(fx, cooks[0]!);
     const next = cooks[1]!;
-    await fx.fire(next, "UserPromptSubmit", { prompt: "/soyer:orchestrator" });
+    await fx.fire(next, "UserPromptSubmit", { prompt: "/soyer:soyer" });
     expect(fx.cli(["orchestrator"], { pane: next }).code).toBe(0);
     expect(nameOf(fx, next)).toBe("soyer");
     organize(fx, next);
@@ -388,18 +388,18 @@ describe("refuses", () => {
       return stderr;
     };
     expect(refusal(null)).toContain("not inside tmux");
-    expect(refusal(cook.pane)).toContain("/soyer:orchestrator");
+    expect(refusal(cook.pane)).toContain("/soyer:soyer");
     // One in another tmux session does not count, and neither does one whose claude has quit.
     fx.newSession("two");
     await openOrchestrator(fx, { session: "two" });
-    expect(refusal(cook.pane)).toContain("/soyer:orchestrator");
+    expect(refusal(cook.pane)).toContain("/soyer:soyer");
     const soyer = await openOrchestrator(fx, { shell: true });
     writeFileSync(join(fx.root, "bin", "ps"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
     expect(refusal(cook.pane)).toContain("ps");
     writeFileSync(join(fx.root, "bin", "ps"), '#!/bin/sh\nexec /bin/ps "$@"\n');
     await fx.order(soyer.pane, "exit 0");
     while (alive(soyer.pid)) await Bun.sleep(20);
-    expect(refusal(cook.pane)).toContain("/soyer:orchestrator");
+    expect(refusal(cook.pane)).toContain("/soyer:soyer");
   });
 });
 

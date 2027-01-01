@@ -63,7 +63,7 @@ test("every cook is listed once, under its parent, in status and the brief", asy
   fx.tag(guest, { ...theirs, state: "attention" });
 
   const expected = [
-    `- Soyer: pane ${soyer.pane} (this project's orchestrator)`,
+    `- Soyer: pane ${soyer.pane} (this project)`,
     "  - feat-a",
     `    - leg 1, plan: pane ${far}, exited`,
     "  - feat-b",
@@ -93,7 +93,7 @@ test("legs are listed under their lead, until it exits", async () => {
   const lead = cook({ role: "lead", leg: "", state: "idle" });
   const build = cook({ leg: "build", number: "2", state: "working" });
   const unled = cook({ effort: "feat-b", leg: "plan", number: "1", state: "working" });
-  const ours = `- Soyer: pane ${soyer.pane} (this project's orchestrator)`;
+  const ours = `- Soyer: pane ${soyer.pane} (this project)`;
   const other = ["  - feat-b", `    - leg 1, plan: pane ${unled}, working`];
   expect(tree(status(fx, { pane: soyer.pane }))).toEqual([
     ours,
@@ -124,7 +124,7 @@ test("without an orchestrator, it says so and uses the session that asks", async
   const two = fx.newSession("two");
   const near = await cookIn(fx, {});
   const far = await cookIn(fx, { session: "two" });
-  const nobody = "- Soyer: this project has no orchestrator now";
+  const nobody = "- Soyer: none for this project now";
   const open = (pane: string) => `  - opened by hand: pane ${pane} in window notes, open`;
   expect(tree(status(fx))).toEqual([nobody, open(near.pane)]);
   expect(tree(status(fx, { pane: two }))).toEqual([nobody, open(far.pane)]);
@@ -134,7 +134,7 @@ test("without an orchestrator, it says so and uses the session that asks", async
   expect(tree(status(fx))).toEqual([
     nobody,
     open(near.pane),
-    `- project other: pane ${theirs.pane} (its orchestrator)`,
+    `- project other: pane ${theirs.pane} (its Soyer)`,
   ]);
 });
 
@@ -144,9 +144,7 @@ test("a cook that quit is not listed, and neither is its orchestrator", async ()
   const cook = await cookIn(fx, { shell: true });
   for (const { pane } of [soyer, cook]) await fx.order(pane, "exit 0");
   await Bun.sleep(300);
-  expect(tree(status(fx, { pane: soyer.pane }))).toEqual([
-    "- Soyer: this project has no orchestrator now",
-  ]);
+  expect(tree(status(fx, { pane: soyer.pane }))).toEqual(["- Soyer: none for this project now"]);
 });
 
 test("sessions that have not registered are counted in one warning", async () => {
@@ -177,7 +175,7 @@ test("without ps, status still works and says what it cannot know", async () => 
   writeFileSync(join(fx.root, "bin", "ps"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
   const text = status(fx);
   expect(tree(text)).toEqual([
-    `- Soyer: pane ${soyer.pane} (this project's orchestrator)`,
+    `- Soyer: pane ${soyer.pane} (this project)`,
     `  - opened by hand: pane ${cook.pane} in window notes, open`,
   ]);
   expect(text).toContain("may still be listed");

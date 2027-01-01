@@ -68,7 +68,7 @@ export async function refuseTracked(root: string): Promise<void> {
 export async function load(path: string): Promise<Contract> {
   await refuseTracked(dirname(dirname(path)));
   if (!existsSync(path))
-    throw new Error(`there is no contract at ${path}; run /soyer:orchestrator to create one`);
+    throw new Error(`there is no contract at ${path}; run /soyer:soyer to create one`);
   try {
     return validate(parseJson(readFileSync(path, "utf8")));
   } catch (error) {
