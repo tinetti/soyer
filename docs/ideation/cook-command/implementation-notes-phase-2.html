@@ -1,0 +1,122 @@
+<!doctype html>
+<!--
+  Implementation-notes shell — copied VERBATIM by execute-spec on the first logged entry.
+  This file is the single owner of the implementation-notes format. Do not restate its
+  structure or styles elsewhere; change the format here and every future phase inherits it.
+  Copier substitutes: 2 (phase number, twice), Cook Command, 2027-01-01, Forms that use the conversation —
+  then deletes the example entry and appends real ones inside <main class="doc-content">.
+-->
+<html lang="en" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Implementation Notes — Phase 2</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f3;
+        --fg: #191b1d;
+        --muted: #50555a;
+        --border: #dededf;
+        --accent: #2b46c7;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #131417;
+          --fg: #e9e9e4;
+          --muted: #a8aaa6;
+          --border: #2d3036;
+          --accent: #93a7ff;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0 auto;
+        max-width: 46rem;
+        padding: 2rem 1.25rem 4rem;
+        background: var(--bg);
+        color: var(--fg);
+        font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .doc-header { border-bottom: 1px solid var(--border); padding-bottom: 1rem; margin-bottom: 2rem; }
+      .doc-header h1 { margin: 0 0 0.25rem; font-size: 1.5rem; }
+      .doc-meta { margin: 0; color: var(--muted); font-size: 0.875rem; }
+      .note-entry { border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; }
+      .note-entry h3 { margin: 0 0 0.75rem; font-size: 1.05rem; color: var(--accent); }
+      .note-entry dl { margin: 0; }
+      .note-entry dt { font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-top: 0.75rem; }
+      .note-entry dt:first-child { margin-top: 0; }
+      .note-entry dd { margin: 0.15rem 0 0; }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.9em;
+        background: color-mix(in srgb, var(--fg) 8%, transparent);
+        padding: 0.1em 0.3em;
+        border-radius: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="doc-header">
+      <h1>Implementation Notes — Phase 2</h1>
+      <p class="doc-meta">Cook Command · 2027-01-01 · Forms that use the conversation</p>
+    </header>
+    <main class="doc-content">
+      <section class="note-entry">
+        <h3>Separator lines — which of them count</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec wants a prompt with a separator line in it to work, and also wants forms to refuse a section.</dd>
+          <dt>Decision</dt>
+          <dd>The first <code>=====SOYER-PROMPT=====</code> starts the prompt, and the first <code>=====SOYER-BRIEF=====</code> after it starts the brief. Later ones are text. So a prompt that Claude writes may hold a prompt line, but not a brief line. A typed prompt may hold both.</dd>
+          <dt>Alternative</dt>
+          <dd>Escaping such lines, which Claude would have to know about.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Files that the cook will not have — when it is unknown</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd><code>refs/remotes/origin/HEAD</code> is often missing, and asking origin takes the network.</dd>
+          <dt>Decision</dt>
+          <dd><code>hasOwnWork()</code> never asks origin, and counts an unknown answer as yes, so the rule is then printed. It is printed for <code>&lt; request</code> and <code>--handoff</code> only, because the prompt of <code>^</code> must stay unchanged.</dd>
+          <dt>Alternative</dt>
+          <dd><code>freshBase()</code>, which fetches, and fails when offline.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Handoff file — one left by an earlier effort</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd><code>.soyer/handoffs/</code> stays after <code>finish</code>, and a new effort may get the same id.</dd>
+          <dt>Decision</dt>
+          <dd><code>cook</code> removes the old file if the new cook has no brief. If the file cannot be written or removed, the launch stops and the error says what a later launch would lack.</dd>
+          <dt>Alternative</dt>
+          <dd>Launching without the brief and only warning about it.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Reply — it shows the prompt that Claude wrote</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The failure table relies on the reply showing the prompt, but no file change says so.</dd>
+          <dt>Decision</dt>
+          <dd>For <code>&lt; request</code> and <code>^</code>, the reply has the prompt between two lines and says not to act on it.</dd>
+          <dt>Alternative</dt>
+          <dd>Leaving it to Claude to repeat what it sent.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Soyer's role — one more clause</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>Planned legs now run a prompt that is a slash command, and the role said only that a prompt is the brief.</dd>
+          <dt>Decision</dt>
+          <dd>It now says "or a slash command that it runs". This changes <code>src/render.ts</code>, which the spec does not list. <code>src/syntax.ts</code> and <code>src/git.ts</code> also changed.</dd>
+          <dt>Alternative</dt>
+          <dd>Leaving the role as it was, which would be untrue for such legs.</dd>
+        </dl>
+      </section>
+    </main>
+  </body>
+</html>

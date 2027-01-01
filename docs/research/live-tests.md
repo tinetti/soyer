@@ -38,3 +38,30 @@ Run on 2027-01-01 with Claude Code 2.1.358, tmux and macOS, using Haiku sessions
 | Does the approval box come up, although the command allows `Bash(bun:*)`? | A second session, while the first was Soyer. | Yes. It named the project, pane and window of the running Soyer, which went on running. |
 | What does a no do? | Chose No, then asked the session whether it was Soyer. | The old Soyer kept its role. The new session said that it was not Soyer, and where Soyer was. |
 | And a yes? | Typed `/soyer:soyer` again and chose Yes. | The old session exited and its pane stayed open, with its `--resume` command. The new one went on as Soyer and started its wait. |
+
+## Commands that take typed text
+
+Run on 2027-01-01 with Claude Code 2.1.358, tmux and macOS, using Haiku sessions and a stub plugin whose command allows `Bash(bun:*)`. The first three were run with `claude -p`, and the last one in interactive sessions too.
+
+| Question | Setup | Result |
+|---|---|---|
+| May something follow the heredoc marker on a command's `!` line? | `bun … <<'MARK' 2>&1 \|\| echo …` | No. In `default` and `acceptEdits` modes the block is refused. |
+| Can Claude pass JSON in a heredoc without an approval? | `bun … <<'EOF'` and `{"branch": …}` | No. The same two modes refuse "a quote after an opening brace". |
+| And lines such as `branch: feat/x`? | `bun … 2>&1 <<'MARK'`, with quotes, `$(…)`, `&&` and a Markdown code block with braces | Yes, in `default`, `acceptEdits` and `auto` modes. |
+| Does an approval prompt appear in an interactive session? | The command's own block in that shape, then such a call by Claude, in the same three modes | No. Typed text with both kinds of quotes, `$(x)`, `$1`, backticks and `<c>` arrived as typed. |
+
+## Starting cooks with /soyer:cook
+
+Run on 2027-01-01 with Claude Code 2.1.358, tmux and macOS, using Haiku sessions in a throwaway project on a private tmux server, with the finished command. Its remote was not on GitHub, so Claude always had to give a check.
+
+| Question | Setup | Result |
+|---|---|---|
+| Does an approval prompt appear? | A prompt of three lines in `default` and `acceptEdits` modes, and one of one line in `auto` mode, in hand-opened sessions. | No. All three cooks started, and the saved prompts were exactly as typed, with both kinds of quotes, `$(whoami)`, `$1`, a backtick, `&` and `<`. |
+| Does it work when pasted? | The whole message of three lines was pasted; then only the text after a typed `/soyer:cook`; then a whole message of one line. | The first was not run as a command, so Claude did the work itself. The other two worked. |
+| Does `--handoff < do the second option` name that option? | After Claude had offered two options, in `default` mode. | Yes, and the cook had the brief's text in its own prompt, so it did not have to read the file. The cook itself ran in `auto` mode. |
+| Does `^` work after a suggested slash command? | After Claude had suggested `/mk hello` for a file. | Yes. The cook ran `/mk hello` and knew its leg and check, also after `/clear`. When Claude had only been told to repeat such a line, it started nothing and said why. |
+| And `< /command`? | One that answers with a `/goal` line, and one that takes over two minutes. | Both started. The first cook had its goal set and reached it. Claude Code moved the second command to the background, and Claude went on when it ended. |
+| Does `< do that` start something in a new session? | As the first message. | No. Claude asked what to do. |
+| What does `/soyer:cook /mk hi` do? | In `auto` mode with Haiku and `default` mode with Sonnet. | Claude Code ran `/soyer:cook hi` and `/mk hi`. The command now tells Claude to start nothing then and to say what to type instead, and both did. With a flag in between, `/mk hi` became the cook's prompt. |
+| How does Claude Code read a first prompt that begins with a folder in `/`? | `claude -- "/dev start"` with a project command `/dev`, and `/tmp is full…`, `/home` and `/nosuch is odd…` without one. | The command ran. `/tmp …` and `/home` were plain text. `/nosuch …` was an unknown command. So Soyer passes such a prompt on as it is. |
+| Does `< /usr needs a note, so create …` do that work itself? | In `default` mode. | No. Nothing was started or written, and the reply said how to type it. |

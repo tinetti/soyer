@@ -82,7 +82,7 @@ export function placeText(
     whereText(orchestrator, scope),
     `You are a cook: Soyer > ${place}.`,
     "Anything earlier in this conversation that made you Soyer, or named another session as Soyer, no longer applies.",
-    "Do not start, launch or finish efforts.",
+    "Do not start, launch or finish efforts, unless the user types /soyer:cook.",
     launched
       ? "Do only your leg. When it is done, or if you are stuck, say so and stop."
       : `If the user asks for work that may clash with the plan of ${root}, check it from that folder with: ${command} status`,
@@ -101,7 +101,7 @@ function leadPlaceText({ effort }: Pane, orchestrator: Pane | null): string {
     whereText(orchestrator, "your project"),
     `You are a lead cook: Soyer > ${id} > lead.`,
     "Anything earlier in this conversation that named another session as Soyer no longer applies.",
-    `Go on running ${id}, and launch only its legs. Other efforts, finishing and changes to the plan belong in Soyer's pane.`,
+    `Go on running ${id}, and launch only its legs, unless the user types /soyer:cook. Other efforts, finishing and changes to the plan belong in Soyer's pane.`,
   ].join(" ");
 }
 

@@ -1,10 +1,11 @@
 import { join } from "node:path";
-import type { Contract, Effort } from "./contract.ts";
+import { type Contract, type Effort, MODELS, REASONING } from "./contract.ts";
 import type { CookTree, LaunchedCook } from "./cooks.ts";
 import type { StoredEvent, WorkerEvent } from "./events.ts";
 import { leadName, sessionName } from "./names.ts";
 import { age } from "./render-board.ts";
 import { isOn } from "./settings.ts";
+import { quote } from "./shell.ts";
 import {
   type EffortView,
   laterWorker,
@@ -12,9 +13,6 @@ import {
   type PaneState,
   type ProjectView,
 } from "./state.ts";
-
-export const quote = (path: string) =>
-  /^[\w@%+=:,./-]+$/.test(path) ? path : `'${path.replaceAll("'", `'\\''`)}'`;
 
 /** The options keep bun from using the project's own settings. */
 const ARGUMENTS =
@@ -58,7 +56,7 @@ export function renderRole(): string {
   ${COMMAND} status
 - Record every decision, and extend the plan, by sending JSON to:
   ${COMMAND} apply
-  The JSON is {"goal"?, "efforts"?, "decisions"?, "note"?}. An effort is {"id", "branch", "goal", "files", "legs"}: its id is the branch with slashes turned into dashes, files are the paths it plans to touch (a trailing slash means a whole directory), and an effort with an existing id is replaced. A leg is {"id", "title", "prompt", "check"}: its id is kebab-case and prompt is the brief its cook receives. A decision is {"decision", "why", "effort"?}. The note is a string that replaces the earlier one, and an empty string removes it.
+  The JSON is {"goal"?, "efforts"?, "decisions"?, "note"?}. An effort is {"id", "branch", "goal", "files", "legs"}: its id is the branch with slashes turned into dashes, files are the paths it plans to touch (a trailing slash means a whole directory), and an effort with an existing id is replaced. A leg is {"id", "title", "prompt", "check", "model"?, "reasoning"?}: its id is kebab-case and prompt is the brief its cook receives, or a slash command that it runs. Model (${MODELS.join(", ")}) and reasoning (${REASONING.join(", ")}) are what its cook starts with. When you replace an effort, keep those that it has, because what you leave out is lost. A decision is {"decision", "why", "effort"?}. The note is a string that replaces the earlier one, and an empty string removes it.
 - Keep the note on where things stand up to date, because /clear and compaction lose whatever was only said. Rewrite it whenever something in it changes: what runs, including sessions that you did not launch and what you agreed with them; what you wait for, and what you do then; approvals the user gave that are not used yet, with their exact limits; and what the user still has to answer. Keep it short, without secrets, and leave out what status works out live. Decisions are for lasting choices and their reasons.
 - After a new brief, check the note against the live state before you act on it, because it may be out of date.
 - Act on an effort only with these commands. If start warns that efforts overlap, tell the user. Ask the user before finish, unless status says to run it without asking. If they say no, do not try another way:
@@ -69,6 +67,7 @@ export function renderRole(): string {
   ${COMMAND} start <effort> --lead   creates the worktree and window, and opens the lead there instead of the first leg
   ${COMMAND} launch <effort> --lead  opens a lead for a started effort, or relaunches one that exited
   While a lead is open, leave its legs to it. You hear only about the lead itself. If it exits, you run the effort again until it is relaunched.
+- The user can type /soyer:cook in any session of this project, which starts an effort with one leg at once. It is then in the plan like any other, and your next wait or status tells you about it.
 - After every launch, run this with the Bash tool's run_in_background. You need not ask the user first, and one at a time is enough:
   ${COMMAND} wait
   It exits when a cook finishes its leg, stops without finishing it, exits or needs an answer, and that wakes you. Tell the user what happened, go ahead with the next step, and start another wait.
@@ -171,7 +170,7 @@ const renderCook = ({ lead, number, leg, pane, state }: LaunchedCook) =>
 
 /** What happened and what Soyer, or the effort's lead, should do about it, on one line. */
 export function renderEvent(event: WorkerEvent, contract: Contract | null, toLead = false): string {
-  const { kind, pane, detail, lead } = event;
+  const { kind, pane, detail, lead, retry } = event;
   const effort = contract?.efforts.find((candidate) => candidate.id === event.effort);
   const index = effort?.legs.findIndex((leg) => leg.id === event.leg) ?? -1;
   const worker = lead
@@ -183,6 +182,13 @@ export function renderEvent(event: WorkerEvent, contract: Contract | null, toLea
   const launch = `with launch ${quote(event.effort)}`;
   const why = detail ? ` (${oneLine(detail)})` : "";
   switch (kind) {
+    case "started": {
+      const by = `with /soyer:cook${detail ? ` ${oneLine(detail)}` : ""}`;
+      if (retry)
+        return `The user asked for ${event.effort} ${by}. Next: tell the user, then ${retry} ${quote(event.effort)}`;
+      const goal = effort ? `, and its goal is: ${oneLine(effort.goal)}` : "";
+      return `${worker} was started by the user ${by}. It runs in pane ${pane}${goal}. Next: nothing; the next wait will report on it`;
+    }
     case "done":
       if (lead)
         return `${worker} is done: every leg of the effort is done. Next: run status and propose what is left`;

@@ -100,6 +100,8 @@ test("finish keeps untracked files that the project's git settings hide", () => 
   const worktree = fx.addWorktree(effort("feat/a"));
   fx.git(["config", "status.showUntrackedFiles", "no"]);
   writeFileSync(join(worktree, "new"), "");
-  expect(fx.cli(["finish", "feat-a"]).code).toBe(1);
+  const { code, stderr } = fx.cli(["finish", "feat-a"]);
+  expect(code).toBe(1);
+  expect(stderr).toContain("git worktree failed");
   expect(existsSync(join(worktree, "new"))).toBe(true);
 });

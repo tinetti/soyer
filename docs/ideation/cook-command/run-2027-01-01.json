@@ -1,0 +1,54 @@
+{
+  "projectName": "Cook Command",
+  "slug": "cook-command",
+  "date": "2027-01-01",
+  "branch": "ideation/cook-command",
+  "baseBranch": "main",
+  "strict": true,
+  "summary": {
+    "completed": [
+      "Start a cook from a prompt",
+      "Forms that use the conversation"
+    ],
+    "noops": [],
+    "failed": [],
+    "skipped": [],
+    "results": [
+      {
+        "title": "Start a cook from a prompt",
+        "result": "PASS",
+        "reviewStatus": "passed",
+        "commitHash": "678d585a0ef00eaa4e48fdcea1bad5f3e659c049",
+        "summary": "Built /soyer:cook for plain prompts: the command file, a pure TypeScript parser, the internal `task` command and the `cook` command, which saves a one-leg effort, creates the worktree, tries Claude's check there (else uses the PR check), launches the cook and tells Soyer. All validation commands pass (the final full-suite shards had 445 and 319 tests, 0 failures); the spec's manual tests in real interactive sessions were not run. Deviations from the spec are logged in docs/ideation/cook-command/implementation-notes-phase-1.html: claimTask/releaseTask replace removeTask, the `started` event has an extra `retry` field, and `quote` moved from render.ts to shell.ts, which also touched board-setup.ts and its test. — All six findings from cycle 1 are fixed, and none was refuted. releaseTask() now writes the task back without `effort`, a name taken at save time gives the same guidance as refuseName(), the retry instructions no longer conflict, the reply says where the check came from, and replaceCheck() changes only the leg's check, under the contract's lock. New tests cover the release path (same branch at once, --name, a contract that stays locked) and changes that Soyer makes during the trial. One low finding remains and does not block, so the phase is ready to commit from a code review standpoint; I reviewed by reading only and did not run the tests, typecheck or lint.",
+        "findings": [
+          "low/logic /Users/tinetti/Projects/soyer/.worktrees/ideation-cook-command/src/cook.ts:245 — Only the path that swaps in Claude's check launches from the plan as it is now. With no check, with a check that passes already, or without GitHub, launchLeg() at line 269 still gets the contract and effort from before the checkout and the trial of up to 20 seconds. If Soyer changes the leg's prompt, model or decisions in that time, the plan keeps the change but the cook's brief does not have it. Nothing in the plan is overwritten. → Reload the contract and find the effort and its leg again just before launchLeg() on every path, for example by moving the lookup in useCheck() into a helper that all of them use."
+        ],
+        "warnings": [],
+        "reviewCycles": 2
+      },
+      {
+        "title": "Forms that use the conversation",
+        "result": "PASS",
+        "reviewStatus": "passed",
+        "commitHash": "86e7fb1ab0f74ef52c3ceeb71b0911b912a4e5b3",
+        "summary": "/soyer:cook now supports `< request`, `< /command`, `^` and `--handoff`. A leg whose prompt is a slash command, planned legs included, now gets that command as its whole first prompt, with Soyer's brief in --append-system-prompt. All validation commands pass (447 and 364 tests in the two shards; `claude plugin validate .` passes with one warning about a missing icon). The spec's manual tests with real sessions were NOT run, including whether the brief survives /clear, and docs/research/live-tests.md is unchanged; they belong to the session that runs the build. Five decisions are logged in implementation-notes-phase-2.html. src/syntax.ts, src/git.ts, src/render.ts and tests/cook-command.test.ts changed although the spec's file table does not list them. — From reading the diff, the implementation matches the spec: every row of the forms table, the slash-command split in bin/worker.sh, the inlined handoff brief and the isolated `claude -p` run are in place, with wording adapted closely from bin/pane and specific tests. There are four low findings and none that block, so the code is ready to commit; I did not run the tests, typecheck or lint. The spec's manual tests with real sessions are not yet recorded in docs/research/live-tests.md, and the one on whether the brief survives `/clear` in the system prompt is a stop condition, so do those before the contract's trial.",
+        "findings": [
+          "low/spec-deviation README.md:93 — \"The last three, and `--handoff`, use the conversation that you type them in\" is wrong for `< /command`: src/task.ts:outputOf runs it in a separate `claude -p` session that cannot see the conversation, as the README's own bullet below says → Reword the sentence so that only `< request`, `^` and `--handoff` are said to use the conversation, and add that `< /command` cannot see it",
+          "low/logic src/task.ts:276 — The instructions warn Claude only about the heredoc end marker. With `--handoff < request`, a written prompt that contains the line `=====SOYER-BRIEF=====` is silently split there by src/cook.ts:readSections, so the cook gets a shortened prompt and the rest is put in the brief. The implementation notes record this limit, but Claude is not told → When both sections are wanted, add to that sentence that no line of the prompt may be exactly the brief separator",
+          "low/logic src/launch.ts:293 — renderHandoff() uses any existing `.soyer/handoffs/<effort>.<leg>.md`, and only `cook` removes a stale one (src/cook.ts:248). The files stay after `finish`, so an effort planned later through `apply` with the same effort id and a leg called `work` would get the old brief. This follows the spec's rule (\"adds a section if that file exists\") and is unlikely → Accept and add it to the implementation notes, or remove the file when `start` creates a not-started effort that `cook` did not save",
+          "low/testing tests/cook-forms.test.ts:\"that prints %j with exit code %d saves nothing\" — The failures covered are a non-zero exit, empty output and the failure marker. The fourth one in the spec, a timeout, has no test, because COMMAND_LIMIT_MS is a fixed 10 minutes → Make the limit injectable for tests and assert that a timed-out command reports the limit and leaves no task"
+        ],
+        "warnings": [],
+        "reviewCycles": 1
+      }
+    ]
+  },
+  "verify": {
+    "line": "VERIFY cook-command: commits=2/2 pass=10 fail=0 judgment=1",
+    "exitCode": 0
+  },
+  "notesFiles": [
+    "implementation-notes-phase-1.html",
+    "implementation-notes-phase-2.html"
+  ]
+}

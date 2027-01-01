@@ -52,8 +52,15 @@ esac
 // Records where and how it was started, separated by NULs because briefs have several lines.
 // Then it runs, in its own pane, whatever fire() and quit() tell it to. A session that Soyer did
 // not launch leaves a cook- record instead. One that is given a STUB_NAME has its own orders.
+// With -p it answers what answerPrint() has set, and exits.
 const CLAUDE_STUB = `#!/bin/sh
 stub="$(dirname "$0")/../stub"
+if [ "$1" = -p ]; then
+  env > "$stub/print-env"
+  printf '%s\\0' "$PWD" "$@" > "$stub/print-args"
+  cat "$stub/print-output"
+  exit "$(cat "$stub/print-code")"
+fi
 name="\${STUB_NAME-\${TMUX_PANE#%}}"
 kind=cook
 [ -n "$SOYER_EFFORT" ] && [ -z "$STUB_NAME" ] && kind=worker
@@ -86,6 +93,14 @@ export interface WorkerRecord {
   leg: string;
   /** "1" for a lead. */
   lead: string;
+  args: string[];
+}
+
+/** One run of `claude -p`. */
+export interface PrintRecord {
+  cwd: string;
+  /** The names of its environment variables. */
+  env: string[];
   args: string[];
 }
 
@@ -155,7 +170,7 @@ export interface Fixture {
   exec(argv: string[], options?: ExecOptions): Output;
   cli(args: string[], options?: ExecOptions): Output;
   /** Starts a CLI command without waiting for it. */
-  background(args: string[], options?: Pick<ExecOptions, "cwd" | "pane">): Background;
+  background(args: string[], options?: Pick<ExecOptions, "cwd" | "pane" | "input">): Background;
   /** Runs what hooks.json registers for the event, as Claude Code would. */
   hook(event: string, input: Record<string, unknown>, options?: ExecOptions): Output;
   /** The same, but run by the claude in a pane, or several times at once. */
@@ -166,7 +181,7 @@ export interface Fixture {
     times?: number,
   ): Promise<Output>;
   /** Runs a CLI command as the claude in a pane would, with that pane's own environment. */
-  inside(pane: string, args: string[]): Promise<Output>;
+  inside(pane: string, args: string[], input?: string): Promise<Output>;
   /** Opens a claude as a user would, without Soyer's variables. */
   openCook(options?: CookOptions): Promise<OpenedCook>;
   /** Starts a claude inside the one in a pane. Its `pane` only works with `fire` and `order`. */
@@ -185,6 +200,10 @@ export interface Fixture {
   workers(count: number): Promise<WorkerRecord[]>;
   /** Makes claude exit as soon as it starts, or not. */
   claudeExits(exits: boolean): void;
+  /** Sets what `claude -p` prints, and its exit code. */
+  answerPrint(output: string, code?: number): void;
+  /** The last run of `claude -p`, or null if there was none. */
+  printed(): PrintRecord | null;
   /** The panes of a window, in tmux's order. */
   geometry(target: string): PaneGeometry[];
   /** Every window of every session, with its layout and any name that tmux does not choose itself. */
@@ -522,8 +541,11 @@ export function createFixture(name = "demo"): Fixture {
       const child = spawn(command!, rest, {
         cwd: options.cwd ?? repo,
         env: { ...process.env, ...(options.pane && { TMUX_PANE: options.pane }) },
-        stdio: ["ignore", "pipe", "pipe"],
+        stdio: ["pipe", "pipe", "pipe"],
       });
+      // One that is killed early does not read it.
+      child.stdin.on("error", () => {});
+      child.stdin.end(options.input ?? "");
       const output = { stdout: "", stderr: "" };
       child.stdout.on("data", (data) => (output.stdout += data));
       child.stderr.on("data", (data) => (output.stderr += data));
@@ -626,12 +648,13 @@ export function createFixture(name = "demo"): Fixture {
         ...scripts,
       ]);
     },
-    inside(target, args) {
+    inside(target, args, input = "") {
       const file = join(stub, `fired-${++fired}`);
+      writeFileSync(`${file}.in`, input);
       const command = [...CLI, ...args].map(shellQuote).join(" ");
       const streams = `> ${shellQuote(`${file}.out`)} 2> ${shellQuote(`${file}.err`)}`;
       return collect(target, args.join(" "), file, [
-        `${command} < /dev/null ${streams} || code=$?`,
+        `${command} < ${shellQuote(`${file}.in`)} ${streams} || code=$?`,
       ]);
     },
     async quit(target) {
@@ -664,6 +687,17 @@ export function createFixture(name = "demo"): Fixture {
       const file = join(stub, "claude-exits");
       if (exits) writeFileSync(file, "");
       else rmSync(file, { force: true });
+    },
+    answerPrint(output, code = 0) {
+      writeFileSync(join(stub, "print-output"), output);
+      writeFileSync(join(stub, "print-code"), String(code));
+    },
+    printed() {
+      if (!existsSync(join(stub, "print-args"))) return null;
+      const fields = readFileSync(join(stub, "print-args"), "utf8").split("\0").slice(0, -1);
+      const [cwd = "", ...args] = fields;
+      const lines = readFileSync(join(stub, "print-env"), "utf8").split("\n");
+      return { cwd, env: lines.map((line) => line.split("=")[0]!), args };
     },
     geometry(target) {
       const format =
