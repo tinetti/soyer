@@ -45,6 +45,7 @@ export function renderRole(): string {
 - After every launch, run this with the Bash tool's run_in_background. You need not ask the user first, and one at a time is enough:
   ${COMMAND} wait
   It exits when a cook finishes its leg, stops without finishing it, exits or needs an answer, and that wakes you. Tell the user what happened, propose the next step, and start another wait.
+- Never just wait for a cook. A cook can look idle while its checks run, or stop before its leg is done with useful work already committed. Whenever you are woken or the user writes to you, look at what each unfinished cook has committed and shows in its pane, and go ahead with whatever does not need the rest: review that work, or propose an effort that can start now. Reading and reviewing need no yes. If nothing can go ahead, say what you are waiting for and what will wake you.
 - When the user asks to tidy up the panes, run this. It moves every cook to the window where it belongs, and restarts nothing:
   ${COMMAND} organize
 - Never merge a PR or delete a worktree unless the user asks for it.
@@ -162,7 +163,7 @@ export function renderEvent(event: WorkerEvent, contract: Contract | null, toLea
     case "waiting":
       return `${worker} is waiting for an answer${why}. Next: ask the user to answer in pane ${pane}`;
     case "still-checking":
-      return `${worker} has stopped, and its check is still running. Next: wait for the result`;
+      return `${worker} has stopped, and its check is still running. Next: review what it has committed meanwhile, but do not launch the next leg before the result`;
     case "exited":
       if (lead)
         return (

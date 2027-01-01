@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { COMMAND } from "../src/render.ts";
+import { COMMAND, renderEvent } from "../src/render.ts";
 import {
   closeAll,
   createFixture,
@@ -45,6 +45,12 @@ describe("SessionStart", () => {
       expect(text).toContain("leg 1 of 2, plan");
       expect(text).toContain("Next: ");
     }
+  });
+
+  test("tells the orchestrator to find other work instead of only waiting for a cook", () => {
+    const text = rebrief(promoted().fx);
+    expect(text).toContain("Never just wait for a cook");
+    expect(text).toContain("Reading and reviewing need no yes");
   });
 
   test("follows live state and new decisions", () => {
@@ -159,4 +165,13 @@ describe("UserPromptSubmit", () => {
     expect(title(fx, { prompt: "hi", session_title: "Mine" })).toBeNull();
     expect(title(fx, { prompt: "hi" }, { pane: fx.newWindow("x") })).toBeNull();
   });
+});
+
+test("a cook whose check is still running is no reason to sit still", () => {
+  const event = { kind: "still-checking", effort: "feat-a", leg: "plan", pane: "%1" } as const;
+  for (const toLead of [false, true]) {
+    const text = renderEvent(event, null, toLead);
+    expect(text).toContain("its check is still running. Next: review what it has committed");
+    expect(text).toContain("do not launch the next leg before the result");
+  }
 });
