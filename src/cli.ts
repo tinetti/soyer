@@ -22,7 +22,7 @@ async function place() {
   return found;
 }
 
-/** Launches a leg or a lead. The effort comes first, because that is where the guard reads it. */
+/** Launches a leg or a lead. */
 const launcher =
   (command: string, act: typeof launch) =>
   async (...args: string[]) => {

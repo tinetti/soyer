@@ -93,3 +93,13 @@ test("never touches the main checkout, or a worktree that is not on its branch",
   fx.git(["checkout", "-q", "feat/a"]);
   expect(fx.cli(["finish", "feat-a"]).stderr).toContain("main checkout");
 });
+
+test("finish keeps untracked files that the project's git settings hide", () => {
+  const fx = createFixture();
+  fx.writeContract({ efforts: [effort("feat/a")] });
+  const worktree = fx.addWorktree(effort("feat/a"));
+  fx.git(["config", "status.showUntrackedFiles", "no"]);
+  writeFileSync(join(worktree, "new"), "");
+  expect(fx.cli(["finish", "feat-a"]).code).toBe(1);
+  expect(existsSync(join(worktree, "new"))).toBe(true);
+});

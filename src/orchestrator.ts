@@ -104,15 +104,15 @@ export async function runningRivals(cwd: string): Promise<Pane[]> {
     .map(({ pane }) => pane);
 }
 
-export const nameSoyer = (pane: Pane) => `the Soyer of ${pane.root} in ${where(pane)}`;
+const nameSoyer = (pane: Pane) => `the Soyer of ${pane.root} in ${where(pane)}`;
 
-/** The command line goes through the guard, which shows the user Claude Code's approval box. */
+/** Ending a session that may be busy is the user's decision, so this session has to ask first. */
 function renderAsk(running: Pane[]): string {
   const command = [COMMAND, "orchestrator", "--replace", ...running.map(({ id }) => id)].join(" ");
   return [
     `This session is not Soyer yet. Nothing has changed, because becoming Soyer would end a running Claude session: ${running.map(nameSoyer).join(", and ")}.`,
-    `To go on, run this with the Bash tool, as the only command in its call. Claude Code then asks the user to approve it:\n  ${command}`,
-    "If it prints a brief, this session is Soyer. If the user says no, the running Soyer stays and this session does not become Soyer, so do not try another way. Where Claude Code cannot ask, the command is denied: tell the user to quit the running Soyer and type /soyer:soyer again.",
+    `Ask the user whether to end it. Only if they say yes, run this with the Bash tool:\n  ${command}`,
+    "If it prints a brief, this session is Soyer. If the user says no, the running Soyer stays and this session does not become Soyer, so do not try another way.",
   ].join("\n\n");
 }
 

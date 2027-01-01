@@ -45,9 +45,6 @@ case "$1 $2" in
     [ -f "$stub/gh-hangs-$name" ] && exec sleep 60
     file="$stub/pr-$name.json"
     if [ -f "$file" ]; then cat "$file"; else echo "[]"; fi ;;
-  "pr view")
-    case "$3" in -*) ref=current ;; *) ref="$3" ;; esac
-    cat "$stub/pr-view-$(printf %s "$ref" | tr / -).json" ;;
   *) echo "stub gh: unexpected $*" >&2; exit 1 ;;
 esac
 `;
@@ -145,10 +142,7 @@ export interface Fixture {
   /** Creates `.worktrees/<id>` on the effort's branch, without launching anything. */
   addWorktree(effort: Effort): string;
   writeContract(contract: Partial<Contract>): void;
-  /** `head` is the PR's last commit. */
-  setPr(branch: string, state: "OPEN" | "MERGED" | "CLOSED", head?: string): void;
-  /** What gh pr view says about a PR, or about that of the "current" branch. */
-  setPrView(ref: string, pr: Record<string, unknown>): void;
+  setPr(branch: string, state: "OPEN" | "MERGED" | "CLOSED"): void;
   ghCalls(): string[];
   failGh(message: string | null): void;
   /** Makes gh hang when it is asked about a branch, or not. */
@@ -488,12 +482,9 @@ export function createFixture(name = "demo"): Fixture {
       };
       writeFileSync(fixture.contractPath, JSON.stringify(full));
     },
-    setPr(branch, state, headRefOid) {
-      const pr = { number: 7, state, url: "https://example.test/pull/7", headRefOid };
+    setPr(branch, state) {
+      const pr = { number: 7, state, url: "https://example.test/pull/7" };
       writeFileSync(join(stub, `pr-${branch.replaceAll("/", "-")}.json`), JSON.stringify([pr]));
-    },
-    setPrView(ref, pr) {
-      writeFileSync(join(stub, `pr-view-${ref}.json`), JSON.stringify(pr));
     },
     ghCalls: () => readFileSync(join(stub, "gh-calls"), "utf8").trim().split("\n"),
     slowGh: (seconds) => writeFileSync(join(stub, "gh-slow"), String(seconds)),

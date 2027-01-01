@@ -14,7 +14,7 @@ await answer("UserPromptSubmit", async (input) => {
     // A cook that Soyer launched will be refused, so it keeps its name.
     const pane = await findPane();
     if (process.env.SOYER_EFFORT || (pane && isLaunched(pane))) return null;
-    // Nor is it Soyer yet if the user still has to approve ending another one.
+    // Nor is it Soyer yet if the user still has to agree to ending another one.
     const rivals = await runningRivals(String(input.cwd)).catch(() => null);
     if (!rivals || rivals.length > 0) return null;
     root = (await locate(String(input.cwd)))?.root ?? null;

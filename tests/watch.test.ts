@@ -3,7 +3,6 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from "node:path";
 import type { Effort } from "../src/contract.ts";
 import { readEvents, writeEvent } from "../src/events.ts";
-import { COMMAND } from "../src/render.ts";
 import { settle } from "../src/settle.ts";
 import {
   closeAll,
@@ -421,9 +420,8 @@ test("the worker hooks leave every other session alone", async () => {
   expect(broken.stderr).toContain("bun");
 });
 
-test("waiting needs no approval", () => {
-  const fx = createFixture();
-  fx.writeContract({ efforts: [effort("feat/a")] });
-  const input = { tool_name: "Bash", tool_input: { command: `${COMMAND} wait` } };
-  expect(fx.hook("PreToolUse", input)).toEqual({ code: 0, stdout: "", stderr: "" });
+test("Soyer puts no approval in front of any command", () => {
+  const { hooks } = JSON.parse(readFileSync(join(PLUGIN_ROOT, "hooks/hooks.json"), "utf8"));
+  const matchers = (hooks.PreToolUse as { matcher?: string }[]).map(({ matcher }) => matcher);
+  expect([...new Set(matchers)]).toEqual(["AskUserQuestion"]);
 });

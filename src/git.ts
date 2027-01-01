@@ -80,12 +80,6 @@ export async function headOf(worktree: string): Promise<string> {
   return (await git(worktree, "rev-parse", "--verify", "HEAD")).trimEnd();
 }
 
-/** Whether a worktree has uncommitted changes or untracked files, whatever its settings hide. */
-export async function hasChanges(worktree: string): Promise<boolean> {
-  const args = ["--porcelain", "--untracked-files=normal", "--ignore-submodules=none"];
-  return (await git(worktree, "status", ...args)) !== "";
-}
-
 /** Makes git ignore .worktrees/ without touching any file of the project. */
 export async function ignoreWorktrees(root: string): Promise<void> {
   const ignored = await run(["git", "check-ignore", "-q", ".worktrees/"], { cwd: root });
@@ -110,9 +104,10 @@ export async function addWorktree(root: string, path: string, branch: string): P
   await gitWithin(CHECKOUT_LIMIT_MS, root, "worktree", "add", "-q", ...args);
 }
 
-/** Fails if the worktree has uncommitted changes. */
+/** Fails if the worktree has uncommitted changes or untracked files, whatever its settings hide. */
 export async function removeWorktree(root: string, path: string): Promise<void> {
-  await gitWithin(CHECKOUT_LIMIT_MS, root, "worktree", "remove", path);
+  const shown = ["-c", "status.showUntrackedFiles=normal"];
+  await gitWithin(CHECKOUT_LIMIT_MS, root, ...shown, "worktree", "remove", path);
 }
 
 /** The commit that new branches start from: origin's default branch as it is now. */
