@@ -2150,6 +2150,7 @@ body {
               <span class="meta">approved 2026-12-31</span>
               <span class="meta">express · one confirmation</span>
               <span class="meta">branch ideation/soyer-cooks</span>
+              <span class="meta">supersedes contract-2026-12-31.html</span>
             </div>
             <button type="button" class="theme-toggle" id="theme-toggle" data-mode="auto" aria-label="Colour theme: follow system">
       <svg class="i-auto" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5"/><path d="M8 3v10" /><path d="M8 3a5 5 0 010 10z" fill="currentColor" stroke="none"/></svg>
@@ -2158,7 +2159,7 @@ body {
             </button>
           </div>
         </div>
-        <p class="masthead-lede"><strong>3 build phases</strong> plus 2 human gates across 4 dependency waves, delivering 6 committed scope items. Completion is decided by <strong>10 of 12</strong> criteria a machine can check and 2 a human must.</p>
+        <p class="masthead-lede"><strong>3 build phases</strong> plus 2 human gates across 4 dependency waves, delivering 6 committed scope items. Completion is decided by <strong>12 of 14</strong> criteria a machine can check and 2 a human must.</p>
         <div class="flightstrip">
           <div class="fs-cell">
             <span class="kicker">gates</span>
@@ -2173,9 +2174,9 @@ body {
           </div>
           <div class="fs-cell">
             <span class="kicker">checkable</span>
-            <span class="fs-figure"><span class="num">10</span><span class="fs-of">/12</span></span>
+            <span class="fs-figure"><span class="num">12</span><span class="fs-of">/14</span></span>
             <span class="fs-note">2 need a human to look</span>
-            <div class="meter" aria-hidden="true"><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="warn"></span><span class="on"></span><span class=""></span><span class=""></span></div>
+            <div class="meter" aria-hidden="true"><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class="warn"></span><span class="on"></span><span class="on"></span><span class="on"></span><span class=""></span><span class=""></span></div>
           </div>
           <div class="fs-cell">
             <span class="kicker">scope</span>
@@ -2235,11 +2236,11 @@ body {
           <span class="stamp is-caution">watch</span>
           <span class="advice-mode">Stay at the desk</span>
           <span class="advice-gloss">Something here needs a human at the failure gate. Run it, but do not leave the session — a green result would not mean what you want it to mean.</span>
-          <span class="meta">RUNMODE soyer-cooks: watch  phases=3 cmd=10 judgment=2 risk=high</span>
+          <span class="meta">RUNMODE soyer-cooks: watch  phases=3 cmd=12 judgment=2 risk=high</span>
         </div>
         <ul class="advice-reasons">
           <li><span class="r-mark m-no" aria-hidden="true">✗</span><span><span class="sr-only">Against: </span>phase &quot;Lead cooks&quot; is risk=high — be present for the failure gate</span></li>
-          <li><span class="r-mark m-warn" aria-hidden="true">!</span><span><span class="sr-only">Caveat: </span>1 of 10 cmd checks only inspect files rather than running anything</span></li>
+          <li><span class="r-mark m-warn" aria-hidden="true">!</span><span><span class="sr-only">Caveat: </span>1 of 12 cmd checks only inspect files rather than running anything</span></li>
           <li><span class="r-mark m-warn" aria-hidden="true">!</span><span><span class="sr-only">Caveat: </span>express contract — no human reviewed these specs; phases dispatch --strict and fail closed</span></li>
         </ul>
       </div>
@@ -2612,14 +2613,14 @@ body {
           <h2 id="done-h">How you will know it worked</h2>
           <p class="sec-sub">These are not aspirations — the ones with a command are executed by <code>verify.mjs</code>, and their result is what an unattended run is judged on.</p>
         </div>
-        <span class="sec-count">10 of 12 mechanical</span>
+        <span class="sec-count">12 of 14 mechanical</span>
       </div>
       <div class="score">
         <div class="score-panel">
           <span class="kicker">completion predicate</span>
-          <div class="score-figure"><span class="num">10</span><span class="of">/12</span></div>
+          <div class="score-figure"><span class="num">12</span><span class="of">/14</span></div>
           <p class="score-label">2 criteria are judgment calls — printed, but never counted. A green run does not cover them.</p>
-          <div class="verify-line"><span class="vk">VERIFY</span> soyer-cooks: commits=<span class="vg">3/3</span> pass=<span class="vg">10</span> fail=<span class="vg">0</span> judgment=2</div>
+          <div class="verify-line"><span class="vk">VERIFY</span> soyer-cooks: commits=<span class="vg">3/3</span> pass=<span class="vg">12</span> fail=<span class="vg">0</span> judgment=2</div>
           <p class="verify-cap">Mechanical verification only, as <code>verify.mjs</code> will print it — a green line here is necessary, not sufficient. The 2 judgment criteria above are uncounted, so this contract is not finished until they have been signed off too.</p>
           <div class="cmd">
             <span class="cmd-text" id="cmd-verify">node ${CLAUDE_PLUGIN_ROOT}/scripts/verify.mjs docs/ideation/soyer-cooks/contract-data.json</span>
@@ -2628,7 +2629,7 @@ body {
         </div>
         <div>
       <div class="crit-group">
-        <h3>Mechanically checked <span class="hrule"></span> <span class="sec-count">×10</span></h3>
+        <h3>Mechanically checked <span class="hrule"></span> <span class="sec-count">×12</span></h3>
         <ul class="crits">
           <li class="crit">
             <span class="crit-n">01</span>
@@ -2668,7 +2669,15 @@ body {
           </li>
           <li class="crit">
             <span class="crit-n">10</span>
-            <span class="crit-text">Types, lint, formatting and the whole test suite pass, with every existing promote test carried over except the refusal of a second orchestrator, which the takeover tests replace<code class="crit-check">bun run check</code></span>
+            <span class="crit-text">Types, lint and formatting pass<code class="crit-check">bun run typecheck &amp;&amp; bun run lint &amp;&amp; bun run format:check</code></span>
+          </li>
+          <li class="crit">
+            <span class="crit-n">11</span>
+            <span class="crit-text">The whole test suite passes, first half, with every existing promote test carried over except the refusal of a second orchestrator, which the takeover tests replace<code class="crit-check">bun test --parallel=4 --shard=1/2</code></span>
+          </li>
+          <li class="crit">
+            <span class="crit-n">12</span>
+            <span class="crit-text">The whole test suite passes, second half<code class="crit-check">bun test --parallel=4 --shard=2/2</code></span>
           </li>
         </ul>
       </div>
@@ -2676,11 +2685,11 @@ body {
         <h3>Judgment calls <span class="hrule"></span> <span class="sec-count">×2 · a human must look</span></h3>
         <ul class="crits">
           <li class="crit crit-judge">
-            <span class="crit-n">11</span>
+            <span class="crit-n">13</span>
             <span class="crit-text">With real Claude sessions: a takeover ends a busy orchestrator within 10 seconds, its pane stays and claude --resume shows its earlier turns; a working cook and an idle one each name the new orchestrator when asked; organize tidies a messy session<span class="crit-check">The user runs it in a real tmux session and confirms each result</span></span>
           </li>
           <li class="crit crit-judge">
-            <span class="crit-n">12</span>
+            <span class="crit-n">14</span>
             <span class="crit-text">With real Claude sessions: a lead takes a two-leg effort to its end, both launches are approved in the lead's pane, and Soyer is woken only by the lead<span class="crit-check">The user runs it on a real effort and confirms each result</span></span>
           </li>
         </ul>
@@ -2697,7 +2706,7 @@ body {
           <h2 id="decisions-h">What was considered and turned down</h2>
           <p class="sec-sub">A rejected alternative is evidence, not an oversight. Before proposing one of these, read why it lost.</p>
         </div>
-        <span class="sec-count">×19</span>
+        <span class="sec-count">×20</span>
       </div>
       <ul class="decisions">
         <li class="decision">
@@ -2775,6 +2784,10 @@ body {
         <li class="decision">
           <h3>Try takeover, awareness and organize with real sessions separately from leads</h3>
           <p><span class="rejected">Instead of</span> One trial after leads (critic finding). The riskiest phase should not hold back acceptance of the rest</p>
+        </li>
+        <li class="decision">
+          <h3>Check types, lint and formatting, and each half of the test suite, as separate criteria</h3>
+          <p><span class="rejected">Instead of</span> One bun run check. The suite took 161 seconds before this work, and acceptance cuts each command off at 120</p>
         </li>
       </ul>
       </div>

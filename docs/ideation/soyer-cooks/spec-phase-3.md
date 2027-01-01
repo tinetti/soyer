@@ -35,6 +35,8 @@ Out of scope: messages between cooks, auto mode, and any level below a leg.
 
 **Why this approach**: the risk is events reaching the wrong session, which scripted sessions show in seconds.
 
+**Whole suite**: `bun run test` runs the files on 4 workers and takes about 90 seconds. Use single files while building, and run the whole suite at the end.
+
 ## File Changes
 
 ### New Files
@@ -176,6 +178,6 @@ Covered by the contract's second trial. List it in the PR as outstanding.
 bunx tsc --noEmit
 bun run lint
 bun run format:check
-bun test
+bun run test
 node /Users/tinetti/.claude/plugins/cache/nicknisi/ideation/0.26.1/scripts/verify.mjs docs/ideation/soyer-cooks/contract-data.json
 ```

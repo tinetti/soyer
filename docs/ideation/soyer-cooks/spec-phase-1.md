@@ -43,6 +43,8 @@ _Carried from the contract; consult before making gap decisions._
 
 **Why this approach**: signals, panes and hook timing are the risk, and the fixture reproduces them in seconds.
 
+**Whole suite**: `bun run test` runs the files on 4 workers and takes about 90 seconds. Use single files while building, and run the whole suite at the end.
+
 ## File Changes
 
 ### New Files
@@ -261,7 +263,7 @@ bun install
 bunx tsc --noEmit
 bun run lint
 bun run format:check
-bun test
+bun run test
 test -f commands/orchestrator.md && test ! -e commands/promote.md
 ! grep -rn "soyer:promote" src hooks commands README.md
 ```

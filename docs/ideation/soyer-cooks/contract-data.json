@@ -114,9 +114,23 @@
       }
     },
     {
-      "criterion": "Types, lint, formatting and the whole test suite pass, with every existing promote test carried over except the refusal of a second orchestrator, which the takeover tests replace",
+      "criterion": "Types, lint and formatting pass",
       "check": {
-        "cmd": "bun run check",
+        "cmd": "bun run typecheck && bun run lint && bun run format:check",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "The whole test suite passes, first half, with every existing promote test carried over except the refusal of a second orchestrator, which the takeover tests replace",
+      "check": {
+        "cmd": "bun test --parallel=4 --shard=1/2",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "The whole test suite passes, second half",
+      "check": {
+        "cmd": "bun test --parallel=4 --shard=2/2",
         "expect": "exits 0"
       }
     },
@@ -289,6 +303,11 @@
       "decision": "Try takeover, awareness and organize with real sessions separately from leads",
       "rejected": "One trial after leads (critic finding)",
       "reason": "The riskiest phase should not hold back acceptance of the rest"
+    },
+    {
+      "decision": "Check types, lint and formatting, and each half of the test suite, as separate criteria",
+      "rejected": "One bun run check",
+      "reason": "The suite took 161 seconds before this work, and acceptance cuts each command off at 120"
     }
   ],
   "execution": {

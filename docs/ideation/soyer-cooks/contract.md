@@ -4,7 +4,7 @@
 **Readiness**: All 5 gates ready
 **Status**: Approved
 **Approval**: Express — single consolidated confirmation, no per-artifact review
-**Supersedes**: None
+**Supersedes**: contract-2026-12-31.html
 
 ## Problem Statement
 
@@ -31,7 +31,9 @@ Soyer's first version also leaves gaps that will matter once it is used on real 
 - [ ] An effort can be started with or without a lead; a lead can launch legs of its own effort only, and the approval hook asks for each launch in the lead's session; the lead's wait reports its legs, and Soyer's wait reports the lead but none of that effort's legs; organize places the lead above the finished legs — check: `bun test ./tests/leads.test.ts` → exits 0
 - [ ] Status lists every cook once, under its parent, with its pane and state, including hand-opened cooks — check: `bun test ./tests/tree.test.ts` → exits 0
 - [ ] /soyer:orchestrator has replaced /soyer:promote — check: `test -f commands/orchestrator.md && test ! -e commands/promote.md` → exits 0
-- [ ] Types, lint, formatting and the whole test suite pass, with every existing promote test carried over except the refusal of a second orchestrator, which the takeover tests replace — check: `bun run check` → exits 0
+- [ ] Types, lint and formatting pass — check: `bun run typecheck && bun run lint && bun run format:check` → exits 0
+- [ ] The whole test suite passes, first half, with every existing promote test carried over except the refusal of a second orchestrator, which the takeover tests replace — check: `bun test --parallel=4 --shard=1/2` → exits 0
+- [ ] The whole test suite passes, second half — check: `bun test --parallel=4 --shard=2/2` → exits 0
 - [ ] With real Claude sessions: a takeover ends a busy orchestrator within 10 seconds, its pane stays and claude --resume shows its earlier turns; a working cook and an idle one each name the new orchestrator when asked; organize tidies a messy session — judgment call: The user runs it in a real tmux session and confirms each result
 - [ ] With real Claude sessions: a lead takes a two-leg effort to its end, both launches are approved in the lead's pane, and Soyer is woken only by the lead — judgment call: The user runs it on a real effort and confirms each result
 
@@ -82,6 +84,7 @@ Soyer's first version also leaves gaps that will matter once it is used on real 
 - **Sessions that have not registered are left alone and counted in a warning by organize and status** — rejected: Guessing from process names. They started before the plugin was updated, and register at their next prompt
 - **Use the existing wait for leads, limited to one effort** — rejected: A second wait written for leads (critic finding). Only its pid file, its owner and its choice of events are fixed to the project
 - **Try takeover, awareness and organize with real sessions separately from leads** — rejected: One trial after leads (critic finding). The riskiest phase should not hold back acceptance of the rest
+- **Check types, lint and formatting, and each half of the test suite, as separate criteria** — rejected: One bun run check. The suite took 161 seconds before this work, and acceptance cuts each command off at 120
 
 ## Execution Plan
 

@@ -29,6 +29,8 @@ _Carried from the contract; consult before making gap decisions._
 
 **Why this approach**: the result is pane geometry, which tmux reports as text.
 
+**Whole suite**: `bun run test` runs the files on 4 workers and takes about 90 seconds. Use single files while building, and run the whole suite at the end.
+
 ## File Changes
 
 ### New Files
@@ -113,5 +115,5 @@ Covered by the contract's first trial. List it in the PR as outstanding.
 bunx tsc --noEmit
 bun run lint
 bun run format:check
-bun test
+bun run test
 ```
