@@ -3,11 +3,9 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { type Effort, load } from "./contract.ts";
 import { findPr, type PrDetails, viewPr } from "./github.ts";
-import { overlapWarnings } from "./overlap.ts";
 import { renderPr } from "./render.ts";
 import { readReport } from "./reports.ts";
 import { type Command, parseCommands } from "./shell.ts";
-import { deriveState } from "./state.ts";
 
 export interface PreToolUseInput {
   cwd?: unknown;
@@ -19,7 +17,6 @@ export interface PreToolUseInput {
 export type Verdict = { decision: "ask" | "deny"; reason: string } | null;
 
 export type Action = { dir: string } & (
-  | { kind: "start" | "launch"; effort: string; lead: boolean }
   | { kind: "finish"; effort: string }
   | { kind: "worktree" | "takeover" }
   | {
@@ -32,8 +29,6 @@ export type Action = { dir: string } & (
 
 /** Modes in which Claude Code would not show the user a prompt. */
 const UNATTENDED = ["bypassPermissions", "dontAsk"];
-/** Well inside the hook's own limit, because a hook that runs out of time blocks nothing. */
-const OVERLAP_LIMIT_MS = 15_000;
 
 /** Enough for the main point of a cook's report. The prompt also has to show the command. */
 const REPORT_LENGTH = 300;
@@ -48,9 +43,10 @@ export async function judge(
 ): Promise<Verdict> {
   const actions = recognise(input).filter((action) => project || action.kind === "takeover");
   if (actions.length === 0) return null;
-  const reasons = new Set<string>();
-  for (const action of actions) reasons.add(await describe(action, project?.root ?? ""));
-  const reason = [...reasons].join(" ");
+  // All at once, because a hook that runs out of time blocks nothing.
+  const root = project?.root ?? "";
+  const reasons = new Set(await Promise.all(actions.map((action) => describe(action, root))));
+  const reason = [...reasons].join("\n");
   const mode = String(input.permission_mode);
   if (!UNATTENDED.includes(mode)) return { decision: "ask", reason };
   return {
@@ -67,35 +63,8 @@ async function describe(action: Action, root: string): Promise<string> {
       return "Delete this worktree, including any files in it that git ignores?";
     case "takeover":
       return "Make this session Soyer? This ends any other Claude session that is Soyer for this project or tmux session.";
-    case "launch":
-      return action.lead
-        ? `Launch a lead cook for ${action.effort}?`
-        : `Launch a cook on the current leg of ${action.effort}?`;
     case "finish":
       return describeFinish(action.effort, root);
-    case "start":
-      return [
-        `Start ${action.effort}${action.lead ? " with a lead cook" : ""}?`,
-        ...(await overlaps(root, action.effort)),
-      ].join(" ");
-  }
-}
-
-async function overlaps(root: string, effort: string): Promise<string[]> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const view = await Promise.race([
-      // Without a check budget, no leg's check is run.
-      deriveState(root, { checkBudgetMs: 0 }),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("timed out")), OVERLAP_LIMIT_MS);
-      }),
-    ]);
-    return overlapWarnings(view, effort);
-  } catch (error) {
-    return [`Overlaps are unknown (${error instanceof Error ? error.message : error})`];
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -202,35 +171,26 @@ function inScript(
     for (const [index, word] of words.entries())
       actions.push(...inWords(basename(word), words.slice(index + 1), command, dir, known));
     const filled = fillIn(words, known, dir);
-    actions.push(...(filled.length > 0 ? filled : launches(words, known, dir)));
+    actions.push(...(filled.length > 0 ? filled : soyerActions(words, known, dir)));
     for (const word of words) remember(word, known);
   }
   return actions;
 }
 
-function launches(words: string[], { named }: Known, dir: string): Action[] {
+function soyerActions(words: string[], { named }: Known, dir: string): Action[] {
   return words.flatMap((word, index): Action[] => {
     const next = words[index + 1];
-    if (!next || !["orchestrator", "start", "launch", "finish"].includes(next)) return [];
+    if (next !== "orchestrator" && next !== "finish") return [];
     // A variable may hold something unknown. If the script names Soyer's CLI, assume it is that.
     if (!isSoyer(word, dir) && !(named && /^\$[^/]*$/.test(word))) return [];
     if (next === "orchestrator") return [{ kind: "takeover", dir }];
-    const effort = words[index + 2] ?? "an effort";
-    if (next === "finish") return [{ kind: next, effort, dir }];
-    return [
-      {
-        kind: next as "start" | "launch",
-        effort,
-        lead: words.slice(index + 3).includes("--lead"),
-        dir,
-      },
-    ];
+    return [{ kind: next, effort: words[index + 2] ?? "an effort", dir }];
   });
 }
 
 /**
- * The launches in a command once its variables are filled in, as in `CMD="soyer start"; $CMD x`.
- * Only launches, because the text of a commit or PR in a variable may well mention a merge.
+ * Soyer's actions in a command once its variables are filled in, as in `CMD="soyer finish"; $CMD x`.
+ * Only Soyer's, because the text of a commit or PR in a variable may well mention a merge.
  */
 function fillIn(words: string[], { named, values }: Known, dir: string): Action[] {
   if (!named || !values) return [];

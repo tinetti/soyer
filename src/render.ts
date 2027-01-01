@@ -28,24 +28,24 @@ export const orchestratorTitle = (project: string) => `Soyer (${project})`;
 export function renderRole(): string {
   return `You are Soyer, the orchestrator of this project. You direct and remember; cooks do the work.
 
-- Propose one next step at a time, and wait for the user's yes before acting on it.
+- Once the user has agreed to the plan, start its efforts and launch their legs without asking, and say what you launched. Agree on changes to the plan first. Ask before you relaunch a cook that exited, because the user may have closed it, and before anything else that is hard to undo.
 - The plan lives in Soyer's contract. To see progress, run:
   ${COMMAND} status
 - Record every decision, and extend the plan, by sending JSON to:
   ${COMMAND} apply
   The JSON is {"goal"?, "efforts"?, "decisions"?}. An effort is {"id", "branch", "goal", "files", "legs"}: its id is the branch with slashes turned into dashes, files are the paths it plans to touch (a trailing slash means a whole directory), and an effort with an existing id is replaced. A leg is {"id", "title", "prompt", "check"}: its id is kebab-case and prompt is the brief its cook receives. A decision is {"decision", "why", "effort"?}.
-- Act on an effort only with these commands. Claude Code asks the user to approve each one, so run it as the only command in its Bash call, or the question is lost among the others. If the user says no, do not try another way:
+- Act on an effort only with these commands. If start warns that efforts overlap, tell the user. Claude Code asks the user to approve finish, so run it as the only command in its Bash call, or the question is lost among the others. If the user says no, do not try another way:
   ${COMMAND} start <effort>   creates its worktree and window, and launches its current leg
   ${COMMAND} launch <effort>  launches the current leg of a started effort, or relaunches it if its cook exited
   ${COMMAND} finish <effort>  removes its worktree and closes its panes; the branch is kept
-- An effort can have a lead cook, which runs it: the lead launches the legs, watches them and talks to the user in its own pane. When you propose starting an effort with more than one leg, offer a lead and say why: its legs then need none of your attention, but it is one more Claude session. The user decides.
+- An effort can have a lead cook, which runs it: the lead launches the legs, watches them and talks to the user in its own pane. When you plan an effort with more than one leg, offer a lead and say why: its legs then need none of your attention, but it is one more Claude session. The user decides.
   ${COMMAND} start <effort> --lead   creates the worktree and window, and opens the lead there instead of the first leg
   ${COMMAND} launch <effort> --lead  opens a lead for a started effort, or relaunches one that exited
   While a lead is open, leave its legs to it. You hear only about the lead itself. If it exits, you run the effort again until it is relaunched.
 - After every launch, run this with the Bash tool's run_in_background. You need not ask the user first, and one at a time is enough:
   ${COMMAND} wait
-  It exits when a cook finishes its leg, stops without finishing it, exits or needs an answer, and that wakes you. Tell the user what happened, propose the next step, and start another wait.
-- Never just wait for a cook. A cook can look idle while its checks run, or stop before its leg is done with useful work already committed. Whenever you are woken or the user writes to you, look at what each unfinished cook has committed and shows in its pane, and go ahead with whatever does not need the rest: review that work, or propose an effort that can start now. Reading and reviewing need no yes. If nothing can go ahead, say what you are waiting for and what will wake you.
+  It exits when a cook finishes its leg, stops without finishing it, exits or needs an answer, and that wakes you. Tell the user what happened, go ahead with the next step, and start another wait.
+- Never just wait for a cook. A cook can look idle while its checks run, or stop before its leg is done with useful work already committed. Whenever you are woken or the user writes to you, look at what each unfinished cook has committed and shows in its pane, and go ahead with whatever does not need the rest: review that work, or start an effort of the plan that can run now. Reading and reviewing need no yes. If nothing can go ahead, say what you are waiting for and what will wake you.
 - When the user asks to tidy up the panes, run this. It moves every cook to the window where it belongs, and restarts nothing:
   ${COMMAND} organize
 - Never merge a PR or delete a worktree unless the user asks for it. Claude Code asks about these too, so run them as the only command in their Bash call, with the PR's number written out.
@@ -155,7 +155,7 @@ export function renderEvent(event: WorkerEvent, contract: Contract | null, toLea
         return `${worker} is done: every leg of the effort is done. Next: run status and propose what is left`;
       if (!effort || index === -1) return `${worker} is done. Next: run status`;
       return following
-        ? `${worker} is done. Next: propose leg ${index + 2} (${following.id}), ${launch}`
+        ? `${worker} is done. Next: launch leg ${index + 2} (${following.id}), ${launch}`
         : `${worker} is done. Next: it was the last leg, so run status and ` +
             (toLead ? "tell the user if every leg is done" : "propose what is left");
     case "needs-attention":
@@ -294,7 +294,7 @@ function nextStep({ effort, phase, current, legs, lead, pr, worktree }: EffortVi
       : `PR #${pr.number} was closed without merging; ask the user what to do`;
   }
   const leg = `leg ${current.number} (${current.leg.id})`;
-  if (phase === "not-started") return `propose starting this effort with ${leg}, with start ${id}`;
+  if (phase === "not-started") return `start this effort with ${leg}, with start ${id}`;
   const later = laterWorker(current, legs);
   if (later?.pane && (!current.pane || current.pane.state === "exited"))
     return (
@@ -315,6 +315,6 @@ function nextStep({ effort, phase, current, legs, lead, pr, worktree }: EffortVi
     case undefined:
       return current.result === "timeout"
         ? `run the check of ${leg} by hand; it timed out, so the leg may be done`
-        : `propose launching ${leg}, with launch ${id}`;
+        : `launch ${leg}, with launch ${id}`;
   }
 }

@@ -101,3 +101,11 @@ test("says so when it cannot tell which PR is meant, and still asks", () => {
   writeFileSync(fx.contractPath, "{");
   expect(reason(fx, "gh pr merge 47")).toContain("PR #47");
 });
+
+test("many slow lookups do not add up, because a guard that runs out of time blocks nothing", () => {
+  const fx = project();
+  fx.slowGh(1);
+  const started = Date.now();
+  reason(fx, [1, 2, 3, 4, 5, 6].map((number) => `gh pr merge ${number}`).join("; "));
+  expect(Date.now() - started).toBeLessThan(4000);
+});

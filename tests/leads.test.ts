@@ -235,23 +235,6 @@ describe("launching", () => {
     fx.tmux("kill-pane", "-t", lead);
     expect(await launch(["start", "feat-a", "--lead"])).toMatchObject({ lead: "1", cwd: worktree });
   });
-
-  test("the approval is asked for in the lead's session, or denied where nobody is asked", async () => {
-    const { fx, leads } = await led(effort("feat/a"));
-    const ask = async (mode: string) => {
-      const { stdout } = await fx.fire(leads["feat-a"]!, "PreToolUse", {
-        ...{ tool_name: "Bash", tool_input: { command: `${COMMAND} launch feat-a` } },
-        permission_mode: mode,
-        cwd: join(fx.repo, ".worktrees", "feat-a"),
-      });
-      return JSON.parse(stdout).hookSpecificOutput;
-    };
-    expect(await ask("auto")).toMatchObject({
-      permissionDecision: "ask",
-      permissionDecisionReason: "Launch a cook on the current leg of feat-a?",
-    });
-    expect((await ask("bypassPermissions")).permissionDecision).toBe("deny");
-  });
 });
 
 describe("the lead's states", () => {
@@ -299,7 +282,7 @@ describe("the lead's states", () => {
     expect(status(fx, "feat-stuck", soyer)).toContain(`Next: look at pane ${pane("stuck")}`);
     expect(status(fx, "feat-done", soyer)).toContain("every leg is done; propose opening a PR");
     // The lead gets its own next step.
-    expect(status(fx, "feat-idle", pane("idle"))).toContain("propose launching leg 1 (plan)");
+    expect(status(fx, "feat-idle", pane("idle"))).toContain("launch leg 1 (plan)");
     expect(status(fx, "feat-done", pane("done"))).toContain("tell the user so, and stop");
 
     const news = fx.cli(["wait"], { pane: soyer }).stdout;
@@ -373,7 +356,7 @@ describe("who hears an event", () => {
       "asks/1-plan is waiting for an answer",
       "fails/1-plan needs attention",
       "exits/1-plan exited",
-      "done/1-plan is done. Next: propose leg 2 (build)",
+      "done/1-plan is done. Next: launch leg 2 (build)",
     ].entries()) {
       const { code, stdout } = outputs[index]!;
       expect(code).toBe(0);

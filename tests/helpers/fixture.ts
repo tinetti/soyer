@@ -33,6 +33,7 @@ delete process.env.TMUX_PANE;
 const GH_STUB = `#!/bin/sh
 stub="$(dirname "$0")/../stub"
 echo "$*" >> "$stub/gh-calls"
+if [ -f "$stub/gh-slow" ]; then sleep "$(cat "$stub/gh-slow")"; fi
 if [ -f "$stub/gh-fails" ]; then cat "$stub/gh-fails" >&2; exit 1; fi
 case "$1 $2" in
   "auth status") exit 0 ;;
@@ -126,6 +127,7 @@ export interface Fixture {
   setPrView(ref: string, pr: Record<string, unknown>): void;
   ghCalls(): string[];
   failGh(message: string | null): void;
+  slowGh(seconds: number): void;
   /** Replaces PATH with only the named tools and the basic ones that scripts use. */
   restrictPath(tools: string[]): void;
   exec(argv: string[], options?: ExecOptions): Output;
@@ -446,6 +448,7 @@ export function createFixture(name = "demo"): Fixture {
       writeFileSync(join(stub, `pr-view-${ref}.json`), JSON.stringify(pr));
     },
     ghCalls: () => readFileSync(join(stub, "gh-calls"), "utf8").trim().split("\n"),
+    slowGh: (seconds) => writeFileSync(join(stub, "gh-slow"), String(seconds)),
     failGh(message) {
       const file = join(stub, "gh-fails");
       if (message === null) rmSync(file, { force: true });
