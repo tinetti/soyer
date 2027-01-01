@@ -3,7 +3,7 @@
 **Contract**: ./contract.md
 **Estimated Effort**: M
 
-Needs phase 1. Like that spec, it was written before the status board was merged, so check the names of files and functions against the code first.
+Needs phase 1. Checked against `main` at 8cba1be on 2027-01-01, with the status board merged.
 
 ## Technical Approach
 
@@ -77,6 +77,8 @@ exec claude --name "$name" "$@" -- "$brief"
 ```
 
 - This applies to every leg, planned ones too. A planned leg whose prompt is a command does not run it today.
+- `open()` in `src/launch.ts` starts leads with `worker.sh` too, so it passes an empty prompt file for them.
+- The separate brief keeps the other sections, `ASKING` included.
 - A prompt file that cannot be read, or is empty, is an error in the pane, as for the brief.
 
 **Feedback loop**:
@@ -125,8 +127,9 @@ For `suggested`:
 
 1. Run it in the project's main checkout:
    `claude -p --no-session-persistence --append-system-prompt "<as in bin/pane, with SOYER_COMMAND_FAILED:>" -- "<command>"`, with stdin empty.
-2. Remove `CLAUDECODE`, `CLAUDE_CODE_CHILD_SESSION`, `TMUX`, `TMUX_PANE` and every `SOYER_` variable from its environment, so that its hooks leave the labels and roles of this pane alone.
-3. Use the trimmed output as the task's text. It fails if the exit code is not 0, the output is empty, or it contains `SOYER_COMMAND_FAILED:`; then no task is saved and the error gives the reason.
+2. Remove `CLAUDECODE`, `CLAUDE_CODE_CHILD_SESSION`, `TMUX`, `TMUX_PANE` and every `SOYER_` variable from its environment, so that its hooks leave the labels, states and roles of this pane alone. `run()` has no option for that, so start it as `env -u <name> … claude -p …`.
+   Give `run()` a `timeoutMs` of 10 minutes, because its default is 10 seconds. It already closes stdin.
+3. Use the trimmed output as the task's text. It fails if it timed out, the exit code is not 0, the output is empty, or it contains `SOYER_COMMAND_FAILED:`; then no task is saved and the error gives the reason.
 4. Do the state checks of phase 1 first, because the command really runs and may take minutes.
 5. The instructions show the output between markers, and say that it is the cook's prompt and not for Claude to carry out.
 

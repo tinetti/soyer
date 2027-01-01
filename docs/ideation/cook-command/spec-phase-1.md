@@ -3,7 +3,7 @@
 **Contract**: ./contract.md
 **Estimated Effort**: L
 
-**Do not start before the contract's "Base is ready" gate.** This spec was written against `ideation/soyer-board` at 183de1e and `main` at b19d88c. Once both are merged and 0.3.0 is released, bring `ideation/cook-command` up to date with `main` and check every file and function named here against it.
+**Base**: `main` at 8cba1be, which has the status board (#18), 0.3.0 and #19. This spec was checked against it on 2027-01-01, so the contract's "Base is ready" gate is met. If `main` has moved on when the build starts, merge it first.
 
 ## Technical Approach
 
@@ -170,7 +170,7 @@ export async function task(cwd: string, raw: string): Promise<string>; // the in
    - The text, between marker lines, and that it reaches the cook as it is.
    - Work out: `branch` (left out if `--name` was given; follow the project's own naming, else `feat/` or `fix/` and a few words), `goal` (one sentence), `files` (paths it will probably touch, `[]` if unclear), and `check` only if a specific one is obvious.
    - What a good check is: a shell command, run from the top of the new worktree, that exits 0 once the work is done, fails now, and stays true. The existing test suite is not one. If nothing specific is obvious, leave it out: Soyer then uses the branch's pull request.
-   - Ask the user only if you cannot tell what the text refers to.
+   - Ask the user only if you cannot tell what the text refers to. Include `ASKING` from `src/render.ts` for how.
    - Make exactly one Bash call: `COMMAND cook <id> <<'EOF'` with the JSON. If it says that the name is taken and the user gave none, pick another and call it again.
    - Then tell the user in a few lines what it printed: branch, check and pane.
 
@@ -188,7 +188,7 @@ export async function cook(root: string, taskId: string, choice: unknown): Promi
 5. Work out the check (next section) and save the effort with `addEffort()`. Its one leg is `{id: "work", title: goal, prompt: task.text, check, model?, reasoning?}`.
 6. `prepareWorktree()`, then try the check, then `launchLeg()` for leg 1.
 7. Write the `started` event, unless `ownPane()` is Soyer's pane.
-8. With `focus`, move there: `switch-client -c <client>` to the new pane, where the client is `#{client_name}` of the session that the command ran in. The popup's `jump()` shows the target's form. If that fails, the cook still runs, so only say so.
+8. With `focus`, move there: `switch-client -c <client>` to the new pane, where the client comes from `listClients()`: one whose `pane` is `ownPane()`, not in control mode, and with the focus if there are several. The target is `<sessionId>:<windowId>.<pane>`, as in `jump()` in `src/popup.ts`. If no client shows the pane any more, or the switch fails, the cook still runs, so only say so.
 9. Remove the task, and return the lines: `Launched … in pane …`, branch, worktree, check and where it came from, warnings, and the wait line below.
 
 `cook` does not call `refuseLead()`, so leads may use it.
@@ -216,14 +216,14 @@ Nothing is saved or created in any row that says "error". Every error says what 
 | The name belongs to an effort, also if only its case differs | cook | Error: name taken |
 | The branch exists locally or on `origin`, or already has a PR, open or not | cook | Error: name taken |
 | Not a valid branch name | cook | Error, from `validate()` |
-| `origin` cannot be reached | cook | Error after the effort was saved. The reply says: continue with `start <id>` |
+| `origin` cannot be reached | cook | Error before anything is saved, because the look for the branch there fails first |
 | The worktree or the launch fails | cook | The same, with `start <id>` or `launch <id>`, as `start()` says now |
 | The files overlap an unfinished effort | cook | Starts, with the warning from `overlapWarnings()` |
 | The same task twice | cook | The second is an error |
 | Two different tasks at once | cook | Both start; `addEffort()` holds the contract's lock |
 | The task is there, but Claude never called `cook` | | Nothing happens; the file goes after a day |
 
-Only a failure after the save leaves something behind, and that is an effort that Soyer shows as not started or active. Check `origin` for the branch with `git ls-remote --heads origin <branch>`; skip it without an `origin`.
+In the row about a failing worktree or launch, something is left behind, and that is an effort that Soyer shows as not started or active. Check `origin` for the branch with `git ls-remote --heads origin <branch>`; skip it without an `origin`.
 
 ### The leg's check
 
@@ -239,7 +239,7 @@ export const prCheck = (branch: string) =>
 | Fails in the new worktree, or takes over 20 seconds | Claude's | Claude's |
 | Passes in the new worktree | `prCheck`, and the reply says why | Claude's, with a warning that the leg will count as done as soon as the cook stops |
 
-- Try it with `runCheck()` and a limit of 20 seconds, after `prepareWorktree()` and before `launchLeg()`. To swap it, `update()` the effort with the new check.
+- Try it with `runCheck()` and a limit of 20 seconds, after `prepareWorktree()` and before `launchLeg()`. To swap it, `update()` the effort with the new check. Do not save this result with `saveCheck()`: the board would show it as the state of the work.
 - When the leg's check is `prCheck(branch)`, `renderBrief()` adds: "So open a pull request from this branch when the work is ready." The user's text stays as it is.
 - `grep` without `--jq` keeps it working with the fixture's `gh` stub.
 
@@ -255,7 +255,8 @@ export const prCheck = (branch: string) =>
 
 ```sh
 # worker.sh <session name> <brief file> [claude options]
-name=$1 file=$2; shift 2
+# remain-on-exit, the check of the brief and the unset stay as they are, before the shift.
+name=$1; shift 2
 exec claude --name "$name" "$@" -- "$brief"
 ```
 
