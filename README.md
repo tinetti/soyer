@@ -9,6 +9,8 @@ You agree on the plan, and Soyer launches the cooks for it. When a cook stops, i
 - A plan has **efforts**, one per branch. Each effort has **legs**, done in order.
 - Each leg has a **check**: a shell command, run in the effort's worktree, that exits 0 once the leg is done. The current leg is the first one whose check does not pass.
 - The plan is stored in `.soyer/contract.json` in the main checkout, and git ignores it. Before Soyer decides anything, it works progress out afresh from git, GitHub, tmux and the checks, so it stays right when you merge a PR or close a pane yourself.
+- Soyer also keeps one **note** in the plan on where things stand, because `/clear`, compaction and a takeover lose what was only said. It holds what Soyer is waiting for, what it agreed with sessions that it did not launch, approvals you gave that it has not used yet, and questions that you still have to answer. Each new note replaces the last one, and its age is shown with it. Cooks and leads do not get it.
+- **What survives `/clear`:** the goal, the efforts and their legs, the decisions, the note, and progress, which is worked out afresh. Anything else that was only said in the conversation is lost, so ask Soyer to put it in the note if it matters.
 - The last result of each check and the last known PR of each effort are kept in `.soyer/progress/`, only so that [the plan and its cooks](#the-plan-and-its-cooks) show at once. They are refreshed when a cook stops and when you open that list. Deleting the folder is safe: the checks run again, and nothing else is lost.
 
 ## Cooks
@@ -265,7 +267,7 @@ To get a new version, run `/plugin marketplace update tinetti` and `/plugin upda
 | Command           | What it does                                                                                                                 |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `/soyer:soyer`    | Makes this session Soyer in place of any other, names its tmux window `Soyer`, and turns the conversation so far into a plan |
-| `/soyer:status`   | Shows every effort, its current leg, the next step, past decisions, all cooks and warnings                                   |
+| `/soyer:status`   | Shows every effort, its current leg, the next step, the note on where things stand, past decisions, all cooks and warnings   |
 | `/soyer:organize` | Moves every cook in this tmux session to the window where it belongs                                                         |
 | `/soyer:config`   | Shows Soyer's [settings](#settings), or turns one on or off                                                                  |
 
