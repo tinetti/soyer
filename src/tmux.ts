@@ -36,6 +36,10 @@ export interface Pane {
   news: string;
   /** Set when this pane's window is the one for cooks opened by hand. */
   windowCooks: string;
+  /** With the orchestrator's role: the pid of the claude that has it. The role outlives it. */
+  orchestrator: string;
+  /** The project whose orchestrator a resumed cook may once have been, or have had. */
+  follows: string;
 }
 
 /** The name of the orchestrator's window. */
@@ -66,6 +70,8 @@ const FIELDS = [
   "#{@soyer_told_who}",
   "#{@soyer_news}",
   "#{@soyer_window_cooks}",
+  "#{@soyer_orchestrator}",
+  "#{@soyer_follows}",
 ];
 
 /** The pane this process runs in, or null outside tmux. */
@@ -132,6 +138,8 @@ export async function listPanes(): Promise<Pane[]> {
         toldWho: next(),
         news: next(),
         windowCooks: next(),
+        orchestrator: next(),
+        follows: next(),
       };
     });
 }
@@ -173,20 +181,37 @@ async function onlyIf(pane: string, when: string, commands: string[]): Promise<s
 const setTag = (pane: string, name: string, value: string) =>
   `set-option -p -F -t '${pane}' '@soyer_${name}' '${value}'`;
 
+/** What makes a pane the orchestrator's. */
+export const ROLE_TAGS = ["role", "root", "orchestrator"];
+
 /** Lets every cook know that it has to look again at who the orchestrator is. */
 export const NEWS_COMMAND = ["set-option", "-s", "-F", "@soyer_news", "#{e|+|:0#{@soyer_news},1}"];
 
-/**
- * Tags a pane with its claude. What an earlier claude there was told does not count for it. A new
- * claude in the orchestrator's pane is news, since cooks may have heard that it was gone.
- */
-export async function registerCook({ id, role }: Pane, pid: number): Promise<void> {
-  const news = NEWS_COMMAND.map((word) => (word.includes("#") ? `'${word}'` : word)).join(" ");
-  await onlyIf(id, `#{!=:#{@soyer_cook},${pid}}`, [
-    setTag(id, "cook", String(pid)),
-    setTag(id, "told", ""),
-    setTag(id, "told_who", ""),
-    ...(role === "orchestrator" ? [news] : []),
+/** Tags a pane with its claude. What an earlier claude there was told does not count for it. */
+export async function registerCook(pane: string, pid: number): Promise<void> {
+  await onlyIf(pane, `#{!=:#{@soyer_cook},${pid}}`, [
+    setTag(pane, "cook", String(pid)),
+    ...["told", "told_who", "follows"].map((name) => setTag(pane, name, "")),
+  ]);
+}
+
+/** Only while the role is as it was read, because a takeover may be moving it. */
+const roleIs = ({ orchestrator }: Pane) =>
+  `#{&&:#{==:#{@soyer_role},orchestrator},#{==:#{@soyer_orchestrator},${orchestrator}}}`;
+
+const NEWS = NEWS_COMMAND.map((word) => (word.includes("#") ? `'${word}'` : word)).join(" ");
+
+/** Gives the role in a pane to the claude that runs there now, which has been briefed as Soyer. */
+export async function inheritRole(pane: Pane, pid: number): Promise<void> {
+  await onlyIf(pane.id, roleIs(pane), [setTag(pane.id, "orchestrator", String(pid)), NEWS]);
+}
+
+/** Ends the role in a pane whose claude now belongs to other work. */
+export async function endRole(pane: Pane): Promise<void> {
+  await onlyIf(pane.id, roleIs(pane), [
+    ...ROLE_TAGS.map((name) => `set-option -p -u -t '${pane.id}' @soyer_${name}`),
+    ...(pane.window === WINDOW ? [`set-option -w -t '${pane.id}' automatic-rename on`] : []),
+    NEWS,
   ]);
 }
 

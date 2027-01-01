@@ -510,6 +510,7 @@ describe("the decision", () => {
     ...{ effort: "", leg: "", state: "", attempt: "", windowRoot: "", windowEffort: "" },
     ...{ windowCooks: "", turn: "", startedAt: "", settling: "", reported: "", pid: 1 },
     ...{ number: "", cook: "", told: "", toldWho: "", news: "" },
+    ...{ orchestrator: "", follows: "" },
     ...values,
   });
   const soyer = pane("%0", "@0", { role: "orchestrator", root: "/p" });

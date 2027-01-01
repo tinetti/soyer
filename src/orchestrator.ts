@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { load, locate, refuseTracked, save } from "./contract.ts";
-import { cookTree, isLaunched, isLive, panesIn, sessionsOf, unique } from "./cooks.ts";
+import { cookTree, holderRuns, isLaunched, isLive, panesIn, sessionsOf, unique } from "./cooks.ts";
 import { readEvents } from "./events.ts";
 import { checkPrereqs } from "./prereqs.ts";
-import { claudesIn, isClaude, processes, type ProcessTable } from "./processes.ts";
+import { claudeAbove, claudesIn, isClaude, processes, type ProcessTable } from "./processes.ts";
 import { orchestratorTitle, renderRebrief } from "./render.ts";
 import { deriveState } from "./state.ts";
 import {
@@ -13,6 +13,7 @@ import {
   NEWS_COMMAND,
   ownPane,
   type Pane,
+  ROLE_TAGS,
   tagCommands,
   tmux,
   tmuxAll,
@@ -48,6 +49,7 @@ export async function takeOver(cwd: string, checkBudgetMs: number): Promise<stri
   const held = own.role === "orchestrator" ? own.root : "";
   const inTheWay = findRivals(panes, id, root);
   const rivals = inTheWay.length > 0 ? examine(inTheWay, await processes()) : [];
+  const claude = await ownClaude(own);
 
   await refuseTracked(root);
   if (existsSync(path)) await load(path);
@@ -56,14 +58,16 @@ export async function takeOver(cwd: string, checkBudgetMs: number): Promise<stri
   if (!existsSync(path))
     save(path, { version: 1, project: basename(root), goal: "", efforts: [], decisions: [] });
 
-  if (held !== root || rivals.length > 0) {
+  // A later claude in this pane does not have the role of the earlier one.
+  const isOther = held === root && claude !== "" && own.orchestrator !== claude;
+  if (held !== root || isOther || rivals.length > 0) {
     const projects = new Set(rivals.map(({ pane }) => pane.root));
     // Its own wait for this project can still wake this session.
-    if (held !== root) projects.add(held).add(root);
+    if (held !== root || (isOther && own.orchestrator !== "")) projects.add(held).add(root);
     projects.delete("");
     for (const project of projects) releaseWait(project);
     await stop(rivals);
-    await claim(id, root, rivals);
+    await claim(id, root, claude, rivals);
     projects.delete(root);
     warnings.push(...(await abandoned(projects, held)));
   }
@@ -76,6 +80,15 @@ export async function takeOver(cwd: string, checkBudgetMs: number): Promise<stri
     renderRebrief(view, readEvents(root), await isWaiting(root), cooks),
     `/rename ${orchestratorTitle(basename(root))}`,
   ].join("\n\n");
+}
+
+/** The pid of the claude that this runs for, or empty if there is no telling. */
+async function ownClaude(own: Pane): Promise<string> {
+  const table = await processes().catch(() => null);
+  if (!table) return "";
+  const above = claudeAbove(process.pid, own.pid, table).at(-1);
+  const claudes = claudesIn(own.pid, table);
+  return String(above ?? (claudes.length === 1 ? claudes[0] : ""));
 }
 
 /** A launched cook would abandon its leg, and its pane belongs to an effort. */
@@ -111,18 +124,19 @@ function examine(panes: Pane[], table: ProcessTable): Rival[] {
   const doubts: string[] = [];
   const rivals = panes.map((pane): Rival => {
     // The pid of a dead pane may since belong to another program.
-    const claudes = pane.dead ? [] : claudesIn(pane.pid, table);
+    if (pane.dead || !holderRuns(pane, table)) return { pane, pid: null };
+    const claudes = claudesIn(pane.pid, table);
     if (claudes.length > 1)
       doubts.push(
         `${where(pane)} has the role, but several Claude sessions run there side by side. ` +
-          `Quit all but one and send one prompt in pane ${pane.id} so that it registers, or close it`,
+          `Quit all of them in pane ${pane.id}, or close it`,
       );
-    else if (claudes.length === 1 && String(claudes[0]) !== pane.cook)
+    else if (pane.orchestrator === "")
       doubts.push(
-        `${where(pane)} has the role, but its Claude session has not registered with Soyer. ` +
-          `Send one prompt in pane ${pane.id} so that it registers, or close it`,
+        `${where(pane)} has the role, but it is not known whether the Claude session there is the ` +
+          `orchestrator. Quit it in pane ${pane.id}, or close that pane`,
       );
-    return { pane, pid: claudes[0] ?? null };
+    return { pane, pid: claudes[0]! };
   });
   if (doubts.length > 0) throw new Error(`${doubts.join(". ")}. Then try again`);
   return rivals;
@@ -176,7 +190,12 @@ async function ifThere(id: string, act: () => Promise<unknown>): Promise<void> {
 }
 
 /** Moves the role to this pane in one step, and lets every cook know that something changed. */
-async function claim(id: string, root: string, rivals: Rival[]): Promise<void> {
+async function claim(
+  id: string,
+  root: string,
+  orchestrator: string,
+  rivals: Rival[],
+): Promise<void> {
   const known = new Set(rivals.map(({ pane }) => pane.id));
   for (;;) {
     const panes = await listPanes();
@@ -187,16 +206,9 @@ async function claim(id: string, root: string, rivals: Rival[]): Promise<void> {
     try {
       await tmuxAll(
         ...old.flatMap((pane) =>
-          ["role", "root"].map((name) => [
-            "set-option",
-            "-p",
-            "-u",
-            "-t",
-            pane.id,
-            `@soyer_${name}`,
-          ]),
+          ROLE_TAGS.map((name) => ["set-option", "-p", "-u", "-t", pane.id, `@soyer_${name}`]),
         ),
-        ...tagCommands(id, { role: "orchestrator", root }),
+        ...tagCommands(id, { role: "orchestrator", root, orchestrator }),
         NEWS_COMMAND,
       );
       return;

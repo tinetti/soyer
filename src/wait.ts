@@ -64,6 +64,11 @@ export async function wait(root: string, print: (text: string) => Promise<unknow
     throw new Error(
       "this project has no orchestrator to wake. Run /soyer:orchestrator in one first",
     );
+  if (owner.id !== ownPane())
+    throw new Error(
+      "a wait wakes the session that runs it, so only the orchestrator and lead cooks can wait. " +
+        `The orchestrator is in pane ${owner.id}`,
+    );
   if (await isWaiting(root, led)) {
     const what = lead ? "this effort" : "this project";
     await print(`Soyer is already waiting for ${what}, so there is no need for another wait.`);

@@ -37,7 +37,11 @@ A tmux session has one orchestrator, and so does a project. `/soyer:orchestrator
 - Its background wait ends. News that it had not reported yet goes to the new orchestrator.
 - Cooks that Soyer launched stay with their project. If the takeover leaves another project's cooks without an orchestrator, Soyer warns you.
 
-Soyer only stops a Claude session that it is sure about. If the old one has not registered, several run side by side in its pane, or it does not exit, the command fails, names the pane and says what to do. A cook that Soyer launched cannot become the orchestrator.
+Soyer only stops the Claude session that took the role, or one that started in its pane later and was briefed as Soyer. Any other session that you start there is left alone. If Soyer cannot tell, several run side by side in the pane, or the old one does not exit, the command fails, names the pane and says what to do. A cook that Soyer launched cannot become the orchestrator.
+
+A conversation that you resume in a project with a Soyer plan, in any pane, is told who the orchestrator is now, in case it used to be the orchestrator itself.
+
+After updating Soyer from a version without this, run `/soyer:orchestrator` once more in the orchestrator's pane, so that Soyer knows which session it is.
 
 ## Launching
 
@@ -129,6 +133,7 @@ The orchestrator, or the lead, then tells you what happened, proposes the next s
 In a project with a Soyer plan, Claude Code asks you before any session, not only the orchestrator:
 
 - starts, launches or finishes an effort. It says when a lead is meant
+- makes itself the orchestrator through the shell, in any project. Typing `/soyer:orchestrator` yourself does not ask
 - merges a pull request, with `gh pr merge` or the merge endpoint through `gh api`
 - deletes a worktree, with `git worktree remove`, `rm -r` under `.worktrees/`, or the `ExitWorktree` tool
 

@@ -1,6 +1,16 @@
-import { identify, isLaunched, orchestratorOf, placeText } from "../cooks.ts";
+import { existsSync } from "node:fs";
+import { locate } from "../contract.ts";
+import { holderRuns, identify, isLaunched, orchestratorOf, placeText } from "../cooks.ts";
 import { COMMAND, isTakeover } from "../render.ts";
-import { claimTelling, liveLead, registerCook, tagPane } from "../tmux.ts";
+import {
+  claimTelling,
+  endRole,
+  inheritRole,
+  listPanes,
+  liveLead,
+  registerCook,
+  tagPane,
+} from "../tmux.ts";
 import { answer, ownCook } from "./input.ts";
 
 const event = process.argv[2] ?? "";
@@ -9,8 +19,33 @@ const event = process.argv[2] ?? "";
 await answer(event, async (input) => {
   const cook = await ownCook(input);
   if (!cook) return null;
-  const { pane, pid, panes, table } = cook;
-  await registerCook(pane, pid);
+  const { pid, table } = cook;
+  let { pane, panes } = cook;
+  const known = pane.cook === String(pid);
+  await registerCook(pane.id, pid);
+  /** The project that the session works in, if it has a contract. */
+  const project = async () => {
+    const place = await locate(String(input.cwd)).catch(() => null);
+    return place && existsSync(place.path) ? place.root : "";
+  };
+  const isNew = input.source === "startup" || input.source === "resume";
+
+  // The role may belong to an earlier claude in this pane. It passes on only to one that has been
+  // briefed as Soyer. Otherwise a takeover would stop a session that has nothing to do with it.
+  if (
+    pane.role === "orchestrator" &&
+    pane.orchestrator !== String(pid) &&
+    !(pane.orchestrator !== "" && holderRuns(pane, table)) &&
+    !isTakeover(input.prompt)
+  ) {
+    if ((await project()) === pane.root) {
+      if (event === "SessionStart") await inheritRole(pane, pid);
+    } else if (pane.orchestrator !== "" || isNew) {
+      await endRole(pane);
+      panes = await listPanes();
+      pane = panes.find(({ id }) => id === pane.id) ?? pane;
+    }
+  }
 
   // Always the value read along with the panes: a later takeover must still count as news.
   const upToDate = () => tagPane(pane.id, { told: pane.news });
@@ -21,11 +56,18 @@ await answer(event, async (input) => {
   // This session is about to take over. If it is refused, its next hook tells it.
   if (isTakeover(input.prompt)) return null;
 
-  // A resumed conversation may remember what was said here; any other new claude was told nothing.
-  const sameConversation = pane.cook === String(pid) || input.source === "resume";
+  // A resumed conversation may have been the orchestrator, in this pane or in another one.
+  let follows = known ? pane.follows : "";
+  if (input.source === "resume" && !isLaunched(pane)) {
+    follows = await project();
+    await tagPane(pane.id, { follows });
+  }
+  pane = { ...pane, follows };
+  // It may also remember what was said here; any other new claude was told nothing.
+  const wasTold = (known || input.source === "resume") && cook.pane.toldWho !== "";
   const orchestrator = orchestratorOf(pane, panes, table);
   const who = identify(orchestrator);
-  if (!orchestrator && !isLaunched(pane) && !(sameConversation && pane.toldWho)) {
+  if (!orchestrator && !isLaunched(pane) && !follows && !wasTold) {
     await upToDate();
     return null;
   }

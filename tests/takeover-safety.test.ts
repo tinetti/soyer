@@ -20,7 +20,7 @@ const snapshot = (fx: Fixture) => [
   fx.tmux(
     ...["list-panes", "-a", "-F"],
     "#{pane_id} #{pane_pid} #{pane_dead} #{automatic-rename} #{remain-on-exit} " +
-      "#{@soyer_role} #{@soyer_root} #{@soyer_cook} #{@soyer_told} #{@soyer_told_who} #{@soyer_news}",
+      "#{@soyer_role} #{@soyer_root} #{@soyer_orchestrator} #{@soyer_told} #{@soyer_told_who} #{@soyer_news}",
   ),
   existsSync(fx.contractPath),
   existsSync(join(fx.repo, ".soyer", "wait.pid")),
@@ -35,33 +35,79 @@ function refused(fx: Fixture, pane: string, cwd = fx.repo): string {
   return result.stderr;
 }
 
-test("refuses when the claude in the way never registered, until it does", async () => {
+test("refuses when a claude runs there that may or may not be the orchestrator", async () => {
   const fx = createFixture();
-  const old = await fx.openCook();
+  const old = await fx.openCook({ shell: true });
+  // As an earlier version of Soyer left it, without the pid of the orchestrator's claude.
   fx.tag(old.pane, { role: "orchestrator", root: fx.repo });
   const own = await fx.openCook();
-  const message = refused(fx, own.pane);
-  expect(message).toContain(`Send one prompt in pane ${old.pane}`);
+  expect(refused(fx, own.pane)).toContain(`Quit it in pane ${old.pane}`);
+  // A prompt there proves nothing.
+  await fx.fire(old.pane, "UserPromptSubmit", { prompt: "hi" });
+  expect(refused(fx, own.pane)).toContain(`Quit it in pane ${old.pane}`);
   expect(alive(old.pid)).toBe(true);
   // What the message asks for does help.
-  await fx.fire(old.pane, "UserPromptSubmit", { prompt: "hi" });
+  await fx.order(old.pane, "exit 0");
+  await until("it has exited", () => !alive(old.pid));
   expect(fx.cli(["orchestrator"], { pane: own.pane }).code).toBe(0);
-  expect(alive(old.pid)).toBe(false);
 });
 
-test("refuses when another claude than the registered one runs there, until it registers", async () => {
+for (const start of ["nothing", "SessionStart", "UserPromptSubmit", "PostToolUse"])
+  test(`a later claude for another project in its pane survives, after ${start}`, async () => {
+    const fx = createFixture();
+    const other = fx.addRepo("other");
+    const old = await openOrchestrator(fx, { shell: true });
+    await fx.order(old.pane, "exit 0");
+    await until("the old claude has exited", () => !alive(old.pid));
+    const later = await fx.openCook({ pane: old.pane });
+    if (start !== "nothing") {
+      await fx.fire(old.pane, start, {
+        source: "startup",
+        prompt: "hi",
+        tool_name: "Read",
+        cwd: other,
+      });
+      // It ended the role, and is an ordinary cook.
+      expect(orchestrators(fx)).toEqual([]);
+      expect(fx.option(old.pane, "@soyer_cook")).toBe(String(later.pid));
+    }
+    const own = await openOrchestrator(fx);
+    expect(alive(later.pid)).toBe(true);
+    expect(fx.option(old.pane, "remain-on-exit")).toBe("");
+    expect(orchestrators(fx)).toEqual([`${own.pane} ${fx.repo}`]);
+  });
+
+test("a later claude there that was briefed as Soyer is the orchestrator, and is stopped", async () => {
   const fx = createFixture();
   const old = await openOrchestrator(fx, { shell: true });
   await fx.order(old.pane, "exit 0");
   await until("the old claude has exited", () => !alive(old.pid));
   const later = await fx.openCook({ pane: old.pane });
-  writeFileSync(join(fx.repo, ".soyer", "wait.pid"), "1\n");
-  const own = await fx.openCook();
-  expect(refused(fx, own.pane)).toContain(`Send one prompt in pane ${old.pane}`);
-  expect(alive(later.pid)).toBe(true);
-  await fx.fire(old.pane, "UserPromptSubmit", { prompt: "hi" });
-  expect(fx.cli(["orchestrator"], { pane: own.pane }).code).toBe(0);
+  const brief = await fx.fire(old.pane, "SessionStart", { source: "resume" });
+  expect(brief.stdout).toContain("You are Soyer");
+  await openOrchestrator(fx);
   expect(alive(later.pid)).toBe(false);
+});
+
+test("a later claude there takes the role itself by asking for it", async () => {
+  const fx = createFixture();
+  const old = await openOrchestrator(fx, { shell: true });
+  await fx.order(old.pane, "exit 0");
+  await until("the old claude has exited", () => !alive(old.pid));
+  const later = await openOrchestrator(fx, { pane: old.pane });
+  await openOrchestrator(fx);
+  expect(alive(later.pid)).toBe(false);
+});
+
+test("the orchestrator keeps its role while it works in another project's folder", async () => {
+  const fx = createFixture();
+  const other = fx.addRepo("other");
+  const soyer = await openOrchestrator(fx);
+  await fx.fire(soyer.pane, "PostToolUse", { tool_name: "Bash", cwd: other });
+  await fx.fire(soyer.pane, "UserPromptSubmit", { prompt: "hi", cwd: other });
+  expect(orchestrators(fx)).toEqual([`${soyer.pane} ${fx.repo}`]);
+  await openOrchestrator(fx);
+  expect(alive(soyer.pid)).toBe(false);
 });
 
 test("refuses when two claudes run side by side there", async () => {
@@ -71,7 +117,7 @@ test("refuses when two claudes run side by side there", async () => {
   const old = await fx.openCook({ pane });
   await fx.fire(pane, "UserPromptSubmit", { prompt: "hi" });
   expect(fx.option(pane, "@soyer_cook")).toBe(String(old.pid));
-  fx.tag(pane, { role: "orchestrator", root: fx.repo });
+  fx.tag(pane, { role: "orchestrator", root: fx.repo, orchestrator: String(old.pid) });
   const own = await fx.openCook();
   const message = refused(fx, own.pane);
   expect(message).toContain("side by side");

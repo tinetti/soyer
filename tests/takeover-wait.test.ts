@@ -33,8 +33,8 @@ const done = (fx: Fixture, id: string) =>
 
 test("the old wait ends, a new one starts, and every event is reported once", async () => {
   const fx = project();
-  await openOrchestrator(fx);
-  const old = fx.background(["wait"]);
+  const soyer = await openOrchestrator(fx);
+  const old = fx.background(["wait"], { pane: soyer.pane });
   await waiting(fx.repo, old.pid);
   const own = await fx.openCook();
   done(fx, "feat-before");
@@ -57,10 +57,10 @@ test("the old wait ends, a new one starts, and every event is reported once", as
 
 test("a wait that is replaced while it collects events leaves them", async () => {
   const fx = project();
-  await openOrchestrator(fx);
+  const soyer = await openOrchestrator(fx);
   done(fx, "feat-before");
   // With an event there already, it collects as soon as it has started.
-  const old = fx.background(["wait"]);
+  const old = fx.background(["wait"], { pane: soyer.pane });
   await waiting(fx.repo, old.pid);
   releaseWait(fx.repo);
   const { stdout } = await old.done;
@@ -71,14 +71,14 @@ test("a wait that is replaced while it collects events leaves them", async () =>
 
 test("a wait that is replaced just before it reports leaves the events", async () => {
   const fx = project();
-  await openOrchestrator(fx);
+  const soyer = await openOrchestrator(fx);
   done(fx, "feat-before");
   // While it runs, the wait calls git only to load the plan for its report.
   const git = Bun.which("git", { PATH: process.env.PATH! })!;
   const stub = join(fx.root, "bin", "git");
   writeFileSync(stub, `#!/bin/sh\nrm -f '${pidFile(fx.repo)}'\nexec '${git}' "$@"\n`);
   chmodSync(stub, 0o755);
-  const { stdout } = await fx.background(["wait"]).done;
+  const { stdout } = await fx.background(["wait"], { pane: soyer.pane }).done;
   expect(stdout).toContain("newer wait or session");
   expect(stdout).not.toContain("is done");
   expect(readEvents(fx.repo)).toHaveLength(1);
@@ -104,5 +104,19 @@ test("replacing another project's orchestrator leaves this pane's own wait runni
   const again = fx.cli(["orchestrator"], { pane: own.pane });
   expect(again.stdout).toStartWith("Replaced the orchestrator of /somewhere/else");
   expect(again.stdout).toContain("a wait is already running");
+  expect(readFileSync(pidFile(fx.repo), "utf8").trim()).toBe(String(wait.pid));
+});
+
+test("only the orchestrator and leads can wait, since a wait wakes the session that runs it", async () => {
+  const fx = project();
+  const soyer = await openOrchestrator(fx);
+  const cook = await fx.openCook();
+  const before = fx.cli(["wait"], { pane: cook.pane });
+  expect(before).toMatchObject({ code: 1, stdout: "" });
+  expect(before.stderr).toContain(`The orchestrator is in pane ${soyer.pane}`);
+  expect(existsSync(pidFile(fx.repo))).toBe(false);
+  const wait = fx.background(["wait"], { pane: soyer.pane });
+  await waiting(fx.repo, wait.pid);
+  for (const pane of [cook.pane, null]) expect(fx.cli(["wait"], { pane }).code).toBe(1);
   expect(readFileSync(pidFile(fx.repo), "utf8").trim()).toBe(String(wait.pid));
 });

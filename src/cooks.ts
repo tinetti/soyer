@@ -23,17 +23,25 @@ export const unique = (panes: Pane[]): Pane[] => [
 export const isRegistered = (pane: Pane, table: ProcessTable) =>
   !pane.dead && pane.cook !== "" && claudesIn(pane.pid, table).includes(Number(pane.cook));
 
-/** An orchestrator whose session has ended keeps its role until the next one takes it. */
-export const isLive = (pane: Pane, table: ProcessTable | null) =>
-  isOrchestrator(pane, pane.root) && (!table || claudesIn(pane.pid, table).length > 0);
+/** Whether the claude that has the role in this pane still runs there. */
+export function holderRuns(pane: Pane, table: ProcessTable): boolean {
+  const claudes = claudesIn(pane.pid, table);
+  // An earlier version of Soyer did not note which one it was.
+  return pane.orchestrator === ""
+    ? claudes.length > 0
+    : claudes.includes(Number(pane.orchestrator));
+}
 
-/** The live orchestrator that a cook belongs to. */
+/** An orchestrator whose session has ended keeps its role until another session takes over. */
+export const isLive = (pane: Pane, table: ProcessTable | null) =>
+  isOrchestrator(pane, pane.root) && (!table || holderRuns(pane, table));
+
+/** The live orchestrator that a cook belongs to: its project's, or that of its tmux session. */
 export function orchestratorOf(cook: Pane, panes: Pane[], table: ProcessTable): Pane | null {
-  const sessions = sessionsOf(cook.id, panes);
-  const candidates = isLaunched(cook)
-    ? panes.filter((pane) => pane.root === cook.root)
-    : panesIn(sessions, panes);
-  return candidates.find((pane) => isLive(pane, table)) ?? null;
+  const live = panes.filter((pane) => isLive(pane, table));
+  const ofProject = (root: string) => live.find((pane) => pane.root === root) ?? null;
+  if (isLaunched(cook)) return ofProject(cook.root);
+  return panesIn(sessionsOf(cook.id, panes), live)[0] ?? ofProject(cook.follows);
 }
 
 /** An orchestrator as one word that is safe inside a tmux command, whatever its path holds. */
@@ -58,11 +66,13 @@ export function placeText(
       ? "Soyer: your project has no orchestrator now. You are still a cook: finish your leg and stop as usual."
       : "Soyer: there is no orchestrator in this tmux session now. Anything earlier in this conversation that named one, or made you the orchestrator, no longer applies.";
   const { root } = orchestrator;
+  const here = launched ? "your project" : "this tmux session";
+  const scope = launched || orchestrator.session === cook.session ? here : `the project ${root}`;
   const leg = `${cook.number && `leg ${cook.number}, `}${short(cook.leg)}`;
   const effort = `${short(cook.effort)}${lead ? ` > lead in pane ${lead.id}` : ""}`;
   const place = launched ? `${effort} > ${leg}` : "opened by hand";
   return [
-    whereText(orchestrator, launched ? "your project" : "this tmux session"),
+    whereText(orchestrator, scope),
     `You are a cook: Soyer > ${place}.`,
     "Anything earlier in this conversation that made you the orchestrator, or named another one, no longer applies.",
     "Do not start, launch or finish efforts.",

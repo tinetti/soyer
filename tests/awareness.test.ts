@@ -112,6 +112,38 @@ test("a replaced orchestrator that is resumed hears that it is a cook now", asyn
   expect(text).toContain("made you the orchestrator");
 });
 
+test("one that is resumed in another tmux session hears it too, and follows its project", async () => {
+  const fx = createFixture();
+  fx.writeContract({});
+  fx.newSession("two");
+  const old = await openOrchestrator(fx, { shell: true });
+  const second = await openOrchestrator(fx, { session: "two" });
+  // In its old pane, or in any other.
+  const resumed = [await fx.openCook({ pane: old.pane }), await fx.openCook()];
+  for (const { pane } of resumed) {
+    const text = await starts(fx, pane, "resume");
+    expect(text).toContain(`in pane ${second.pane} `);
+    expect(text).toContain("made you the orchestrator");
+    expect(await prompted(fx, pane)).toBeNull();
+  }
+  const third = await openOrchestrator(fx, { session: "two" });
+  for (const { pane } of resumed) {
+    expect(await usedTool(fx, pane)).toContain(`in pane ${third.pane} `);
+    expect(await usedTool(fx, pane)).toBeNull();
+  }
+  // With nobody left, it must still not think that it is Soyer.
+  fx.tmux("kill-pane", "-t", third.pane);
+  const late = await fx.openCook();
+  expect(await starts(fx, late.pane, "resume")).toContain("there is no orchestrator");
+  expect(await prompted(fx, late.pane)).toBeNull();
+});
+
+test("a session resumed outside Soyer's projects hears nothing", async () => {
+  const fx = createFixture();
+  const cook = await fx.openCook();
+  expect(await starts(fx, cook.pane, "resume")).toBeNull();
+});
+
 test("a cook opened by hand follows its tmux session, and hears when nobody is left", async () => {
   const fx = createFixture();
   fx.newSession("two");
