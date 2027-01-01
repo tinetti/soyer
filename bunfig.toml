@@ -1,0 +1,3 @@
+# Soyer always starts bun with this file, so that the bunfig.toml and .env of the project it is
+# used in are never loaded.
+env = false
