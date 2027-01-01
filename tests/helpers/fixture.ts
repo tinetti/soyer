@@ -143,7 +143,8 @@ export interface Fixture {
   /** Creates `.worktrees/<id>` on the effort's branch, without launching anything. */
   addWorktree(effort: Effort): string;
   writeContract(contract: Partial<Contract>): void;
-  setPr(branch: string, state: "OPEN" | "MERGED" | "CLOSED"): void;
+  /** `head` is the PR's last commit. */
+  setPr(branch: string, state: "OPEN" | "MERGED" | "CLOSED", head?: string): void;
   /** What gh pr view says about a PR, or about that of the "current" branch. */
   setPrView(ref: string, pr: Record<string, unknown>): void;
   ghCalls(): string[];
@@ -329,6 +330,7 @@ export function createFixture(name = "demo"): Fixture {
   Object.assign(process.env, {
     PATH: `${bin}:${process.env.PATH}`,
     TMUX_TMPDIR: root,
+    XDG_CONFIG_HOME: join(root, "config"),
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_CONFIG_SYSTEM: "/dev/null",
     GIT_AUTHOR_NAME: "Soyer Fixture",
@@ -484,8 +486,8 @@ export function createFixture(name = "demo"): Fixture {
       };
       writeFileSync(fixture.contractPath, JSON.stringify(full));
     },
-    setPr(branch, state) {
-      const pr = { number: 7, state, url: "https://example.test/pull/7" };
+    setPr(branch, state, headRefOid) {
+      const pr = { number: 7, state, url: "https://example.test/pull/7", headRefOid };
       writeFileSync(join(stub, `pr-${branch.replaceAll("/", "-")}.json`), JSON.stringify([pr]));
     },
     setPrView(ref, pr) {

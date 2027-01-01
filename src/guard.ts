@@ -2,11 +2,14 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { type Effort, load } from "./contract.ts";
-import { findPr, type PrDetails, viewPr } from "./github.ts";
+import { hasChanges, headOf, worktrees } from "./git.ts";
+import { findPr, type PrDetails, type PrLookup, viewPr } from "./github.ts";
 import { nameSoyer, runningRivals } from "./orchestrator.ts";
 import { renderPr } from "./render.ts";
 import { readReport } from "./reports.ts";
+import { isOn, isSetting } from "./settings.ts";
 import { type Command, parseCommands } from "./shell.ts";
+import { findWorktree } from "./state.ts";
 
 export interface PreToolUseInput {
   cwd?: unknown;
@@ -19,7 +22,7 @@ export type Verdict = { decision: "ask" | "deny"; reason: string } | null;
 
 export type Action = { dir: string } & (
   | { kind: "finish"; effort: string }
-  | { kind: "worktree" | "takeover" }
+  | { kind: "worktree" | "takeover" | "config" }
   | {
       kind: "merge";
       /** A number, URL or branch. Undefined for the folder's branch, null if it can't be told. */
@@ -36,19 +39,25 @@ const TAKEOVER_LIMIT_MS = 10_000;
 /** Enough for the main point of a cook's report. The prompt also has to show the command. */
 const REPORT_LENGTH = 300;
 
+/** Actions that reach beyond the project they are done in. */
+const ANYWHERE: Action["kind"][] = ["takeover", "config"];
+
 /**
  * Whether a tool call needs the user's approval. Only calls in a Soyer project do, apart from a
- * takeover, which can end the orchestrator of another project.
+ * takeover, which can end the orchestrator of another project, and a change of the user's settings.
  */
 export async function judge(
   input: PreToolUseInput,
   project: { root: string } | null,
 ): Promise<Verdict> {
-  const actions = recognise(input).filter((action) => project || action.kind === "takeover");
+  const actions = recognise(input).filter(({ kind }) => project || ANYWHERE.includes(kind));
   if (actions.length === 0) return null;
   // All at once, because a hook that runs out of time blocks nothing.
   const root = project?.root ?? "";
-  const reasons = new Set(await Promise.all(actions.map((action) => describe(action, root))));
+  const alone = isOnlyFinish(input);
+  const described = await Promise.all(actions.map((action) => describe(action, root, alone)));
+  const reasons = new Set(described.filter((text) => text !== null));
+  if (reasons.size === 0) return null;
   const reason = [...reasons].join("\n");
   const mode = String(input.permission_mode);
   if (!UNATTENDED.includes(mode)) return { decision: "ask", reason };
@@ -58,7 +67,8 @@ export async function judge(
   };
 }
 
-async function describe(action: Action, root: string): Promise<string> {
+/** What to ask the user about an action, or null if their settings allow it. */
+async function describe(action: Action, root: string, alone: boolean): Promise<string | null> {
   switch (action.kind) {
     case "merge":
       return describeMerge(action, root);
@@ -67,7 +77,9 @@ async function describe(action: Action, root: string): Promise<string> {
     case "takeover":
       return describeTakeover(action.dir);
     case "finish":
-      return describeFinish(action.effort, root);
+      return describeFinish(action.effort, root, alone);
+    case "config":
+      return "Change Soyer's settings? They decide what Soyer does without asking you, in all your projects. You can also type /soyer:config yourself.";
   }
 }
 
@@ -93,14 +105,64 @@ async function story(root: string, isIt: (effort: Effort) => boolean): Promise<s
   return [`Goal: ${effort.goal}`, ...reports];
 }
 
-async function describeFinish(id: string, root: string): Promise<string> {
+async function describeFinish(id: string, root: string, alone: boolean): Promise<string | null> {
   const contract = await load(join(root, ".soyer", "contract.json")).catch(() => null);
   const effort = contract?.efforts.find((candidate) => candidate.id === id);
+  const lookup = effort && (await findPr(root, effort.branch));
+  const isAuto = isOn("auto-close-finished");
+  const obstacle =
+    effort && lookup ? await unmerged(root, effort, lookup) : "it is not in the plan";
+  if (isAuto && alone && !obstacle) return null;
+  const why = obstacle ?? "finish was not the only command in the call";
   return [
     `Finish ${id}? This deletes its worktree, including any files in it that git ignores, and closes its panes.`,
     ...(await story(root, (candidate) => candidate.id === id)),
-    ...(effort ? [`On GitHub: ${renderPr((await findPr(root, effort.branch)).pr)}`] : []),
+    ...(lookup ? [`On GitHub: ${renderPr(lookup.pr)}`] : []),
+    ...(isAuto ? [`auto-close-finished is on, but ${why}.`] : []),
+    ...(!isAuto && !obstacle
+      ? ["To stop being asked about merged efforts, type /soyer:config auto-close-finished on"]
+      : []),
   ].join("\n");
+}
+
+/** Why an effort's worktree may hold something that was not merged, or null if it does not. */
+async function unmerged(root: string, effort: Effort, { pr }: PrLookup): Promise<string | null> {
+  if (pr === "unknown") return "GitHub could not say whether its PR is merged";
+  if (pr === "none" || pr.state !== "MERGED") return "its PR is not merged";
+  try {
+    const worktree = findWorktree(root, effort, await worktrees(root));
+    if (!worktree) return "it has no worktree to compare with its PR";
+    if (worktree.branch !== effort.branch) return "its worktree is not on its branch";
+    if (await hasChanges(worktree.path)) return "its worktree has uncommitted changes";
+    // Not the merge commit, which is another one after a squash or a rebase.
+    return (await headOf(worktree.path)) === pr.headRefOid
+      ? null
+      : "its worktree is not at the commit that was merged";
+  } catch {
+    return "git could not compare its worktree with its PR";
+  }
+}
+
+/**
+ * Whether a tool call only finishes one effort, in the session's own folder. Anything else in the
+ * call, even a cd, could make that another project than the one that is checked here.
+ */
+function isOnlyFinish({ tool_input, cwd }: PreToolUseInput): boolean {
+  const { command } = (tool_input ?? {}) as Record<string, unknown>;
+  const [only, ...others] = parseCommands(String(command ?? ""));
+  if (!only || others.length > 0) return false;
+  const [bun, ...words] = only.words;
+  const [cli = "", action, effort = "", ...rest] = words.filter(
+    (word) => !/^--(config|tsconfig-override)=/.test(word),
+  );
+  return (
+    bun === "bun" &&
+    !cli.includes("$") &&
+    isSoyer(cli, String(cwd ?? "/")) &&
+    action === "finish" &&
+    /^[\w.-]+$/.test(effort) &&
+    rest.length === 0
+  );
 }
 
 async function describeMerge(
@@ -193,10 +255,16 @@ function inScript(
 function soyerActions(words: string[], { named }: Known, dir: string): Action[] {
   return words.flatMap((word, index): Action[] => {
     const next = words[index + 1];
-    if (next !== "orchestrator" && next !== "finish") return [];
+    if (next !== "orchestrator" && next !== "finish" && next !== "config") return [];
     // A variable may hold something unknown. If the script names Soyer's CLI, assume it is that.
     if (!isSoyer(word, dir) && !(named && /^\$[^/]*$/.test(word))) return [];
     if (next === "orchestrator") return [{ kind: "takeover", dir }];
+    if (next === "config") {
+      const [setting = "", value] = words.slice(index + 2);
+      // Looking at the settings, or turning one off, takes nothing out of the user's hands.
+      const changes = (isSetting(setting) || setting.includes("$")) && value !== "off";
+      return changes ? [{ kind: "config", dir }] : [];
+    }
     return [{ kind: next, effort: words[index + 2] ?? "an effort", dir }];
   });
 }
