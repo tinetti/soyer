@@ -32,7 +32,7 @@ setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
 
 const NOW = 1_000_000;
-const HELP = "Enter go to pane   r refresh   Esc close";
+const HELP = "Enter go to pane   s Soyer   r refresh   Esc close";
 
 const working: CookStatus = { kind: "running", text: "working" };
 const done: CookStatus = { kind: "quiet", text: "done" };

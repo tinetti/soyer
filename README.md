@@ -211,10 +211,12 @@ You see it from every window of that tmux session, and it is up to date within 5
 
 ## The plan and its cooks
 
-Press your tmux prefix and then `S`, in any window of Soyer's tmux session, to see who needs you and how far the plan is, and to go to a cook:
+Press your tmux prefix and then `S`, in any window of Soyer's tmux session, to see who needs you and how far the plan is, and to go to a cook or back to Soyer:
 
 ```
 Soyer: my-app                     1 need you · 1 running
+
+  Soyer
 
 NEEDS YOU
 > ! feat-login / 3 build   asked a question           4m
@@ -238,10 +240,10 @@ OTHER COOKS
 OPENED BY HAND
     window notes           open
 
-Enter go to pane   r refresh   Esc close
+Enter go to pane   s Soyer   r refresh   Esc close
 ```
 
-The cook that has waited longest comes first, so prefix, `S`, Enter takes you to it. One that you have visited stays listed as `seen`. Then comes the plan in its own order, with a lead on its effort's line. Cooks whose effort or leg is not in the plan any more, or whose effort is merged, are under `OTHER COOKS`. What the cooks do is up to date within a second or two.
+Soyer has the top row, and is in neither count. The cursor starts on the cook that has waited longest, so prefix, `S`, Enter takes you to it. If nothing needs you, it starts on Soyer. A cook that you have visited stays listed as `seen`, and no longer counts as needing you. Then comes the plan in its own order, with a lead on its effort's line. Cooks whose effort or leg is not in the plan any more, or whose effort is merged, are under `OTHER COOKS`. What the cooks do is up to date within a second or two.
 
 | Mark | The leg                                                    |
 | ---- | ---------------------------------------------------------- |
@@ -253,8 +255,9 @@ The cook that has waited longest comes first, so prefix, `S`, Enter takes you to
 
 | Key                   | What it does                                                                        |
 | --------------------- | ----------------------------------------------------------------------------------- |
-| Up, Down, `k`, `j`    | Move to another cook, or scroll if there is none in view that way                   |
+| Up, Down, `k`, `j`    | Move to another row with a pane, or scroll if there is none in view that way        |
 | Enter                 | Go to its pane, also in another window or tmux session                              |
+| `s`                   | Go to Soyer, from anywhere in the list. If it has exited, the list says so          |
 | `r`                   | Look up the PRs and check the current legs again                                    |
 | Escape, `q`, `Ctrl-C` | Close the list, and stop the checks that it started. They get 5 seconds to clean up |
 
