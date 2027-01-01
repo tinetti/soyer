@@ -39,7 +39,9 @@ case "$1 $2" in
   "auth status") exit 0 ;;
   "pr list")
     while [ $# -gt 0 ]; do [ "$1" = --head ] && head="$2"; shift; done
-    file="$stub/pr-$(printf %s "$head" | tr / -).json"
+    name="$(printf %s "$head" | tr / -)"
+    [ -f "$stub/gh-hangs-$name" ] && exec sleep 60
+    file="$stub/pr-$name.json"
     if [ -f "$file" ]; then cat "$file"; else echo "[]"; fi ;;
   "pr view")
     case "$3" in -*) ref=current ;; *) ref="$3" ;; esac
@@ -102,6 +104,25 @@ interface HookEntry {
   hooks: { type: string; command: string; timeout?: number }[];
 }
 
+/** A terminal that shows one of the test server's sessions. */
+export interface Client {
+  /** As in #{client_name}. */
+  name: string;
+  screen(): string;
+  /** The bottom line, where tmux draws its status line. */
+  statusLine(): string;
+  keys(...keys: string[]): void;
+  /** Changes the size of its terminal. */
+  resize(width: number, height: number): void;
+  close(): void;
+}
+
+export interface ClientOptions {
+  session?: string;
+  width?: number;
+  height?: number;
+}
+
 /** A CLI command that is still running. */
 export interface Background {
   pid: number;
@@ -127,6 +148,10 @@ export interface Fixture {
   setPrView(ref: string, pr: Record<string, unknown>): void;
   ghCalls(): string[];
   failGh(message: string | null): void;
+  /** Makes gh hang when it is asked about a branch, or not. */
+  hangGh(branch: string, hangs?: boolean): void;
+  /** How often gh was asked about a branch. */
+  prLookups(branch: string): number;
   slowGh(seconds: number): void;
   /** Replaces PATH with only the named tools and the basic ones that scripts use. */
   restrictPath(tools: string[]): void;
@@ -153,6 +178,8 @@ export interface Fixture {
   order(pane: string, script: string): Promise<void>;
   /** Another tmux session on the same server, with one shell. Returns its pane. */
   newSession(name: string): string;
+  /** Attaches a real client, which draws the status line, to a session. */
+  attachClient(options?: ClientOptions): Client;
   /** Another repo beside the first. Returns its path. */
   addRepo(name: string): string;
   /** Makes the claude in a worker's pane exit, and waits until it has. */
@@ -409,6 +436,16 @@ export function createFixture(name = "demo"): Fixture {
   const cookRecords = (name: string) =>
     readdirSync(stub).filter((file) => file.startsWith(`cook-${name}-`) && !file.endsWith(".tmp"));
 
+  // The clients run in the panes of a second server, which plays the terminals.
+  const terminals = [tmuxPath, "-u", "-L", "terminals", "-f", "/dev/null"];
+  let hasTerminals = false;
+  const closeTerminals = () => {
+    if (!hasTerminals) return;
+    // It exits by itself once its last client has gone.
+    spawnSync(terminals[0]!, [...terminals.slice(1), "kill-server"], { env: serverEnv });
+    hasTerminals = false;
+  };
+
   // By its path, because the user's shell settings may put the real one first.
   const stubClaude = shellQuote(join(bin, "claude"));
   // Without a target, tmux would use whichever session was created last.
@@ -460,6 +497,17 @@ export function createFixture(name = "demo"): Fixture {
       const file = join(stub, "gh-fails");
       if (message === null) rmSync(file, { force: true });
       else writeFileSync(file, message);
+    },
+    hangGh(branch, hangs = true) {
+      const file = join(stub, `gh-hangs-${branch.replaceAll("/", "-")}`);
+      if (hangs) writeFileSync(file, "");
+      else rmSync(file, { force: true });
+    },
+    prLookups(branch) {
+      const file = join(stub, "gh-calls");
+      if (!existsSync(file)) return 0;
+      const calls = readFileSync(file, "utf8").split("\n");
+      return calls.filter((call) => call.startsWith(`pr list --head ${branch} `)).length;
     },
     restrictPath(tools) {
       const only = join(root, "only");
@@ -519,6 +567,42 @@ export function createFixture(name = "demo"): Fixture {
     },
     newSession: (name) =>
       fixture.tmux("new-session", "-d", "-P", "-F", "#{pane_id}", "-s", name, "sh"),
+    attachClient({ session = mainSession, width = 100, height = 30 } = {}) {
+      const attach = ["env", "-u", "TMUX", "-u", "TMUX_PANE", ...server, "attach-session"];
+      const outside = (...args: string[]) => must([...terminals, ...args], repo, serverEnv);
+      hasTerminals = true;
+      const [terminal = "", client = ""] = outside(
+        ...["start-server", ";", "set-option", "-g", "status", "off", ";"],
+        ...["new-session", "-d", "-x", String(width), "-y", String(height)],
+        ...["-P", "-F", "#{pane_id} #{pane_tty}"],
+        [...attach, "-t", `=${session}`].map(shellQuote).join(" "),
+      ).split(" ");
+      const clients = () =>
+        fixture.tmux("list-clients", "-F", "#{client_name}").split("\n").filter(Boolean);
+      const settled = (attached: boolean) => {
+        for (let i = 0; clients().includes(client) !== attached; i++) {
+          if (i === 200) throw new Error(`gave up on ${client}, attached: ${!attached}`);
+          Bun.sleepSync(25);
+        }
+      };
+      settled(true);
+      const screen = () => outside("capture-pane", "-p", "-t", terminal);
+      return {
+        name: client,
+        screen,
+        // must() drops empty lines at the end, and the status line is never empty.
+        statusLine: () => screen().split("\n").at(-1)!,
+        keys: (...keys) => void outside("send-keys", "-t", terminal, ...keys),
+        resize: (columns, rows) =>
+          void outside(
+            ...["resize-window", "-t", terminal, "-x", String(columns), "-y", String(rows)],
+          ),
+        close() {
+          fixture.tmux("detach-client", "-t", client);
+          settled(false);
+        },
+      };
+    },
     addRepo(name) {
       const path = join(root, name);
       fixture.git(["init", "-q", "-b", "main", path], root);
@@ -626,6 +710,7 @@ export function createFixture(name = "demo"): Fixture {
       return origin;
     },
     close() {
+      closeTerminals();
       try {
         must([...server, "kill-server"], root, serverEnv);
       } finally {

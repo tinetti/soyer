@@ -40,6 +40,14 @@ export interface Pane {
   orchestrator: string;
   /** The project whose orchestrator a resumed cook may once have been, or have had. */
   follows: string;
+  sessionId: string;
+  /** Why it needs the user, as a code, and since when, in seconds since 1970. */
+  need: string;
+  since: string;
+  /** The need that the user has seen, as `<code>:<since>`. */
+  seen: string;
+  /** When its process exited, in the same form, if it is dead. */
+  deadAt: string;
 }
 
 /** The name of the orchestrator's window. */
@@ -74,6 +82,11 @@ const FIELDS = [
   "#{@soyer_window_cooks}",
   "#{@soyer_orchestrator}",
   "#{@soyer_follows}",
+  "#{session_id}",
+  "#{@soyer_need}",
+  "#{@soyer_since}",
+  "#{@soyer_seen}",
+  "#{pane_dead_time}",
 ];
 
 /** The pane this process runs in, or null outside tmux. */
@@ -102,48 +115,74 @@ export async function tmuxAll(...commands: string[][]): Promise<string> {
   );
 }
 
-/** Every pane on the server, or none when no server is running. */
-export async function listPanes(): Promise<Pane[]> {
-  const result = await call(["list-panes", "-a", "-F", FIELDS.join("\t")]);
+/** The lines that a tmux command prints, or none when no server is running. */
+export async function list(...command: string[]): Promise<string[]> {
+  const result = await call(command);
   if (result.code !== 0) {
     if (/no server running|error connecting/.test(result.stderr) || result.code === 127) return [];
-    throw new Error(`tmux list-panes failed: ${result.stderr.trim() || "timed out"}`);
+    throw new Error(`tmux ${command[0]} failed: ${result.stderr.trim() || "timed out"}`);
   }
-  return result.stdout
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => {
-      const fields = line.split("\t");
-      const next = () => fields.shift() ?? "";
-      return {
-        id: next(),
-        session: next(),
-        window: next(),
-        dead: next() === "1",
-        role: next(),
-        root: next(),
-        effort: next(),
-        leg: next(),
-        state: next(),
-        attempt: next(),
-        windowId: next(),
-        windowRoot: next(),
-        windowEffort: next(),
-        turn: next(),
-        startedAt: next(),
-        settling: next(),
-        reported: next(),
-        pid: Number(next()),
-        number: next(),
-        cook: next(),
-        told: next(),
-        toldWho: next(),
-        news: next(),
-        windowCooks: next(),
-        orchestrator: next(),
-        follows: next(),
-      };
-    });
+  return result.stdout.split("\n").filter(Boolean);
+}
+
+/** Every pane on the server. */
+export async function listPanes(): Promise<Pane[]> {
+  return (await list("list-panes", "-a", "-F", FIELDS.join("\t"))).map((line) => {
+    const fields = line.split("\t");
+    const next = () => fields.shift() ?? "";
+    return {
+      id: next(),
+      session: next(),
+      window: next(),
+      dead: next() === "1",
+      role: next(),
+      root: next(),
+      effort: next(),
+      leg: next(),
+      state: next(),
+      attempt: next(),
+      windowId: next(),
+      windowRoot: next(),
+      windowEffort: next(),
+      turn: next(),
+      startedAt: next(),
+      settling: next(),
+      reported: next(),
+      pid: Number(next()),
+      number: next(),
+      cook: next(),
+      told: next(),
+      toldWho: next(),
+      news: next(),
+      windowCooks: next(),
+      orchestrator: next(),
+      follows: next(),
+      sessionId: next(),
+      need: next(),
+      since: next(),
+      seen: next(),
+      deadAt: next(),
+    };
+  });
+}
+
+/** A terminal that shows a tmux session. */
+export interface TmuxClient {
+  name: string;
+  /** The active pane of the window that it shows. */
+  pane: string;
+  /** Whether its terminal has the focus. It stays true while `focus-events` is off. */
+  focused: boolean;
+  /** Whether it is a program that uses tmux's control mode, rather than a screen. */
+  control: boolean;
+}
+
+export async function listClients(): Promise<TmuxClient[]> {
+  const fields = ["#{client_name}", "#{pane_id}", "#{client_flags}", "#{client_control_mode}"];
+  return (await list("list-clients", "-F", fields.join("\t"))).map((line) => {
+    const [name = "", pane = "", flags = "", control] = line.split("\t");
+    return { name, pane, focused: flags.split(",").includes("focused"), control: control === "1" };
+  });
 }
 
 export const isOrchestrator = (pane: Pane, root: string) =>
@@ -189,11 +228,16 @@ export const ROLE_TAGS = ["role", "root", "orchestrator"];
 /** Lets every cook know that it has to look again at who the orchestrator is. */
 export const NEWS_COMMAND = ["set-option", "-s", "-F", "@soyer_news", "#{e|+|:0#{@soyer_news},1}"];
 
-/** Tags a pane with its claude. What an earlier claude there was told does not count for it. */
+/**
+ * Tags a pane with its claude. What an earlier claude there was told does not count for it, nor
+ * does that one's state. A launched cook has its state before it registers.
+ */
 export async function registerCook(pane: string, pid: number): Promise<void> {
+  const ifLaunched = (name: string) => `#{?#{!=:#{@soyer_effort},},#{@soyer_${name}},}`;
   await onlyIf(pane, `#{!=:#{@soyer_cook},${pid}}`, [
     setTag(pane, "cook", String(pid)),
     ...["told", "told_who", "follows"].map((name) => setTag(pane, name, "")),
+    ...["state", "need", "since"].map((name) => setTag(pane, name, ifLaunched(name))),
   ]);
 }
 
@@ -240,6 +284,8 @@ interface StateChange {
   /** Keep the turn's number: the worker itself has done nothing. */
   sameTurn?: boolean;
   settling?: string;
+  /** Why it needs the user now. Without one, an earlier reason is cleared. */
+  need?: { code: string; since: number };
 }
 
 /**
@@ -249,12 +295,14 @@ interface StateChange {
 export async function changeState(
   pane: string,
   state: string,
-  { when = "1", sameTurn = false, settling = "" }: StateChange = {},
+  { when = "1", sameTurn = false, settling = "", need }: StateChange = {},
 ): Promise<string | null> {
   return onlyIf(pane, when, [
     ...(sameTurn ? [] : [setTag(pane, "turn", "#{e|+|:0#{@soyer_turn},1}")]),
     setTag(pane, "state", state),
     setTag(pane, "settling", settling),
+    setTag(pane, "need", need?.code ?? ""),
+    setTag(pane, "since", String(need?.since ?? "")),
     `display-message -p -t '${pane}' '#{@soyer_turn}'`,
   ]);
 }

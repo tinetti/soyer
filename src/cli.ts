@@ -1,11 +1,13 @@
 import { locate, parseJson, update } from "./contract.ts";
 import { cookTree } from "./cooks.ts";
+import { count } from "./count.ts";
 import { readEvents } from "./events.ts";
 import { finish } from "./finish.ts";
 import { launch, start } from "./launch.ts";
 import { ledByCaller, refuseLead, settleLead } from "./lead.ts";
 import { organize } from "./organize.ts";
 import { takeOver } from "./orchestrator.ts";
+import { popup } from "./popup.ts";
 import { renderStatus } from "./render.ts";
 import { settle } from "./settle.ts";
 import { deriveState } from "./state.ts";
@@ -72,12 +74,14 @@ const commands: Record<string, (...args: string[]) => Promise<string | void>> = 
   wait: async () => wait((await place()).root, (text) => Bun.write(Bun.stdout, `${text}\n`)),
 };
 
-/** Started by the worker hooks, never by people. */
+/** Started by the worker hooks and by tmux, never by people. */
 const internal: typeof commands = {
   settle: (root = "", effort = "", leg = "", pane = "", attempt = "", turn = "") =>
     settle({ root, effort, leg, pane, attempt, turn }),
   "settle-lead": (root = "", effort = "", pane = "", attempt = "", turn = "") =>
     settleLead({ root, effort, pane, attempt, turn }),
+  count: (session = "") => count(session, (line) => Bun.write(Bun.stdout, `${line}\n`)),
+  board: (client = "", session = "") => popup(client, session),
 };
 
 const name = process.argv[2] ?? "";

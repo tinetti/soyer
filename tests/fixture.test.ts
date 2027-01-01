@@ -1,6 +1,6 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { alive, closeAll, createFixture, TEST_TIMEOUT } from "./helpers/fixture.ts";
+import { alive, closeAll, createFixture, TEST_TIMEOUT, until } from "./helpers/fixture.ts";
 
 setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
@@ -44,4 +44,29 @@ test("a failed kill is an error, and the environment is still restored", () => {
   expect(closeAll).toThrow("kill-server");
   expect({ ...process.env }).toEqual(before);
   expect(existsSync(first.root)).toBe(false);
+});
+
+test("clients draw the session, take keys, and go with their fixture", async () => {
+  const fx = createFixture();
+  const wide = fx.attachClient();
+  fx.newSession("two");
+  const small = fx.attachClient({ session: "two", width: 80, height: 24 });
+  const sizes = () =>
+    fx.tmux("list-clients", "-F", "#{client_name} #{client_width}x#{client_height}").split("\n");
+  expect(sizes().sort()).toEqual([`${wide.name} 100x30`, `${small.name} 80x24`].sort());
+  small.keys("echo typed-$((40 + 2))", "Enter");
+  await until("the small client shows it", () => small.screen().includes("typed-42"));
+  expect(wide.screen()).not.toContain("typed-42");
+  expect(wide.statusLine()).toContain("[0]");
+  expect(small.statusLine()).toContain("[two]");
+
+  const pids = [
+    ...fx.tmux("list-clients", "-F", "#{client_pid}").split("\n"),
+    fx.exec(["tmux", "-L", "terminals", "display-message", "-p", "#{pid}"]).stdout,
+  ].map(Number);
+  expect(pids).toHaveLength(3);
+  small.close();
+  expect(sizes()).toEqual([`${wide.name} 100x30`]);
+  closeAll();
+  for (const pid of pids) await expectGone(pid);
 });

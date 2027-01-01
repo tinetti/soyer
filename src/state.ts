@@ -35,8 +35,9 @@ export interface ProjectView {
 }
 
 /**
- * The only place progress is worked out: from git, GitHub, tmux and the legs' checks. With `only`,
- * the view has just that effort.
+ * Works progress out afresh: from git, GitHub, tmux and the legs' checks. Everything that decides
+ * something uses this, and only the board shows saved results. With `only`, the view has just that
+ * effort.
  */
 export async function deriveState(
   root: string,

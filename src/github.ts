@@ -47,9 +47,13 @@ export async function viewPr(
   }
 }
 
-export async function findPr(root: string, branch: string): Promise<PrLookup> {
+export async function findPr(
+  root: string,
+  branch: string,
+  signal?: AbortSignal,
+): Promise<PrLookup> {
   const args = ["--head", branch, "--state", "all", "--limit", "1", "--json", "number,state,url"];
-  const result = await run(["gh", "pr", "list", ...args], { cwd: root });
+  const result = await run(["gh", "pr", "list", ...args], { cwd: root, signal });
   if (result.timedOut) return { pr: "unknown", reason: "gh timed out" };
   if (result.code !== 0)
     return { pr: "unknown", reason: result.stderr.trim().split("\n")[0] || "gh failed" };
@@ -63,7 +67,7 @@ export async function findPr(root: string, branch: string): Promise<PrLookup> {
   return { pr: "unknown", reason: "gh gave an unexpected answer" };
 }
 
-function isPullRequest(value: unknown): value is PullRequest {
+export function isPullRequest(value: unknown): value is PullRequest {
   const pr = value as Partial<PullRequest> | null;
   return (
     typeof pr?.number === "number" &&

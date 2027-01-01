@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { setUpBoard } from "./board-setup.ts";
 import { load, locate, refuseTracked, save } from "./contract.ts";
 import { cookTree, holderRuns, isLaunched, isLive, panesIn, sessionsOf, unique } from "./cooks.ts";
 import { readEvents } from "./events.ts";
@@ -81,6 +82,7 @@ export async function takeOver(
     warnings.push(...(await abandoned(projects, held)));
   }
   await nameWindows(own, rivals);
+  warnings.push(...(await setUpBoard(id, root)));
 
   const [view, cooks] = await Promise.all([deriveState(root, { checkBudgetMs }), cookTree(root)]);
   view.warnings.unshift(...warnings);

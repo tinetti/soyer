@@ -1,6 +1,6 @@
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isOverdue, isSettling } from "./checks.ts";
+import { isOverdue, isSettling, SETTLE_LIMIT_S, START_LIMIT_S } from "./checks.ts";
 import { type Contract, load } from "./contract.ts";
 import { unique } from "./cooks.ts";
 import { about, listener, readEvents, removeEvents, writeEvent } from "./events.ts";
@@ -17,8 +17,6 @@ import {
 } from "./tmux.ts";
 
 const INTERVAL_MS = 1000;
-/** A worker that has fired no hook by now is stuck before its first prompt. */
-const START_LIMIT_S = 20;
 
 /** A lead's wait has its own file, named after its effort. */
 const pidFile = (root: string, led?: string) =>
@@ -165,7 +163,10 @@ async function inspect(root: string, pane: Pane): Promise<void> {
 async function reportOverdue(root: string, pane: Pane): Promise<void> {
   // Only if the worker has not gone on since. If tmux is too busy to say, the next look will tell.
   const when = `#{&&:#{==:#{@soyer_state},working},#{==:#{@soyer_settling},${pane.settling}}}`;
-  const turn = await changeState(pane.id, "attention", { when, sameTurn: true }).catch(() => null);
+  // The time it was due, so that a user who has seen it has still seen it.
+  const need = { code: "overdue", since: Number(pane.settling) + SETTLE_LIMIT_S };
+  const change = { when, sameTurn: true, need };
+  const turn = await changeState(pane.id, "attention", change).catch(() => null);
   if (turn === null) return;
   const detail = `the result of its ${isLead(pane) ? "legs' checks" : "check"} never came`;
   writeEvent(root, { kind: "needs-attention", ...about(pane), detail });

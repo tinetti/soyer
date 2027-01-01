@@ -14,11 +14,17 @@ import {
 export const quote = (path: string) =>
   /^[\w@%+=:,./-]+$/.test(path) ? path : `'${path.replaceAll("'", `'\\''`)}'`;
 
-/** How to run Soyer from a shell. The options keep bun from using the project's own settings. */
-export const COMMAND =
-  `bun --config=${quote(join(import.meta.dir, "..", "bunfig.toml"))} ` +
+/** The options keep bun from using the project's own settings. */
+const ARGUMENTS =
+  `--config=${quote(join(import.meta.dir, "..", "bunfig.toml"))} ` +
   `--tsconfig-override=${quote(join(import.meta.dir, "..", "tsconfig.json"))} ` +
   quote(join(import.meta.dir, "cli.ts"));
+
+/** How to run Soyer from a shell. */
+export const COMMAND = `bun ${ARGUMENTS}`;
+
+/** The same for tmux, whose server may have another PATH. */
+export const BOARD_COMMAND = `${quote(process.execPath)} ${ARGUMENTS}`;
 
 /** Whether a prompt is the command that makes its session the orchestrator. */
 export const isTakeover = (prompt: unknown) => /^\/soyer:soyer(\s|$)/.test(String(prompt));

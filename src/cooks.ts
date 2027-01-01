@@ -32,6 +32,13 @@ export function holderRuns(pane: Pane, table: ProcessTable): boolean {
     : claudes.includes(Number(pane.orchestrator));
 }
 
+/**
+ * Whether the claude that registered in this pane is the one with the role. If ps could not tell
+ * which one has it, it counts as Soyer. Any other claude there was opened by hand.
+ */
+export const isSoyer = ({ role, orchestrator, cook }: Pane) =>
+  role === "orchestrator" && (orchestrator === "" || orchestrator === cook);
+
 /** An orchestrator whose session has ended keeps its role until another session takes over. */
 export const isLive = (pane: Pane, table: ProcessTable | null) =>
   isOrchestrator(pane, pane.root) && (!table || holderRuns(pane, table));
@@ -179,8 +186,10 @@ const launchedCook = (pane: Pane): LaunchedCook => ({
   state: paneState(pane),
 });
 
+type Place = Pick<LaunchedCook, "effort" | "lead" | "number">;
+
 /** By effort, with the lead first and then the newest leg. */
-const byPlace = (a: LaunchedCook, b: LaunchedCook) =>
+export const byPlace = (a: Place, b: Place) =>
   a.effort.localeCompare(b.effort) ||
   Number(b.lead) - Number(a.lead) ||
   Number(b.number) - Number(a.number);
