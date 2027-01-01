@@ -40,7 +40,7 @@ test("writes a valid, ignored contract and claims the pane and its window", () =
   expect(fx.git(["status", "--porcelain"])).toBe("");
   expect(option(fx, fx.pane, "@soyer_role")).toBe("orchestrator");
   expect(option(fx, fx.pane, "@soyer_root")).toBe(fx.repo);
-  expect(windowName(fx, fx.pane)).toBe("soyer");
+  expect(windowName(fx, fx.pane)).toBe("Soyer");
   expect(fx.tmux("show-options", "-w", "-v", "-t", fx.pane, "automatic-rename")).toBe("off");
   expect(result.stdout).toContain("You are Soyer");
   expect(result.stdout).toContain(`${PLUGIN_ROOT}/src/cli.ts`);
@@ -52,8 +52,8 @@ test("claims its own pane, not the active one", () => {
   const own = fx.newWindow("mine");
   fx.tmux("set-option", "-g", "automatic-rename", "on");
   expect(fx.cli(["orchestrator"], { pane: own }).code).toBe(0);
-  expect(windowName(fx, own)).toBe("soyer");
-  expect(windowName(fx, fx.pane)).not.toBe("soyer");
+  expect(windowName(fx, own)).toBe("Soyer");
+  expect(windowName(fx, fx.pane)).not.toBe("Soyer");
   expect(option(fx, fx.pane, "@soyer_role")).toBe("");
 });
 

@@ -101,8 +101,8 @@ test("launching never moves the focus", async () => {
   const focus = () =>
     fx.tmux("display-message", "-p", "#{window_name}") +
     fx.geometry(panes[0]!).find((pane) => pane.active)!.id;
-  // On the soyer window.
-  expect(focus()).toBe(`soyer${panes[0]}`);
+  // On the Soyer window.
+  expect(focus()).toBe(`Soyer${panes[0]}`);
   // On the effort's old worker, which is the pane that gets swapped.
   fx.tmux("select-window", "-t", panes[0]!);
   await next();

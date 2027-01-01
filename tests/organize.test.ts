@@ -111,7 +111,7 @@ test("every pane goes where the table says, and nothing restarts", async () => {
   const text = organize(fx, other.pane);
 
   expect(ids(fx, soyer.pane)).toEqual([soyer.pane]);
-  expect(nameOf(fx, soyer.pane)).toBe("soyer");
+  expect(nameOf(fx, soyer.pane)).toBe("Soyer");
   expect(ids(fx, byHand.pane).sort()).toEqual([byHand.pane, other.pane].sort());
   expect(nameOf(fx, other.pane)).toBe("cooks");
   expectStack(fx, [two, one]);
@@ -255,12 +255,12 @@ describe("Soyer's window", () => {
     const soyer = await openOrchestrator(fx, { shell: true, pane: split(fx, editor) });
     fx.tmux("select-window", "-t", soyer.pane);
     fx.tmux("select-pane", "-t", soyer.pane);
-    expect(nameOf(fx, editor)).toBe("soyer");
+    expect(nameOf(fx, editor)).toBe("Soyer");
     organize(fx, soyer.pane);
     expect(ids(fx, soyer.pane)).toEqual([soyer.pane]);
-    expect(nameOf(fx, soyer.pane)).toBe("soyer");
+    expect(nameOf(fx, soyer.pane)).toBe("Soyer");
     expect(ids(fx, editor)).toEqual([editor]);
-    expect(nameOf(fx, editor)).not.toBe("soyer");
+    expect(nameOf(fx, editor)).not.toBe("Soyer");
     expect(windowOption(fx, editor, "automatic-rename")).toBe("on");
     expect(focus(fx)).toBe(soyer.pane);
   });
@@ -285,10 +285,10 @@ describe("Soyer's window", () => {
     const next = cooks[1]!;
     await fx.fire(next, "UserPromptSubmit", { prompt: "/soyer:soyer" });
     expect(fx.cli(["orchestrator"], { pane: next }).code).toBe(0);
-    expect(nameOf(fx, next)).toBe("soyer");
+    expect(nameOf(fx, next)).toBe("Soyer");
     organize(fx, next);
     expect(ids(fx, next)).toEqual([next]);
-    expect(nameOf(fx, next)).toBe("soyer");
+    expect(nameOf(fx, next)).toBe("Soyer");
     expect(windowOf(fx, cooks[0]!)).toBe(window);
     expect(nameOf(fx, cooks[0]!)).toBe("cooks");
     expect(ids(fx, cooks[0]!)).toEqual([cooks[0]!, cooks[2]!]);

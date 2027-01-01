@@ -42,7 +42,7 @@ test("a cook opened after the orchestrator hears its place at the start, and onc
   const soyer = await openOrchestrator(fx);
   const cook = await fx.openCook();
   const text = (await starts(fx, cook.pane))!;
-  expect(text).toContain(`the Claude session in pane ${soyer.pane} (window soyer)`);
+  expect(text).toContain(`the Claude session in pane ${soyer.pane} (window Soyer)`);
   expect(text).toContain("You are a cook: Soyer > opened by hand.");
   expect(text).toContain("no longer applies");
   expect(text).toEndWith("src/cli.ts status");

@@ -78,7 +78,7 @@ An effort can have a **lead**: a cook that runs the effort instead of Soyer. It 
 
 | Window       | What it holds                                                                                        |
 | ------------ | ---------------------------------------------------------------------------------------------------- |
-| `soyer`      | Soyer, alone                                                                                         |
+| `Soyer`      | Soyer, alone                                                                                         |
 | one each     | The cooks of an effort: the current leg large on the left, the lead and the others stacked beside it |
 | `cooks`      | The cooks that you opened by hand, as tiles                                                          |
 | as they were | Everything else                                                                                      |
@@ -163,7 +163,7 @@ To get a new version, run `/plugin marketplace update tinetti` and `/plugin upda
 
 | Command           | What it does                                                                                                                 |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `/soyer:soyer`    | Makes this session Soyer in place of any other, names its tmux window `soyer`, and turns the conversation so far into a plan |
+| `/soyer:soyer`    | Makes this session Soyer in place of any other, names its tmux window `Soyer`, and turns the conversation so far into a plan |
 | `/soyer:status`   | Shows every effort, its current leg, the next step, past decisions, all cooks and warnings                                   |
 | `/soyer:organize` | Moves every cook in this tmux session to the window where it belongs                                                         |
 
