@@ -2281,7 +2281,7 @@ body {
             <li>One /soyer:soyer makes this pane the only orchestrator of its tmux session and its project, within 10 seconds of the user's approval if that ends a running one; the old orchestrator's Claude session exits and its pane stays.</li>
             <li>After a takeover, every cook is told who the orchestrator is and where it sits in the hierarchy: at its next prompt, or after its next tool call if it is busy, and once per change.</li>
             <li>One /soyer:organize puts every cook of the tmux session in its place, without restarting a Claude session or moving the user's focus to another pane.</li>
-            <li>A lead cook can run an effort from its first leg to its last: the user approves each launch in the lead's pane, and Soyer hears only from the lead.</li>
+            <li>A lead cook can run an effort from its first leg to its last: it launches the legs of the agreed plan without asking and says so in its own pane, and Soyer hears only from the lead.</li>
             <li>/soyer:status shows the cooks as a tree, including those opened by hand.</li>
           </ol>
         </div>
@@ -2342,7 +2342,7 @@ body {
           <ul>
             <li><span class="struck">Messages between cooks and the orchestrator</span> — Not needed for awareness, and Claude Code can hold such messages for approval</li>
             <li><span class="struck">Waking idle cooks only to announce a new orchestrator</span> — An idle cook does nothing until its next prompt, and is told then</li>
-            <li><span class="struck">Auto mode</span> — Each launch still needs the user's yes, as in version one</li>
+            <li><span class="struck">Auto mode</span> — The user still agrees to the plan, to changes to it and to relaunches, although launches no longer ask</li>
             <li><span class="struck">Hierarchy deeper than Soyer, lead and leg</span> — No need for it has come up</li>
             <li><span class="struck">Moving effort windows between tmux sessions after a takeover</span> — They keep working where they are</li>
             <li><span class="struck">One orchestrator directing several projects</span> — The plan belongs to a project, and splitting or moving it is a much larger change</li>
@@ -2353,7 +2353,7 @@ body {
           <ul>
             <li>Messages between cooks and the orchestrator</li>
             <li>Sub cooks of leg cooks</li>
-            <li>Auto mode for a lead's legs</li>
+            <li>Auto mode for a lead's legs, beyond launching them without asking</li>
           </ul>
         </div>
       </div>
@@ -2661,7 +2661,7 @@ body {
           </li>
           <li class="crit">
             <span class="crit-n">08</span>
-            <span class="crit-text">An effort can be started with or without a lead; a lead can launch legs of its own effort only, and the approval hook asks for each launch in the lead's session; the lead's wait reports its legs, and Soyer's wait reports the lead but none of that effort's legs; organize places the lead above the finished legs<code class="crit-check">bun test ./tests/leads.test.ts</code></span>
+            <span class="crit-text">An effort can be started with or without a lead; a lead can launch legs of its own effort only, and neither its launches nor Soyer's ask for approval; the lead's wait reports its legs, and Soyer's wait reports the lead but none of that effort's legs; organize places the lead above the finished legs<code class="crit-check">bun test ./tests/leads.test.ts</code></span>
           </li>
           <li class="crit">
             <span class="crit-n">09</span>
@@ -2694,7 +2694,7 @@ body {
           </li>
           <li class="crit crit-judge">
             <span class="crit-n">15</span>
-            <span class="crit-text">With real Claude sessions: a lead takes a two-leg effort to its end, both launches are approved in the lead's pane, and Soyer is woken only by the lead<span class="crit-check">The user runs it on a real effort and confirms each result</span></span>
+            <span class="crit-text">With real Claude sessions: a lead takes a two-leg effort to its end, both legs are launched without a prompt, and Soyer is woken only by the lead<span class="crit-check">The user runs it on a real effort and confirms each result</span></span>
           </li>
         </ul>
       </div>
@@ -2755,7 +2755,11 @@ body {
         </li>
         <li class="decision">
           <h3>Launches by a lead are approved in the lead's pane</h3>
-          <p><span class="rejected">Instead of</span> One approval per effort, or only Soyer launching. Nothing launches without the user's yes, and Soyer stays out of each leg</p>
+          <p><span class="rejected">Instead of</span> One approval per effort, or only Soyer launching. Nothing launches without the user's yes, and Soyer stays out of each leg. Replaced on 2027-01-01 by the next decision</p>
+        </li>
+        <li class="decision">
+          <h3>Starting an effort and launching its legs do not ask, whether Soyer or a lead does it</h3>
+          <p><span class="rejected">Instead of</span> Approving each launch, as first built. Added on 2027-01-01: starting a cook deletes nothing, so the prompt cost more than it protected. The user still agrees to the plan, to changes to it, and to relaunching a cook that exited</p>
         </li>
         <li class="decision">
           <h3>One window per effort, one for Soyer and one for hand-opened cooks</h3>
