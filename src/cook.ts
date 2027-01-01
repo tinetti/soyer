@@ -186,9 +186,8 @@ export async function cook(root: string, taskId: string, text: string): Promise<
     const effort = "effort" in other ? other.effort : "";
     throw new Error(await alreadyStarted(await load(path), effort, goOn));
   }
-  let saved: Contract;
   try {
-    saved = await addEffort(path, planned);
+    await addEffort(path, planned);
   } catch (error) {
     releaseTask(root, task);
     if (error instanceof TakenError)
@@ -209,7 +208,7 @@ export async function cook(root: string, taskId: string, text: string): Promise<
   let started: Started;
   try {
     saveHandoff(root, planned.id, choice.brief);
-    started = await launch(root, path, { view, contract: saved, effort: planned, lookup }, base, {
+    started = await launch(root, path, { view, effort: planned, lookup }, base, {
       check: choice.check,
     });
   } catch (error) {
@@ -323,7 +322,6 @@ interface Started {
 interface Saved {
   /** The project just before the effort was saved. */
   view: ProjectView;
-  contract: Contract;
   effort: Effort;
   lookup: PrLookup;
 }
@@ -332,7 +330,7 @@ interface Saved {
 async function launch(
   root: string,
   path: string,
-  { view, contract, effort, lookup }: Saved,
+  { view, effort, lookup }: Saved,
   base: string,
   { check }: Pick<Choice, "check">,
 ): Promise<Started> {
@@ -345,39 +343,36 @@ async function launch(
 
   const hasGitHub = lookup.pr !== "unknown";
   const leg = effort.legs[0]!;
+  const passes =
+    !!check && (await runCheck({ ...leg, check }, worktree, TRIAL_LIMIT_MS)).kind === "pass";
+  const expected = check && !passes ? check : leg.check;
+  const latest = await settleCheck(path, effort, expected);
+  const saved = latest.effort.legs[latest.number - 1]!.check;
+
   const notes: string[] = [];
-  let latest = { contract, effort, number: 1 };
-  if (!check) notes.push(`Check: the branch has a pull request, because no other was given`);
-  else {
-    const passes = (await runCheck({ ...leg, check }, worktree, TRIAL_LIMIT_MS)).kind === "pass";
-    if (passes && hasGitHub)
-      notes.push(
-        "Check: the branch has a pull request. The check that was given passes already, before " +
-          `any work, so it is not used: ${check}`,
-      );
-    else if (!hasGitHub) notes.push(`Check, which you gave: ${check}`);
-    else {
-      latest = await useCheck(path, effort, check);
-      const saved = latest.effort.legs[latest.number - 1]!.check;
-      notes.push(
-        saved === check
-          ? `Check, which you gave: ${check}`
-          : `Check, which the plan was given meanwhile: ${saved}`,
-      );
-    }
-    if (passes && !hasGitHub)
-      notes.push(
-        "Warning: that check passes already, so the leg will count as done as soon as the cook stops",
-      );
-  }
+  if (saved !== expected) notes.push(`Check, which the plan was given meanwhile: ${saved}`);
+  else if (!check) notes.push("Check: the branch has a pull request, because no other was given");
+  else if (passes && hasGitHub)
+    notes.push(
+      "Check: the branch has a pull request. The check that was given passes already, before " +
+        `any work, so it is not used: ${check}`,
+    );
+  else notes.push(`Check, which you gave: ${check}`);
+  if (passes && saved === check)
+    notes.push(
+      "Warning: that check passes already, so the leg will count as done as soon as the cook stops",
+    );
   const launched = await launchLeg(root, latest.contract, latest.effort, latest.number, worktree);
   return { ...launched, worktree, notes: [...notes, ...warnings] };
 }
 
-/** Gives the leg this check, and keeps whatever else was changed in the plan since the save. */
-async function useCheck(path: string, { id, legs }: Effort, check: string) {
+/** Gives the leg this check, and returns the plan with whatever else was changed since the save. */
+async function settleCheck(path: string, { id, legs }: Effort, check: string) {
   const from = legs[0]!.check;
-  const contract = await replaceCheck(path, { effort: id, leg: LEG, from, to: check });
+  const contract =
+    check === from
+      ? await load(path)
+      : await replaceCheck(path, { effort: id, leg: LEG, from, to: check });
   const effort = contract.efforts.find((candidate) => candidate.id === id);
   const number = (effort?.legs.findIndex((leg) => leg.id === LEG) ?? -1) + 1;
   if (!effort || !number) throw new Error(`${id} no longer has the leg ${LEG} in the plan`);

@@ -69,6 +69,7 @@ describe.each(Object.entries(rows))("%s", (_, row) => {
     expect(text.includes(`\n${PROMPT}\n<prompt>\n`)).toBe(row.prompt);
     expect(text.includes(`\n${BRIEF}\n<brief>\n`)).toBe(row.brief);
     expect(text.includes("at most 60 lines")).toBe(row.brief);
+    expect(text.includes(`may be exactly ${BRIEF}`)).toBe(row.prompt && row.brief);
     expect(text.includes("States what the request asks for")).toBe(row.typed.includes("< do"));
     expect(text.includes("\nmodel: <model>\nreasoning: <reasoning>\n")).toBe(row.typed === "^");
   });

@@ -48,13 +48,18 @@ describe("with GitHub, the leg's check is", () => {
   });
 });
 
+const MEANWHILE = "Check, which the plan was given meanwhile: test -f theirs\n";
 test.each([
-  ["its check", "test -f theirs", "Check, which the plan was given meanwhile: test -f theirs\n"],
-  ["the rest", null, "Check, which you gave: "],
-])("what Soyer changes during the trial is kept: %s", async (_, theirs, note) => {
+  ["its check", "false", true, "test -f theirs", MEANWHILE],
+  ["the rest", "false", true, null, "Check, which you gave: "],
+  ["its check, if Claude's passes already", "true", true, "test -f theirs", MEANWHILE],
+  ["the rest, if Claude's passes already", "true", true, null, PASSES],
+  ["the rest, without GitHub", "false", false, null, "Check, which you gave: "],
+])("what Soyer changes during the trial is kept: %s", async (_, ends, gitHub, theirs, note) => {
   const { fx, soyer } = await project();
+  if (!gitHub) fx.failGh("not logged in");
   const go = join(fx.root, "go");
-  const given = `until test -f '${go}'; do sleep 0.1; done; false`;
+  const given = `until test -f '${go}'; do sleep 0.1; done; ${ends}`;
   const id = type(fx, soyer, "fix it");
   const input = check(`check: ${given}`);
   const running = fx.background(["cook", id], { pane: soyer, input });
@@ -73,7 +78,8 @@ test.each([
   const { code, stdout } = await running.done;
   expect(code).toBe(0);
   expect(stdout).toContain(note);
-  const legs = [{ ...changed.legs[0]!, check: theirs ?? given }];
+  const ours = ends === "true" ? prCheck("fix/it") : given;
+  const legs = [{ ...changed.legs[0]!, check: theirs ?? ours }];
   expect(efforts(fx)).toEqual([{ ...changed, legs }]);
   expect(await brief(fx)).toContain("changed too");
 });

@@ -92,7 +92,7 @@ Options come first. The first other word starts the prompt, and everything from 
 | `< /command`             | The output of that command                                                              |
 | `^`                      | The command that Claude suggested last                                                  |
 
-The last three, and `--handoff`, use the conversation that you type them in:
+`<` with a request, `^` and `--handoff` use the conversation that you type them in. `< /command` cannot see it:
 
 - **`<` with a request.** The cook cannot see your conversation, so Claude writes a prompt that names what "it" or "the second option" is. If Claude cannot tell, it asks you and starts nothing. The reply shows the prompt.
 - **`< /command`.** The command really runs, in a Claude session of its own in the main checkout, so it can change files there. It cannot ask for a permission, and fails if it needs one. Nothing is saved until it ends, and it gets at most 10 minutes. Claude Code may stop waiting for a command that takes over two.

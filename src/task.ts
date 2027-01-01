@@ -273,7 +273,7 @@ ${end}
 ${
   written.length === 0
     ? ""
-    : `The ${written.join(" and the ")} may have several lines, and quotes and other special characters need no escaping. No line of ${written.length > 1 ? "them" : "it"} may be exactly ${end}, because a shell would run what follows.\n`
+    : `The ${written.join(" and the ")} may have several lines, and quotes and other special characters need no escaping. No line of ${written.length > 1 ? "them" : "it"} may be exactly ${end}, because a shell would run what follows.${written.length > 1 ? ` No line of the prompt may be exactly ${BRIEF_LINE}, because the brief would start there.` : ""}\n`
 }${
     name === undefined ? "" : `The user named the branch: ${name}. `
   }If it tells you to make the call again, do so. After any other failure, do not: tell the user what it says.
