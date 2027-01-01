@@ -156,6 +156,26 @@ test("one that is resumed in another tmux session hears it too, and follows its 
   expect(await prompted(fx, late.pane)).toBeNull();
 });
 
+test("a replaced orchestrator's session says so in its name, until it is Soyer again", async () => {
+  const fx = createFixture();
+  const old = await openOrchestrator(fx, { shell: true });
+  const title = async (pane: string, session_title: string) => {
+    const input = { prompt: "hi", session_title };
+    const { stdout } = await fx.fire(pane, "UserPromptSubmit", input);
+    return /"sessionTitle":"([^"]*)"/.exec(stdout)?.[1];
+  };
+  expect(await title(old.pane, "Soyer (demo)")).toBeUndefined();
+  await openOrchestrator(fx);
+  const resumed = await fx.openCook({ pane: old.pane });
+  expect(await title(resumed.pane, "Soyer (demo)")).toBe("Previous Soyer (demo)");
+  expect(await title(resumed.pane, "Previous Soyer (demo)")).toBeUndefined();
+  expect(await title(resumed.pane, "Mine")).toBeUndefined();
+  // As after an approved takeover, which cannot name the session itself.
+  expect(becomeSoyer(fx, { pane: resumed.pane }).code).toBe(0);
+  expect(await title(resumed.pane, "Previous Soyer (demo)")).toBe("Soyer (demo)");
+  expect(await title(resumed.pane, "Mine")).toBeUndefined();
+});
+
 test("a session resumed outside Soyer's projects hears nothing", async () => {
   const fx = createFixture();
   const cook = await fx.openCook();

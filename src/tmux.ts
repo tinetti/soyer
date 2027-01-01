@@ -44,6 +44,8 @@ export interface Pane {
 
 /** The name of the orchestrator's window. */
 export const WINDOW = "Soyer";
+/** Its name once that one has been replaced, and only its dead pane is left. */
+export const PREVIOUS_WINDOW = `Previous ${WINDOW}`;
 
 const FIELDS = [
   "#{pane_id}",

@@ -32,6 +32,15 @@ export const ASKING =
 
 export const orchestratorTitle = (project: string) => `Soyer (${project})`;
 
+const PREVIOUS = "Previous ";
+
+/** What to call a session that kept the title of an orchestrator, or null if it has another. */
+export const previousTitle = (title: string) =>
+  /^Soyer \(.+\)$/.test(title) ? PREVIOUS + title : null;
+
+export const isPreviousTitle = (title: string) =>
+  title.startsWith(PREVIOUS) && previousTitle(title.slice(PREVIOUS.length)) !== null;
+
 export function renderRole(): string {
   return `You are Soyer, the orchestrator of this project. You direct and remember; cooks do the work.
 
