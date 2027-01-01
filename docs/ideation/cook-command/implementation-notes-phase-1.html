@@ -1,0 +1,155 @@
+<!doctype html>
+<!--
+  Implementation-notes shell — copied VERBATIM by execute-spec on the first logged entry.
+  This file is the single owner of the implementation-notes format. Do not restate its
+  structure or styles elsewhere; change the format here and every future phase inherits it.
+  Copier substitutes: 1 (phase number, twice), Cook Command, 2027-01-01, Start a cook from a prompt —
+  then deletes the example entry and appends real ones inside <main class="doc-content">.
+-->
+<html lang="en" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Implementation Notes — Phase 1</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f3;
+        --fg: #191b1d;
+        --muted: #50555a;
+        --border: #dededf;
+        --accent: #2b46c7;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #131417;
+          --fg: #e9e9e4;
+          --muted: #a8aaa6;
+          --border: #2d3036;
+          --accent: #93a7ff;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0 auto;
+        max-width: 46rem;
+        padding: 2rem 1.25rem 4rem;
+        background: var(--bg);
+        color: var(--fg);
+        font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .doc-header { border-bottom: 1px solid var(--border); padding-bottom: 1rem; margin-bottom: 2rem; }
+      .doc-header h1 { margin: 0 0 0.25rem; font-size: 1.5rem; }
+      .doc-meta { margin: 0; color: var(--muted); font-size: 0.875rem; }
+      .note-entry { border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; }
+      .note-entry h3 { margin: 0 0 0.75rem; font-size: 1.05rem; color: var(--accent); }
+      .note-entry dl { margin: 0; }
+      .note-entry dt { font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-top: 0.75rem; }
+      .note-entry dt:first-child { margin-top: 0; }
+      .note-entry dd { margin: 0.15rem 0 0; }
+      code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.9em;
+        background: color-mix(in srgb, var(--fg) 8%, transparent);
+        padding: 0.1em 0.3em;
+        border-radius: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="doc-header">
+      <h1>Implementation Notes — Phase 1</h1>
+      <p class="doc-meta">Cook Command · 2027-01-01 · Start a cook from a prompt</p>
+    </header>
+    <main class="doc-content">
+      <section class="note-entry">
+        <h3>Event — how a failed start is told apart</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec uses one event kind, with the failure in <code>detail</code>, and the next command may be <code>start</code> or <code>launch</code>.</dd>
+          <dt>Decision</dt>
+          <dd><code>WorkerEvent</code> got an optional <code>retry</code> field with that command. Its presence marks a failure.</dd>
+          <dt>Alternative</dt>
+          <dd>Treating an empty pane as the failure, and parsing the command out of <code>detail</code>.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Tasks — claimTask and releaseTask instead of removeTask</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec's file table names <code>removeTask()</code>, but its steps rename a claimed task and keep it for a day.</dd>
+          <dt>Decision</dt>
+          <dd><code>claimTask()</code> and <code>releaseTask()</code> do the two renames. Old tasks are removed when the next one is saved.</dd>
+          <dt>Alternative</dt>
+          <dd>An unused <code>removeTask()</code>.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>prCheck and quote — where they live</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec names no file for <code>prCheck</code>, which launch, progress and cook all need.</dd>
+          <dt>Decision</dt>
+          <dd><code>prCheck</code> is in <code>github.ts</code>. <code>quote</code> moved from <code>render.ts</code> to <code>shell.ts</code>, which changes one import each in <code>board-setup.ts</code>, <code>lead.ts</code> and a test.</dd>
+          <dt>Alternative</dt>
+          <dd>Importing <code>render.ts</code> from <code>github.ts</code>, which makes an import cycle.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Names — planned branches count for parents and children too</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The state table lists parent and child names only for branches that exist.</dd>
+          <dt>Decision</dt>
+          <dd>A planned effort whose branch does not exist yet also blocks <code>feat</code> against <code>feat/a</code>, because it could not be started later.</dd>
+          <dt>Alternative</dt>
+          <dd>Comparing only the ids of efforts.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Parser — quotes after --handoff</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The tmux plugin keeps quotes around <code>--handoff</code> text. The spec calls that form a <code>prompt</code> too.</dd>
+          <dt>Decision</dt>
+          <dd>One enclosing pair is removed there as well, since the text goes to the cook as it is.</dd>
+          <dt>Alternative</dt>
+          <dd>Copying the plugin, which would leave the quotes in the cook's prompt.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Overlap warnings — the view is derived before the save</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>They need a view that holds the new effort, and deriving one asks GitHub about every effort.</dd>
+          <dt>Decision</dt>
+          <dd>The view is derived before the save and the new effort is added to it, so that nothing slow comes after the save.</dd>
+          <dt>Alternative</dt>
+          <dd>Deriving it again after the save.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Review — Claude may also call again to correct its own lines</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The spec allows a second call only when the name is taken, but an invalid branch or a malformed line is Claude's own mistake and nothing was saved.</dd>
+          <dt>Decision</dt>
+          <dd>The instructions say to call again exactly when the error says so. Such errors, and a name that is taken, say so; all others send the user back to <code>/soyer:cook</code> or to Soyer.</dd>
+          <dt>Alternative</dt>
+          <dd>Ending the request on a typo, so that the user has to type everything again.</dd>
+        </dl>
+      </section>
+      <section class="note-entry">
+        <h3>Review — changes to the plan during the trial win</h3>
+        <dl>
+          <dt>Context</dt>
+          <dd>The check's trial takes up to 20 seconds, and Soyer may change the new effort in that time.</dd>
+          <dt>Decision</dt>
+          <dd>Only the check is replaced, on the effort as it is saved then, and only if it is still the one that <code>cook</code> saved. The reply names the check that the plan has.</dd>
+          <dt>Alternative</dt>
+          <dd>Always putting Claude's check in, which would undo one that Soyer set meanwhile.</dd>
+        </dl>
+      </section>
+    </main>
+  </body>
+</html>

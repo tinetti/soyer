@@ -1,4 +1,5 @@
 import { locate, parseJson, update } from "./contract.ts";
+import { cook } from "./cook.ts";
 import { cookTree } from "./cooks.ts";
 import { count } from "./count.ts";
 import { readEvents } from "./events.ts";
@@ -12,6 +13,7 @@ import { renderStatus } from "./render.ts";
 import { settle } from "./settle.ts";
 import { config } from "./settings.ts";
 import { deriveState } from "./state.ts";
+import { task } from "./task.ts";
 import { wait } from "./wait.ts";
 
 const CHECK_BUDGET_MS = 60_000;
@@ -62,6 +64,11 @@ const commands: Record<string, (...args: string[]) => Promise<string | void>> = 
     if (!complete) process.exitCode = 1;
     return text;
   },
+  async cook(...args) {
+    const [id] = args;
+    if (!id || args.length > 1) throw new Error("usage: cook <task>, which /soyer:cook gives");
+    return cook((await place()).root, id, await Bun.stdin.text());
+  },
   start: launcher("start", start),
   launch: launcher("launch", launch),
   async finish(...args) {
@@ -76,12 +83,20 @@ const commands: Record<string, (...args: string[]) => Promise<string | void>> = 
   wait: async () => wait((await place()).root, (text) => Bun.write(Bun.stdout, `${text}\n`)),
 };
 
-/** Started by the worker hooks and by tmux, never by people. */
+/** Started by the worker hooks, by tmux and by the block in commands/cook.md, never by people. */
 const internal: typeof commands = {
   settle: (root = "", effort = "", leg = "", pane = "", attempt = "", turn = "") =>
     settle({ root, effort, leg, pane, attempt, turn }),
   "settle-lead": (root = "", effort = "", pane = "", attempt = "", turn = "") =>
     settleLead({ root, effort, pane, attempt, turn }),
+  // A block that fails would end the whole command, and Claude would not see why.
+  async task() {
+    try {
+      return await task(process.cwd(), await Bun.stdin.text());
+    } catch (error) {
+      return `No cook was started: ${error instanceof Error ? error.message : error}`;
+    }
+  },
   count: (session = "") => count(session, (line) => Bun.write(Bun.stdout, `${line}\n`)),
   board: (client = "", session = "") => popup(client, session),
 };

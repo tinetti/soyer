@@ -62,12 +62,70 @@ Once you have agreed to the plan, Soyer runs these as it goes along. It asks you
 - `finish` stops if there are uncommitted changes or untracked files. Files that git ignores, such as `.env.local`, are deleted with the worktree.
 - `finish` also stops while a cook is still open, unless its leg is done. A lead that only waits for its legs does not stop it.
 
+## Starting a cook yourself
+
+`/soyer:cook <prompt>` starts a cook for one piece of work at once, without a plan to agree on first. Type it in any Claude session of a project that has a running Soyer: Soyer's own, a cook's, or one that you opened by hand.
+
+```
+/soyer:cook --opus --high send people back to the page they came from after they log in
+```
+
+Claude picks a branch name, a goal, the files it will probably touch and perhaps a check, and starts an effort with one leg. Your prompt reaches the cook as you typed it. From then on it is an effort like any other, and Soyer hears of it. The cook starts from the remote's default branch, wherever you type the command.
+
+| Option                                            | What it does                                                      |
+| ------------------------------------------------- | ----------------------------------------------------------------- |
+| `--name <branch>`                                 | Uses exactly this branch name. Without it, Claude picks one       |
+| `--focus`                                         | Goes to the cook's pane. Without it, your focus stays where it is |
+| `--handoff`                                       | Claude also writes the cook a brief from this conversation        |
+| `--opus`, `--sonnet`, `--haiku`, `--fable`        | The cook's model, also when it is relaunched                      |
+| `--low`, `--medium`, `--high`, `--xhigh`, `--max` | How much the cook reasons, also when it is relaunched             |
+
+Options come first. The first other word starts the prompt, and everything from there on belongs to it:
+
+| Typed                    | The cook's prompt                                                                       |
+| ------------------------ | --------------------------------------------------------------------------------------- |
+| `--opus fix it`          | `fix it`, with Opus                                                                     |
+| `fix it --opus`          | `fix it --opus`                                                                         |
+| `'fix it'` or `"fix it"` | `fix it`. Double quotes stay if there is a `"`, a backtick, a `$` or a `\` between them |
+| `<Header> is too wide`   | `<Header> is too wide`, because a tag is not a request                                  |
+| `claude fix it`          | `fix it`, and the reply shows that                                                      |
+| `< do the second option` | What Claude writes from this request and your conversation                              |
+| `< /command`             | The output of that command                                                              |
+| `^`                      | The command that Claude suggested last                                                  |
+
+`<` with a request, `^` and `--handoff` use the conversation that you type them in. `< /command` cannot see it:
+
+- **`<` with a request.** The cook cannot see your conversation, so Claude writes a prompt that names what "it" or "the second option" is. If Claude cannot tell, it asks you and starts nothing. The reply shows the prompt.
+- **`< /command`.** The command really runs, in a Claude session of its own in the main checkout, so it can change files there. It cannot ask for a permission, and fails if it needs one. Nothing is saved until it ends, and it gets at most 10 minutes. If you stop `/soyer:cook`, it is stopped too. Claude Code may stop waiting for a command that takes over two.
+- **`^`.** This is for a slash command, or `claude` with a prompt. It takes the model and reasoning from the suggestion too, unless you give your own. For any other shell command, use `/tmux:pane ^`.
+- **`--handoff`.** It goes with a prompt, `<` or `< /command`, but not with `^`. The brief has the goal, paths, decisions and pitfalls from your conversation. The cook gets it with its own brief, also when it is relaunched, and it is kept in `.soyer/handoffs/`.
+
+If the prompt is a slash command, such as `/goal the tests pass`, the cook runs it, and gets its brief beside it. This is so for the legs of a plan as well. The command must exist in the cook's worktree: one that is only on your branch is unknown there.
+
+If Claude asks you something first, Claude Code may ask you to approve the call that starts the cook after you answer.
+
+- **The check.** If Claude finds a command that shows when this work is done, and that fails in the new worktree, that is the leg's check. Otherwise the leg is done once its branch has a pull request that is open or merged. Without a working `gh`, you have to say how to tell that the work is done.
+- The name is taken if an effort, a branch here or on `origin`, a pull request or a folder in `.worktrees/` has it, or if git could not have both, such as `feat` and `feat/x`.
+- If the worktree or the cook cannot be started, the effort stays in the plan, and the reply says how to go on.
+
+It differs from `/tmux:pane` in a few ways:
+
+- It always makes a branch, a worktree and a window, so `--here`, `--worktree`, `--window` and the sides, such as `--left`, are errors.
+- It only opens cooks, so `--sh` and `--` are errors, and so are claude's own options.
+- No shell reads your text, not even the value of `--name`.
+- A `/command` directly after `/soyer:cook` does not work, because Claude Code runs it separately. Put a flag between them, as in `/soyer:cook --opus /command`, or type `/soyer:cook < run /command`.
+- Type `/soyer:cook` yourself. Claude Code does not run it as a command if you paste it along with a text of several lines. Pasting the text after it is fine.
+
+Your text can have about 9,000 characters. Claude Code cannot read a longer command, and stops with `Parser aborted` before Soyer sees it. Put a long spec or log in a file and refer to that. What Claude writes, which is the prompt for `<` and `^` and the brief, is kept under 7,000 characters for the same reason.
+
+Claude Code changes three things before Soyer sees your text. `!` directly before a backtick gets a backslash and a space, `${CLAUDE_PLUGIN_ROOT}` is filled in, and three backticks cut the text short, which is an error. Put such text in a file and refer to that. Never use a line that is exactly `SOYER_COOK_ARGS_END_5c1e8b`: it ends the text, and a shell would run what follows.
+
 ## Lead cooks
 
 An effort can have a **lead**: a cook that runs the effort instead of Soyer. It launches the legs, keeps watch over them and talks to you in its own pane. Soyer hears only about the lead, so its own context stays small when many efforts run. For an effort with one leg, a lead is not worth a second Claude session. Soyer offers one when an effort has more legs, and you decide.
 
 - `start <effort> --lead` opens the lead instead of the first leg. `launch <effort> --lead` opens one for an effort that has started already, or relaunches one that exited. The effort always comes first.
-- A lead can launch the legs of its own effort only. Starting, finishing and changes to the plan stay with Soyer. While the lead is open, no other session can launch its legs.
+- A lead can launch the legs of its own effort only, except when you type `/soyer:cook` in its pane. Starting, finishing and changes to the plan stay with Soyer. While the lead is open, no other session can launch its legs.
 - A lead does no legs itself. It is told to only read in the worktree, because its legs work there.
 - If the lead exits, Soyer runs the effort again, and gets the news that the lead had not read. Relaunch the lead, or go on without one.
 - A takeover leaves leads and their waits alone.
@@ -120,6 +178,7 @@ When a launched cook stops, Soyer runs its leg's check, for up to 10 minutes. So
 - asks a question or for a permission
 - has stopped, but the result of its check never came
 - exits, or has not started after 20 seconds
+- is started with [`/soyer:cook`](#starting-a-cook-yourself) outside Soyer's pane
 - has stopped, and its check is still running after 20 seconds
 
 A lead runs its own wait, which reports the legs of its effort. Soyer's wait then leaves those out, and reports the lead: when every leg is done, when it needs you, or when it exits.
@@ -202,7 +261,7 @@ Soyer has the top row, and is in neither count. The cursor starts on the cook th
 | `r`                   | Look up the PRs and check the current legs again                                    |
 | Escape, `q`, `Ctrl-C` | Close the list, and stop the checks that it started. They get 5 seconds to clean up |
 
-- **The plan shows saved results first**, and `checked 2m ago` is the age of the oldest one on show. Opening the list looks up every PR, and runs a check again only if the leg's command or the worktree's commit has changed since, or if it has no result yet. `r` also runs the check of each current leg again. A leg that passed is not checked again before the next commit, so `/soyer:status`, which runs every check, may know better.
+- **The plan shows saved results first**, and `checked 2m ago` is the age of the oldest one on show. Opening the list looks up every PR, and runs a check again only if the leg's command or the worktree's commit has changed since, or if it has no result yet. A check that waits for a pull request runs again until there is one. `r` also runs the check of each current leg again. A leg that passed is not checked again before the next commit, so `/soyer:status`, which runs every check, may know better.
 - No check runs while a cook of that effort works, or shows you a prompt, because Claude Code doesn't tell when you have answered it. The cook's own check runs when it stops, and the list shows the result.
 - All checks of a refresh share 60 seconds. One that takes longer shows as `check did not finish`, unless it passed before: then that result stays, with its age.
 - These checks run with the environment of your tmux server, not that of the cook. If one fails only here, a tool may be missing from that `PATH`.
@@ -270,11 +329,12 @@ To get a new version, run `/plugin marketplace update tinetti` and `/plugin upda
 | Command           | What it does                                                                                                                 |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `/soyer:soyer`    | Makes this session Soyer in place of any other, names its tmux window `Soyer`, and turns the conversation so far into a plan |
+| `/soyer:cook`     | Starts a cook from a prompt, [in its own branch, worktree and window](#starting-a-cook-yourself)                             |
 | `/soyer:status`   | Shows every effort, its current leg, the next step, the note on where things stand, past decisions, all cooks and warnings   |
 | `/soyer:organize` | Moves every cook in this tmux session to the window where it belongs                                                         |
 | `/soyer:config`   | Shows Soyer's [settings](#settings), or turns one on or off                                                                  |
 
-Run the first three inside tmux, and the first two in a git repo. After `/clear` or a resume, Soyer is briefed again automatically.
+Run the first four inside tmux, and the first three in a git repo. After `/clear` or a resume, Soyer is briefed again automatically.
 
 ## Safety
 

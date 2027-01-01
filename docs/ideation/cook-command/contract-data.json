@@ -1,0 +1,301 @@
+{
+  "projectName": "Cook Command",
+  "slug": "cook-command",
+  "date": "2027-01-01",
+  "status": "Approved",
+  "supersedes": null,
+  "gates": {
+    "dimensions": [
+      {
+        "key": "problem",
+        "label": "Problem Clarity",
+        "status": "ready",
+        "evidence": "The user starts ad hoc work with /tmux:pane, which opens a Claude with no branch, worktree or tracking; Soyer gives those, but only through a plan agreed in Soyer's own pane."
+      },
+      {
+        "key": "goals",
+        "label": "Goal Definition",
+        "status": "ready",
+        "evidence": "The user chose a tracked one-leg effort, launched at once, from any session of the project, with every /tmux:pane form that starts a Claude except a slash command typed directly after it."
+      },
+      {
+        "key": "criteria",
+        "label": "Success Criteria",
+        "status": "ready",
+        "evidence": "Each goal has a named test file that bun runs against real git and a private tmux server, and two judgment criteria cover real Claude sessions."
+      },
+      {
+        "key": "scope",
+        "label": "Scope Boundaries",
+        "status": "ready",
+        "evidence": "The user settled the forms, the parser's home, where it can be typed and how done is decided; placement flags, --sh and -- are excluded with reasons."
+      },
+      {
+        "key": "consistency",
+        "label": "Consistency",
+        "status": "ready",
+        "evidence": "Launching at once first conflicted with the guard, but since PR #13 start and launch do not ask; the build waits for the board branch, which changes many of the same files."
+      }
+    ]
+  },
+  "problem": [
+    "A developer who has an idea in the middle of a Claude Code session starts a new workstream with one line, /tmux:pane. That opens a Claude in the main checkout, with no branch, worktree or record of when it is done, so Soyer knows it only as a cook opened by hand.",
+    "Soyer gives a workstream all of that, but only after the developer switches to Soyer's pane, explains the idea again and agrees on a plan. So small workstreams go through /tmux:pane and are not tracked."
+  ],
+  "goals": [
+    "One /soyer:cook line, typed in any Claude session of a project that has a Soyer, starts a cook in its own branch, worktree and window, with no approval prompt. It asks only when it cannot tell what the request refers to.",
+    "The forms of /tmux:pane that start a Claude work the same way after /soyer:cook: a prompt, < request, < /command, --handoff, ^, and the model, reasoning, --name and --focus flags. Text that the user typed as the prompt reaches the cook word for word.",
+    "The new workstream is an ordinary one-leg effort: status, wait, launch, finish and organize work on it unchanged. When it was typed in another pane, Soyer hears of it within 5 seconds while its wait is running, and otherwise at its next wait or status; the reply says when no wait is running."
+  ],
+  "successCriteria": [
+    {
+      "criterion": "A prompt, < request, < /command, --handoff text, --handoff < request and ^ are each recognised behind any mix of --name, --focus, the model flags (--opus, --sonnet, --haiku, --fable) and the reasoning flags (--low to --max), and quotes, $(...), newlines and a later < in the text stay as typed; --sh, --, placement and folder flags, unknown flags, empty text and text cut short by triple backticks each give an error that says what to do, and change nothing",
+      "check": {
+        "cmd": "bun test ./tests/cook-syntax.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "From Soyer, a lead, a launched cook and a hand-opened session, the command makes a one-leg effort with its branch, worktree, window and running cook; a plain prompt arrives word for word, because the cook's prompt is read from the text that the command saved; --name sets the branch and --focus moves to the new window; model and reasoning flags are used again on relaunch; status lists the effort, organize places it, and finish removes its worktree and panes once its check passes",
+      "check": {
+        "cmd": "bun test ./tests/cook-command.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "Nothing is saved or created, and the error says what to do, when: the project has no plan, no Soyer is running, the name belongs to another effort or an existing branch, the branch name is not valid, or it is typed outside tmux or git. When the start fails after the effort was saved, the reply says how to continue. Overlapping files give a warning, not a stop",
+      "check": {
+        "cmd": "bun test ./tests/cook-states.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "Without a check from Claude, or with one that already passes in the new worktree, the leg's check is that its branch has an open or merged PR, and the reply says so; a check that takes over 20 seconds there counts as not passing; where gh or a GitHub remote is missing, a launch without a specific check fails before anything is created",
+      "check": {
+        "cmd": "bun test ./tests/cook-check.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "A prompt that is a slash command is the cook's whole first prompt, and its brief is passed to claude separately",
+      "check": {
+        "cmd": "bun test ./tests/cook-slash.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "While Soyer's wait is running it reports an effort started from another pane within 5 seconds, with its name and pane; without a wait the news is kept for the next one and the reply says so; nothing is reported when Soyer's own pane started it",
+      "check": {
+        "cmd": "bun test ./tests/cook-news.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "< request, --handoff and ^ print instructions that end in the one launch command; a brief is saved where git ignores it and its path reaches the cook; < /command passes the command's output on as the prompt, and a command that fails or prints nothing starts nothing",
+      "check": {
+        "cmd": "bun test ./tests/cook-forms.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "Types, lint and formatting pass",
+      "check": {
+        "cmd": "bun run typecheck && bun run lint && bun run format:check",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "The whole test suite passes, first half",
+      "check": {
+        "cmd": "bun test --parallel=4 --shard=1/2",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "The whole test suite passes, second half",
+      "check": {
+        "cmd": "bun test --parallel=4 --shard=2/2",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "With real Claude sessions, from a pane that is not Soyer's: a prompt of several lines with both kinds of quotes, $(...), $1 and a single backtick arrives as typed; < request, --handoff, ^ after a suggested slash command, and < /command each start the right work with no approval prompt or question; < do that, with nothing to refer to, gets a question and starts nothing; after /clear, a cook that was given a slash command still knows its leg",
+      "check": {
+        "judgment": "The user types each one in a real tmux session and compares the cook's first prompt with what they meant"
+      }
+    }
+  ],
+  "scope": {
+    "mvp": [
+      {
+        "item": "/soyer:cook with a prompt, --name, --focus, model and reasoning flags",
+        "reason": "The main request"
+      },
+      {
+        "item": "A one-leg effort that is saved to the plan and started in one step, from any session of the project, leads and cooks included",
+        "reason": "The user wants to type it wherever the idea comes up"
+      },
+      {
+        "item": "A PR check when no specific check is given, or when that one already passes. It needs gh and a GitHub remote",
+        "reason": "A check that passes before the work starts would call the leg done as soon as the cook stops"
+      },
+      {
+        "item": "A slash command as the cook's first prompt, with its brief passed to claude as an addition to the system prompt",
+        "reason": "^ and < often give a slash command, which runs only when it is the whole prompt"
+      },
+      {
+        "item": "News to Soyer about efforts started elsewhere",
+        "reason": "Otherwise Soyer's picture of the plan goes stale and nothing watches the new cook"
+      },
+      {
+        "item": "< request, --handoff and --handoff < request",
+        "reason": "The user asked for the < syntax by name, and --handoff belongs with it"
+      },
+      {
+        "item": "^, which starts the command that Claude last suggested",
+        "reason": "Part of how the user uses /tmux:pane"
+      },
+      {
+        "item": "< /command, which runs a command first and uses its output as the prompt",
+        "reason": "The user chose every form except a direct slash command"
+      }
+    ],
+    "full": [],
+    "stretch": [],
+    "outOfScope": [
+      {
+        "item": "/soyer:cook /command args",
+        "reason": "Claude Code splits this into two commands, as it does for /tmux:pane; < run /command covers it"
+      },
+      {
+        "item": "--sh and -- program",
+        "reason": "They open programs, not cooks; the error points to /tmux:pane"
+      },
+      {
+        "item": "Placement and folder flags: --below and the like, --window, --here, --worktree",
+        "reason": "Soyer decides the window and the folder"
+      },
+      {
+        "item": "Changes to the tmux plugin, or requiring it",
+        "reason": "The user chose a parser of Soyer's own"
+      },
+      {
+        "item": "Efforts with several legs or a lead",
+        "reason": "Those are worth planning with Soyer"
+      },
+      {
+        "item": "Starting a Soyer when the project has none",
+        "reason": "Which session becomes Soyer is the user's choice; the error says how"
+      },
+      {
+        "item": "Approval prompts or any other limit on who may start an effort",
+        "reason": "Since PR #13, starting and launching do not ask, because they delete nothing"
+      }
+    ],
+    "future": [
+      "A plain shell command, like pane and window, that starts a cook from outside Claude Code",
+      "Starting a cook from the status board"
+    ]
+  },
+  "decisions": [
+    {
+      "decision": "/soyer:cook creates a tracked effort with one leg",
+      "rejected": "A new kind of effort without legs or a check, or only a cook in a pane",
+      "reason": "Status, wait, finish and organize work unchanged, and a plain pane adds little to /tmux:pane"
+    },
+    {
+      "decision": "It can be typed in any session of the project",
+      "rejected": "Soyer's pane only",
+      "reason": "< and --handoff draw on the conversation where the idea came up"
+    },
+    {
+      "decision": "It launches at once",
+      "rejected": "Claude Code's approval prompt for each one, or only when files overlap",
+      "reason": "As with /tmux:pane; the reply shows what was started"
+    },
+    {
+      "decision": "A specific check when one is obvious, else that the branch has a PR",
+      "rejected": "Always a PR, or always a check that Claude writes",
+      "reason": "Precise when it can be, and never invented from a vague request"
+    },
+    {
+      "decision": "All /tmux:pane forms that start a Claude, except a slash command typed directly after /soyer:cook",
+      "rejected": "Only the basic forms in the first version",
+      "reason": "The user wants the same habits to work; Claude Code itself splits the excluded form"
+    },
+    {
+      "decision": "Soyer has its own parser, in TypeScript",
+      "rejected": "Calling the tmux plugin's parser",
+      "reason": "Soyer stays independent of that plugin; the cost is that a syntax change there has to be repeated here"
+    },
+    {
+      "decision": "The brief of a slash-command cook goes in claude's --append-system-prompt",
+      "rejected": "Sending it through the session-start hook (critic finding)",
+      "reason": "No new hook branch or delivery after /clear to build; phase 2 tries it with a real session first"
+    },
+    {
+      "decision": "Every form is in the MVP, in two phases",
+      "rejected": "The conversation forms in the Full tier (critic finding)",
+      "reason": "The user wants them in the first version, and the goals promise them"
+    },
+    {
+      "decision": "No approval mechanism of its own",
+      "rejected": "A typed request that the guard accepts once, in one pane, for 15 minutes",
+      "reason": "The user dropped it: since PR #13 start and launch do not ask at all, so there is nothing to bypass"
+    },
+    {
+      "decision": "Build on Soyer 0.3.0, after ideation/soyer-board has merged",
+      "rejected": "Building now, on main as it is",
+      "reason": "The user's decision. 0.3.0 includes #12, #13, #14 and the /rename fix (#15), and the board changes many of the same files"
+    },
+    {
+      "decision": "Note of 2027-01-01: two exceptions to word for word. Claude Code changes an exclamation mark directly before a backtick, and fills in a typed ${CLAUDE_PLUGIN_ROOT}",
+      "rejected": "Working around it",
+      "reason": "Claude Code does this before Soyer sees the text. The spec review found it, and the README names both"
+    }
+  ],
+  "execution": {
+    "strategy": "Sequential",
+    "phases": [
+      {
+        "title": "Base is ready",
+        "risk": "low",
+        "kind": "gate",
+        "blocking": true,
+        "notes": "Nothing is built before this. Soyer 0.3.0 is released with #12, #13, #14 and #15, ideation/soyer-board has merged into main, this branch is brought up to date with main, and the specs are checked against the merged code"
+      },
+      {
+        "title": "Start a cook from a prompt",
+        "risk": "medium",
+        "blocking": true,
+        "specPath": "docs/ideation/cook-command/spec-phase-1.md",
+        "notes": "The command, parser, one-step start, PR check and news to Soyer. Also optional model and reasoning fields on a leg, passed on by bin/worker.sh, and an exception for this command to what leads and cooks are refused or told. A real session confirms early that no approval prompt appears",
+        "prereqs": [
+          "Base is ready"
+        ]
+      },
+      {
+        "title": "Forms that use the conversation",
+        "risk": "medium",
+        "blocking": true,
+        "prereqs": [
+          "Start a cook from a prompt"
+        ],
+        "specPath": "docs/ideation/cook-command/spec-phase-2.md",
+        "notes": "<, --handoff, ^ and < /command, and prompts that are slash commands"
+      },
+      {
+        "title": "Trial with real sessions",
+        "risk": "low",
+        "kind": "gate",
+        "prereqs": [
+          "Forms that use the conversation"
+        ],
+        "notes": "The user tries each form on real work, and would keep the branch name and check in at least four of the first five"
+      }
+    ]
+  },
+  "approvalMode": "express",
+  "approvedOn": "2027-01-01",
+  "branch": "ideation/cook-command"
+}

@@ -8,8 +8,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { mainCheckout, trackedDotPaths } from "./git.ts";
+import { clashes, mainCheckout, trackedDotPaths } from "./git.ts";
 import { effortId } from "./names.ts";
+
+export const MODELS = ["opus", "sonnet", "haiku", "fable"] as const;
+/** What claude's --effort accepts. That word already means something else here. */
+export const REASONING = ["low", "medium", "high", "xhigh", "max"] as const;
 
 export interface Leg {
   id: string;
@@ -17,6 +21,9 @@ export interface Leg {
   prompt: string;
   /** Shell command run in the worktree; exit 0 means done. */
   check: string;
+  /** What its cook starts with. Without them, it gets the user's own settings. */
+  model?: (typeof MODELS)[number];
+  reasoning?: (typeof REASONING)[number];
 }
 
 export interface Effort {
@@ -94,14 +101,61 @@ export function save(path: string, contract: Contract): void {
   }
 }
 
-/** Applies a change to the saved contract, one process at a time. */
-export async function update(path: string, change: unknown, waitMs = 5000): Promise<Contract> {
+/** Applies a change to the saved contract. */
+export const update = (path: string, change: unknown, waitMs?: number): Promise<Contract> =>
+  locked(path, (contract) => apply(contract, change), waitMs);
+
+/** An effort that was saved meanwhile keeps a new one from using its branch. */
+export class TakenError extends Error {
+  constructor(
+    branch: string,
+    readonly effort: string,
+  ) {
+    super(`${branch} is taken by the effort ${effort}`);
+  }
+}
+
+/** Adds an effort to the saved contract, and never replaces one. */
+export const addEffort = (path: string, effort: Effort): Promise<Contract> =>
+  locked(path, (contract) => {
+    const taken = effortTaking(contract, effort.branch);
+    if (taken) throw new TakenError(effort.branch, taken.id);
+    return apply(contract, { efforts: [effort] });
+  });
+
+/** Replaces a leg's check in the saved contract, unless it is no longer the one that is expected. */
+export const replaceCheck = (
+  path: string,
+  { effort, leg, from, to }: { effort: string; leg: string; from: string; to: string },
+): Promise<Contract> =>
+  locked(path, (contract) => {
+    const saved = contract.efforts.find(({ id }) => id === effort);
+    if (!saved) return contract;
+    const legs = saved.legs.map((item) =>
+      item.id === leg && item.check === from ? { ...item, check: to } : item,
+    );
+    return apply(contract, { efforts: [{ ...saved, legs }] });
+  });
+
+/** The effort that keeps a new one from using this branch. */
+export const effortTaking = ({ efforts }: Contract, branch: string): Effort | undefined =>
+  efforts.find(
+    (effort) =>
+      effort.id.toLowerCase() === effortId(branch).toLowerCase() || clashes(effort.branch, branch),
+  );
+
+/** Changes the saved contract, one process at a time. */
+async function locked(
+  path: string,
+  change: (contract: Contract) => Contract,
+  waitMs = 5000,
+): Promise<Contract> {
   // Refuses a missing or tracked contract before a lock is written beside it.
   await load(path);
   const lock = `${path}.lock`;
   await takeLock(lock, waitMs);
   try {
-    const changed = apply(await load(path), change);
+    const changed = change(await load(path));
     save(path, changed);
     return changed;
   } finally {
@@ -247,7 +301,7 @@ function effortAt(value: unknown, index: number): Effort {
 }
 
 function legAt(value: unknown, path: string): Leg {
-  const fields = object(value, path, ["id", "title", "prompt", "check"]);
+  const fields = object(value, path, ["id", "title", "prompt", "check", "model", "reasoning"]);
   const id = text(fields.id, `${path}.id`);
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id))
     throw new Error(`${path}.id must be kebab-case, such as "write-tests"`);
@@ -256,6 +310,10 @@ function legAt(value: unknown, path: string): Leg {
     title: text(fields.title, `${path}.title`),
     prompt: text(fields.prompt, `${path}.prompt`),
     check: text(fields.check, `${path}.check`),
+    ...(fields.model !== undefined && { model: oneOf(MODELS, fields.model, `${path}.model`) }),
+    ...(fields.reasoning !== undefined && {
+      reasoning: oneOf(REASONING, fields.reasoning, `${path}.reasoning`),
+    }),
   };
 }
 
@@ -305,6 +363,12 @@ function object(value: unknown, path: string, known: string[]): Record<string, u
 function list(value: unknown, path: string): unknown[] {
   if (!Array.isArray(value)) throw new Error(`${path} must be a list`);
   return value;
+}
+
+function oneOf<T extends string>(known: readonly T[], value: unknown, path: string): T {
+  const found = known.find((candidate) => candidate === value);
+  if (found === undefined) throw new Error(`${path} must be one of ${known.join(", ")}`);
+  return found;
 }
 
 function text(value: unknown, path: string): string {
