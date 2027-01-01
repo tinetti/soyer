@@ -9,7 +9,9 @@ Every cook's pane gets enough tags to say why it needs the user and since when. 
 
 The count is printed by one small process, `soyer count`, that tmux itself starts from the session's `status-right` with `#( )`. It looks at the panes every second and prints a line when something changed. tmux shows the last line of a command that is still running, and ends it when the client detaches, so there is no daemon to manage. It also notices which pane the user is looking at.
 
-Soyer sets this up in `takeOver()`. The base is `main` once soyer-cooks and PR #4 are both merged there. Do not start before that. If `src/lead.ts` is missing, or the README still says that progress is never stored, the base is wrong.
+Soyer sets this up in `takeOver()`. The base is `main` once soyer-cooks and PR #4 are both merged there. Do not start before that. If `src/lead.ts` is missing, or `tests/wording.test.ts` is, the base is wrong. The files and functions named here were checked against `ideation/soyer-cooks` at `7a140c9`.
+
+`tests/wording.test.ts` fails if the README, a command, a hook description or a message in `src` says "orchestrator". Everything that people or sessions read says Soyer instead. Names inside the code, such as `src/orchestrator.ts`, the role tag and the CLI subcommand, keep the word, and so do these specs when they mean the code.
 
 Tested in tmux 3.6b on 2026-12-31: a long-running `#( )` command updated the status line in under a second with `status-interval` at 15, and was ended on detach; `list-clients` gives each client's pane and a `focused` flag; `#{pane_dead_time}` is set for a dead pane. Tested with Claude Code 2.1.358: approving a prompt fires no hook until the tool ends, and denying one or pressing Escape on a running command fires none at all, nor an idle notification within 72 seconds.
 
@@ -74,7 +76,7 @@ Only if the claude in `@soyer_cook` is still alive and the pane is in a tmux ses
 
 | What | Why |
 | --- | --- |
-| The orchestrator's own pane | The user talks to it, and it speaks for the plan |
+| The session that is Soyer: a pane with the role whose `@soyer_cook` is the pid in `@soyer_orchestrator`, or where that is empty | The user talks to it, and it speaks for the plan. Another claude that later runs in that pane is a hand-opened cook |
 | Cooks that another project's Soyer launched, in the same tmux session | They belong to that Soyer's count |
 | A pane that was closed | The user or Soyer closed it on purpose |
 | Claude sessions that have not registered | Unknown until their next prompt; `/soyer:status` already warns about them |
@@ -126,13 +128,13 @@ Only if the claude in `@soyer_cook` is still alive and the pane is in a tmux ses
 
 | File Path | Changes |
 | --- | --- |
-| `src/tmux.ts` | Fields `sessionId`, `need`, `since`, `seen`, `deadAt`; `changeState()` sets or clears `need` and `since`; `registerCook()` also clears the state of a hand-opened pane; `listClients()` |
+| `src/tmux.ts` | Fields `sessionId`, `need`, `since`, `seen`, `deadAt`; `changeState()` sets or clears `need` and `since`; `registerCook()` also clears `state`, `need` and `since`, but only in a pane without `@soyer_effort`, because a launched cook has its state before it registers; `listClients()` |
 | `src/checks.ts` | Export `SETTLE_LIMIT_S`, and `START_LIMIT_S` moved from `wait.ts` |
 | `src/settle.ts`, `src/lead.ts` | Pass the reason code to `endTurn()` |
 | `src/wait.ts` | `reportOverdue()` passes `overdue` and the original time |
 | `src/hooks/worker-state.ts` | Pass the reason code |
-| `src/orchestrator.ts` | Set up the board after `claim()`, and remove it from sessions that lost their orchestrator |
-| `src/hooks/session-start.ts` | Refresh the setup for an orchestrator, because a plugin update moves the folder |
+| `src/orchestrator.ts` | Set up the board at the end of every `takeOver()`, also when `claim()` was not needed, and remove this project's board from any other tmux session |
+| `src/hooks/session-start.ts` | Refresh the setup once `orchestratedRoot()` has returned a root, because a plugin update moves the folder |
 | `src/cli.ts` | The internal command `count` |
 | `hooks/hooks.json` | `hand.sh` on SessionStart, UserPromptSubmit, PreToolUse (AskUserQuestion), PostToolUse, PostToolUseFailure, PermissionRequest, Notification, Stop and StopFailure |
 | `tests/helpers/fixture.ts` | `attachClient()` |
@@ -195,7 +197,7 @@ interface StateChange {
 
 **Implementation steps**:
 
-1. Add the fields at the end of `FIELDS` and of the parser, in the same order.
+1. Add the fields after `follows`, at the end of `FIELDS` and of the parser, in the same order.
 2. Extend `changeState()` and pass codes from `worker-state.ts`, `settle.ts`, `lead.ts` and `wait.ts`. `check()` in `settle.ts` returns the code along with its text.
 
 **Feedback loop**:
@@ -223,7 +225,7 @@ export function counts(cooks: BoardCook[]): { needs: number; running: number };
 
 **Key decisions**:
 
-- Reuse `isLaunched`, `isLead`, `unique`, `isSettling` and `isOverdue`. Launched cooks belong by `root`, in any tmux session; hand-opened ones by tmux session.
+- Reuse `isLaunched`, `isLead`, `unique`, `isSettling` and `isOverdue`. Launched cooks belong by `root`, in any tmux session; hand-opened ones by tmux session. A resumed session may follow a project in another tmux session (`@soyer_follows`); that changes what it is told, not which count it is in.
 - A hand-opened cook is alive if `kill -0` on `@soyer_cook` succeeds. `ps` every second would be wasteful, and takeover still uses the strict check.
 - Hand-opened panes reuse `@soyer_state`. `paneState()` is called only for launched cooks, and the pane label in `layout.ts` shows a state only for a lead or a leg; keep both so.
 - `/soyer:status` keeps its own words and is not changed in this phase.
@@ -251,7 +253,7 @@ export function counts(cooks: BoardCook[]): { needs: number; running: number };
 **Key decisions**:
 
 - `hand.sh` exits at once if `SOYER_EFFORT` is set or outside tmux. For PostToolUse it first asks tmux whether the state is already `working`, so bun starts only when something changes.
-- `ownCook()` already leaves out subagents and nested claude processes. Also leave out a launched pane and the orchestrator.
+- `ownCook()` already leaves out subagents and nested claude processes. Also leave out a launched pane and the session that is Soyer, as the state table defines it. Share that test with `boardCooks()`.
 - The hook registers the claude itself if `cook.sh` has not done so yet, because hooks of one event run at the same time.
 - It prints nothing and always exits 0.
 
@@ -313,8 +315,8 @@ The segment is always this text, so Soyer can recognize it:
 - On a repeat, start again from the saved or the current global value. That adds nothing twice and picks up changes to the user's config.
 - If `status` is off, change nothing and return a warning that the count cannot be seen.
 - A problem here is a warning in the brief. It never makes a takeover fail.
-- Removal restores or unsets both status options and unsets the rest. It runs for the sessions of replaced orchestrators and for this pane's previous session, unless that is the session being set up.
-- When the orchestrator only exits, the board stays: the cooks go on, and that is when a count is needed most.
+- Removal restores or unsets both status options and unsets the rest. A takeover removes the board from every other tmux session whose `@soyer_board_root` is this project. Find them with `list-sessions`, not through the rivals: `endRole()` can take the role from a pane without a takeover, and its board would be left behind. The session being set up may hold another project's board, which is replaced in place, keeping the saved earlier `status-right`.
+- When Soyer only exits, or `endRole()` ends its role, the board stays: the cooks go on, and that is when a count is needed most.
 
 **Implementation steps**:
 
@@ -324,7 +326,7 @@ The segment is always this text, so Soyer can recognize it:
 **Feedback loop**:
 
 - **Playground**: `tests/board-setup.test.ts` with an attached client
-- **Experiment**: no own `status-right`; an own one; one that fills `status-right-length`; setup twice; takeover within the session and from another one; two Soyers on one server; `status off`
+- **Experiment**: no own `status-right`; an own one; one that fills `status-right-length`; setup twice; takeover within the session and from another one; takeover from another session after `endRole()`; another project taking over the same session; `/soyer:soyer` run twice in one session; two Soyers on one server; `status off`
 - **Check command**: `bun test ./tests/board-setup.test.ts`
 
 ## Testing Requirements
@@ -340,7 +342,7 @@ Write each test first and see it fail. Keep each file under 100 seconds, because
 
 ### Manual Testing
 
-- [ ] In the user's own tmux, run `/soyer:orchestrator` and see the count after the existing status line
+- [ ] In the user's own tmux, run `/soyer:soyer` and see the count after the existing status line
 - [ ] Deny a permission prompt in a cook, leave its window, and see the count go down
 
 ## Error Handling
@@ -375,9 +377,10 @@ bun test ./tests/board-states.test.ts
 bun test ./tests/board-hand-opened.test.ts
 bun test ./tests/board-count.test.ts
 bun test ./tests/board-setup.test.ts
+bun test ./tests/wording.test.ts
 bun run test
 ```
 
 ## Rollout Considerations
 
-Cooks that are already running get reasons from their next event. The count appears at the next `/soyer:orchestrator`, or when the orchestrator's session next starts. To go back, install the previous version and unset `status-right` and `status-right-length` in that tmux session.
+Cooks that are already running get reasons from their next event. The count appears at the next `/soyer:soyer`, or when the orchestrator's session next starts. To go back, install the previous version and unset `status-right` and `status-right-length` in that tmux session.

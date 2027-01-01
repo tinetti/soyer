@@ -9,6 +9,8 @@ The check that already runs when a cook stops saves its result under `.soyer/pro
 
 Working out the plan from saved results is a pure function in `src/plan.ts`. Refreshing is separate, in `src/progress.ts`. `deriveState()` stays as it is: start, launch, finish and `/soyer:status` still run the checks live, because they decide things and the board only shows them.
 
+`tests/wording.test.ts` fails if the README, a command, a hook description or a message in `src` says "orchestrator". Everything that people or sessions read says Soyer instead. Names inside the code, such as `src/orchestrator.ts`, the role tag and the CLI subcommand, keep the word, and so do these specs when they mean the code.
+
 ## Decisions Considered and Rejected
 
 _Carried from the contract; consult before making gap decisions._
@@ -233,6 +235,7 @@ bun run lint
 bun run format:check
 bun test ./tests/progress.test.ts
 bun test ./tests/board-plan.test.ts
+bun test ./tests/wording.test.ts
 bun run test
 ```
 

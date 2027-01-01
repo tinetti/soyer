@@ -9,6 +9,8 @@ Prefix then S opens a tmux popup that runs `soyer board`. It is a small full-scr
 
 Drawing is a pure function from data, size and cursor to lines of text, so most of it is tested without a terminal. The list comes from `boardCooks()` and `cookStatus()` of phase 1. This phase decides nothing about what needs the user.
 
+`tests/wording.test.ts` fails if the README, a command, a hook description or a message in `src` says "orchestrator". Everything that people or sessions read says Soyer instead. Names inside the code, such as `src/orchestrator.ts`, the role tag and the CLI subcommand, keep the word, and so do these specs when they mean the code.
+
 Tested in tmux 3.6b on 2026-12-31: a popup refreshes while open; `switch-client -c <client> -t <pane>` from inside it reaches any pane of any session and the popup closes; `display-popup` does not expand `#{client_name}` itself, so `run-shell` has to; with `-E`, Escape goes to the program; a key bound through `if-shell` on a session option opens a popup in that session and shows a message in another.
 
 ## Decisions Considered and Rejected
@@ -134,7 +136,7 @@ export function renderBoard(
 ```
 bind-key -T prefix S if-shell -F '#{@soyer_board_root}' \
   { run-shell -b "tmux display-popup -c '#{client_name}' -E -w 80% -h 80% \"#{@soyer_board_command} board '#{client_name}' '#{session_id}'\"" } \
-  { display-message "Soyer: this tmux session has no orchestrator" }
+  { display-message "Soyer is not running in this tmux session" }
 ```
 
 **Key decisions**:
@@ -190,9 +192,10 @@ bun run lint
 bun run format:check
 bun test ./tests/board-popup.test.ts
 bun test ./tests/board-setup.test.ts
+bun test ./tests/wording.test.ts
 bun run test
 ```
 
 ## Rollout Considerations
 
-The key is bound at the next `/soyer:orchestrator` or session start. To remove it, run `tmux unbind-key S`. The user tries the count and the popup with real sessions after this phase.
+The key is bound at the next `/soyer:soyer` or session start. To remove it, run `tmux unbind-key S`. The user tries the count and the popup with real sessions after this phase.
