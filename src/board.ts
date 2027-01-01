@@ -39,7 +39,8 @@ export interface CookStatus {
 const running = (text: string): CookStatus => ({ kind: "running", text });
 const quiet = (text: string): CookStatus => ({ kind: "quiet", text });
 
-const seenKey = ({ code, since }: Pick<Need, "code" | "since">) => `${code}:${since}`;
+/** What a pane's `seen` tag holds once the user has visited it for this need. */
+export const seenKey = ({ code, since }: Pick<Need, "code" | "since">) => `${code}:${since}`;
 
 function needs(pane: Pane, code: string, since: number): CookStatus {
   const text = Object.hasOwn(REASONS, code) ? REASONS[code as NeedCode] : "needs attention";

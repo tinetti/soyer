@@ -105,6 +105,8 @@ export interface Client {
   /** The bottom line, where tmux draws its status line. */
   statusLine(): string;
   keys(...keys: string[]): void;
+  /** Changes the size of its terminal. */
+  resize(width: number, height: number): void;
   close(): void;
 }
 
@@ -553,6 +555,10 @@ export function createFixture(name = "demo"): Fixture {
         // must() drops empty lines at the end, and the status line is never empty.
         statusLine: () => screen().split("\n").at(-1)!,
         keys: (...keys) => void outside("send-keys", "-t", terminal, ...keys),
+        resize: (columns, rows) =>
+          void outside(
+            ...["resize-window", "-t", terminal, "-x", String(columns), "-y", String(rows)],
+          ),
         close() {
           fixture.tmux("detach-client", "-t", client);
           settled(false);

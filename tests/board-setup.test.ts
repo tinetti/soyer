@@ -1,5 +1,5 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import { symlinkSync } from "node:fs";
+import { symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { removeBoard, setUpBoard } from "../src/board-setup.ts";
 import { quote } from "../src/render.ts";
@@ -191,4 +191,106 @@ test("the plugin's path may hold what tmux or a shell would expand", async () =>
   set(fx, "@soyer_board_command", command);
   const client = fx.attachClient();
   await shows(client, COUNT);
+});
+
+const prefixKeys = (fx: Fixture) =>
+  fx.tmux("list-keys", "-T", "prefix").split("\n").sort().filter(Boolean);
+const keyS = (fx: Fixture) =>
+  prefixKeys(fx).filter((line) => /^bind-key +-T prefix +S /.test(line));
+const showsOnScreen = (client: Client, text: string) =>
+  until(`the screen shows ${text}`, () => client.screen().includes(text), 5000);
+
+test("a takeover binds prefix S and no other key, and only once", async () => {
+  const fx = createFixture();
+  const before = prefixKeys(fx);
+  const soyer = await openOrchestrator(fx);
+  expect(soyer.stdout).not.toContain("prefix S");
+  const bound = prefixKeys(fx);
+  expect(bound.filter((line) => !before.includes(line))).toEqual(keyS(fx));
+  expect(keyS(fx)).toHaveLength(1);
+  const again = fx.cli(["orchestrator"], { pane: soyer.pane });
+  expect(again.stdout).not.toContain("prefix S");
+  expect(prefixKeys(fx)).toEqual(bound);
+});
+
+test("a key that the user has bound stays theirs, and Soyer says how to use another", async () => {
+  const fx = createFixture();
+  fx.tmux("bind-key", "-T", "prefix", "S", "display-message mine");
+  const before = prefixKeys(fx);
+  const soyer = await openOrchestrator(fx);
+  expect(soyer.stdout).toContain("prefix S");
+  expect(soyer.stdout).toContain("tmux bind-key -T prefix B ");
+  expect(prefixKeys(fx)).toEqual(before);
+  const client = fx.attachClient();
+  await shows(client, COUNT);
+
+  // The command from the warning, as a user would paste it.
+  const line = soyer.stdout.split("\n").find((text) => text.includes("tmux bind-key"))!;
+  const command = line.slice(line.indexOf("tmux bind-key"));
+  const run = fx.exec(["sh", "-c", command]);
+  expect(run).toMatchObject({ code: 0, stderr: "" });
+  const bound = prefixKeys(fx);
+  // The same in a config file.
+  fx.tmux("unbind-key", "B");
+  const config = join(fx.root, "tmux.conf");
+  writeFileSync(config, `${command.slice("tmux ".length)}\n`);
+  fx.tmux("source-file", config);
+  expect(prefixKeys(fx)).toEqual(bound);
+  client.keys("C-b", "B");
+  await showsOnScreen(client, "Soyer: demo");
+  client.keys("q");
+  const again = fx.cli(["orchestrator"], { pane: soyer.pane });
+  expect(again.stdout).not.toContain("prefix S");
+});
+
+test("the key stays when a board is removed, and then only says that Soyer is not here", async () => {
+  const fx = createFixture();
+  const soyer = await openOrchestrator(fx);
+  const bound = keyS(fx);
+  await removeBoard(fx.tmux("display-message", "-p", "-t", soyer.pane, "#{session_id}"));
+  expect(keyS(fx)).toEqual(bound);
+  const client = fx.attachClient();
+  client.keys("C-b", "S");
+  await shows(client, "Soyer is not running in this tmux session");
+  expect(client.screen()).not.toContain("Soyer: demo");
+});
+
+test("one key opens the popup of whichever Soyer is in the session", async () => {
+  const fx = createFixture();
+  const other = fx.addRepo("other");
+  await openOrchestrator(fx);
+  const bound = keyS(fx);
+  fx.newSession("two");
+  const { stdout } = await openOrchestrator(fx, { cwd: other, session: "two" });
+  expect(stdout).not.toContain("prefix S");
+  expect(keyS(fx)).toEqual(bound);
+  const clients = [fx.attachClient(), fx.attachClient({ session: "two" })] as const;
+  for (const client of clients) client.keys("C-b", "S");
+  await showsOnScreen(clients[0], "Soyer: demo");
+  await showsOnScreen(clients[1], "Soyer: other");
+});
+
+test("the popup opens from a path that tmux or a shell would expand", async () => {
+  const fx = createFixture();
+  await openOrchestrator(fx);
+  const odd = join(fx.root, "a b%H#{session_name}#S'$HOME\"`x");
+  symlinkSync(PLUGIN_ROOT, odd);
+  const command = [process.execPath, join(odd, "src", "cli.ts")].map(quote).join(" ");
+  set(fx, "@soyer_board_command", command);
+  const client = fx.attachClient();
+  client.keys("C-b", "S");
+  await showsOnScreen(client, "Soyer: demo");
+});
+
+test("a popup that cannot start says why, and leaves the pane as it was", async () => {
+  const fx = createFixture();
+  await openOrchestrator(fx);
+  set(fx, "@soyer_board_command", "/gone/bun /gone/cli.ts");
+  const client = fx.attachClient();
+  client.keys("C-b", "S");
+  await showsOnScreen(client, "/gone/bun");
+  client.keys("Escape");
+  await until("the popup has closed", () => !client.screen().includes("/gone/bun"), 5000);
+  await Bun.sleep(300);
+  expect(client.screen()).not.toContain("display-popup");
 });

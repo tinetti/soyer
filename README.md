@@ -146,8 +146,43 @@ You see it from every window of that tmux session, and it is up to date within 5
 
 - **A visit clears it.** Once you have looked at a cook's pane, it no longer counts, whether or not you answered. It counts again when it needs you for something new. A cook that stops while you are looking at it never counts.
 - Claude Code tells nobody when you approve or deny a prompt, or interrupt with Esc. So an approved command is not in the running count until it ends, and an interrupted session stays in it until its next prompt.
-- Your tmux config file and other tmux sessions are not changed. If another tmux session takes over, this one gets its status line back. When Soyer only exits, the count stays, because the cooks go on.
+- Your tmux config file is not changed, nor the status line of other tmux sessions. If another tmux session takes over, this one gets its status line back. When Soyer only exits, the count stays, because the cooks go on.
 - If it says `Soyer: count stopped`, for example after an update, run `/clear` in Soyer's pane or `/soyer:soyer` again.
+
+## The list of cooks
+
+Press your tmux prefix and then `S`, in any window of Soyer's tmux session, to see who needs you and go there:
+
+```
+Soyer: my-app                     2 need you · 1 running
+
+NEEDS YOU
+> ! feat-login / 3 build   asked a question        4m
+  ! window editor          stopped                 1m
+  · fix-cache / 2 tests    check failed · seen    12m
+
+COOKS
+    feat-export / lead     waiting for its legs
+    feat-export / 1 plan   working
+
+OPENED BY HAND
+    window notes           open
+
+Enter go to pane   Esc close
+```
+
+It lists the same cooks as the count, and is up to date within a second or two. The cook that has waited longest comes first, so prefix, `S`, Enter takes you to it. One that you have visited stays listed as `seen`.
+
+| Key                   | What it does                                           |
+| --------------------- | ------------------------------------------------------ |
+| Up, Down, `k`, `j`    | Move to another cook                                   |
+| Enter                 | Go to its pane, also in another window or tmux session |
+| Escape, `q`, `Ctrl-C` | Close the list                                         |
+
+- **The key belongs to your whole tmux server.** It works in the tmux session of every Soyer. In the others it only says that Soyer is not running there.
+- If you use prefix `S` for something else, Soyer leaves it alone, and tells you the command that binds another key.
+- The key stays when Soyer exits or moves. To remove it, run `tmux unbind-key S`. Soyer binds it again when it next starts.
+- With tmux's status line off, there is no count, and the list does not open either.
 
 ## Approvals
 

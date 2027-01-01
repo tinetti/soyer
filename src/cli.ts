@@ -7,6 +7,7 @@ import { launch, start } from "./launch.ts";
 import { ledByCaller, refuseLead, settleLead } from "./lead.ts";
 import { organize } from "./organize.ts";
 import { takeOver } from "./orchestrator.ts";
+import { popup } from "./popup.ts";
 import { renderStatus } from "./render.ts";
 import { settle } from "./settle.ts";
 import { deriveState } from "./state.ts";
@@ -75,6 +76,7 @@ const internal: typeof commands = {
   "settle-lead": (root = "", effort = "", pane = "", attempt = "", turn = "") =>
     settleLead({ root, effort, pane, attempt, turn }),
   count: (session = "") => count(session, (line) => Bun.write(Bun.stdout, `${line}\n`)),
+  board: (client = "", session = "") => popup(client, session),
 };
 
 const name = process.argv[2] ?? "";

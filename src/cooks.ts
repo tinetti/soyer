@@ -186,8 +186,10 @@ const launchedCook = (pane: Pane): LaunchedCook => ({
   state: paneState(pane),
 });
 
+type Place = Pick<LaunchedCook, "effort" | "lead" | "number">;
+
 /** By effort, with the lead first and then the newest leg. */
-const byPlace = (a: LaunchedCook, b: LaunchedCook) =>
+export const byPlace = (a: Place, b: Place) =>
   a.effort.localeCompare(b.effort) ||
   Number(b.lead) - Number(a.lead) ||
   Number(b.number) - Number(a.number);
