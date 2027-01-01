@@ -1,8 +1,9 @@
 import { locate, parseJson, update } from "./contract.ts";
+import { cookTree } from "./cooks.ts";
 import { readEvents } from "./events.ts";
 import { finish } from "./finish.ts";
 import { launch, start } from "./launch.ts";
-import { promote } from "./promote.ts";
+import { takeOver } from "./orchestrator.ts";
 import { renderStatus } from "./render.ts";
 import { settle } from "./settle.ts";
 import { deriveState } from "./state.ts";
@@ -26,7 +27,7 @@ const onEffort =
   };
 
 const commands: Record<string, (...args: string[]) => Promise<string | void>> = {
-  promote: () => promote(process.cwd(), CHECK_BUDGET_MS),
+  orchestrator: () => takeOver(process.cwd(), CHECK_BUDGET_MS),
   async apply() {
     const { path } = await place();
     const changed = await update(path, parseJson(await Bun.stdin.text()));
@@ -34,8 +35,11 @@ const commands: Record<string, (...args: string[]) => Promise<string | void>> = 
   },
   async status() {
     const { root } = await place();
-    const view = await deriveState(root, { checkBudgetMs: CHECK_BUDGET_MS });
-    return renderStatus(view, readEvents(root));
+    const [view, cooks] = await Promise.all([
+      deriveState(root, { checkBudgetMs: CHECK_BUDGET_MS }),
+      cookTree(root),
+    ]);
+    return renderStatus(view, readEvents(root), cooks);
   },
   start: onEffort("start", (root, id) => start(root, id, CHECK_BUDGET_MS)),
   launch: onEffort("launch", (root, id) => launch(root, id, CHECK_BUDGET_MS)),

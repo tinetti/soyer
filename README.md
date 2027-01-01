@@ -1,14 +1,41 @@
 # Soyer
 
-A Claude Code plugin that turns one session into the orchestrator of a tmux session. The orchestrator holds the plan for a project, launches workers for it, and always knows where each piece of work stands, even after `/clear`.
+A Claude Code plugin that turns one session into the orchestrator of a tmux session. The orchestrator holds the plan for a project, launches cooks for it, and always knows where each piece of work stands, even after `/clear`.
 
-Soyer launches a worker only after you approve it. When a worker stops, Soyer checks its work and tells the orchestrator within 30 seconds.
+Soyer launches a cook only after you approve it. When a cook stops, Soyer checks its work and tells the orchestrator within 30 seconds.
 
 ## How it works
 
 - A plan has **efforts**, one per branch. Each effort has **legs**, done in order.
 - Each leg has a **check**: a shell command, run in the effort's worktree, that exits 0 once the leg is done. The current leg is the first one whose check does not pass.
 - The plan is stored in `.soyer/contract.json` in the main checkout, and git ignores it. Progress is never stored. It is worked out each time from git, GitHub, tmux and the checks, so it stays right when you merge a PR or close a pane yourself.
+
+## Cooks
+
+Every Claude session under the orchestrator is a **cook**. Some are launched by Soyer to do one leg of an effort. Any other Claude session in the orchestrator's tmux session, which you opened by hand, is a cook too. `/soyer:status` shows them as a tree:
+
+```
+Cooks:
+- Soyer: pane %1 (this project's orchestrator)
+  - feat-login
+    - leg 3, build: pane %7, working
+    - leg 2, plan: pane %5, idle
+  - opened by hand: pane %9 in window notes, open
+```
+
+Each cook is told which pane the orchestrator is in and where the cook itself belongs: when its session starts, and after `/clear` or compaction. If the orchestrator changes, cooks hear it at their next prompt, or after their next tool call if they are busy, once per change. Subagents, and a `claude` that runs inside a cook, are not cooks.
+
+A session that started before Soyer was installed or updated becomes a cook at its next prompt. Until then, status counts it in a warning.
+
+## Taking over
+
+A tmux session has one orchestrator, and so does a project. `/soyer:orchestrator` makes the session you type it in the orchestrator and replaces whichever is in the way, within 10 seconds:
+
+- The old orchestrator's Claude session exits, even if it is busy. Its pane stays open, and `claude --resume` in the project's folder brings its conversation back, as a cook.
+- Its background wait ends. News that it had not reported yet goes to the new orchestrator.
+- Cooks that Soyer launched stay with their project. If the takeover leaves another project's cooks without an orchestrator, Soyer warns you.
+
+Soyer only stops a Claude session that it is sure about. If the old one has not registered, several run side by side in its pane, or it does not exit, the command fails, names the pane and says what to do. A cook that Soyer launched cannot become the orchestrator.
 
 ## Launching
 
@@ -17,19 +44,19 @@ The orchestrator proposes each step, and runs one of these when you agree:
 | Action            | What it does                                                                                                                                         |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `start <effort>`  | Creates a worktree in `.worktrees/`, on a new branch from the remote's default branch, opens a tmux window for the effort and launches its first leg |
-| `launch <effort>` | Launches the current leg, or relaunches it in the same pane if its worker exited                                                                     |
+| `launch <effort>` | Launches the current leg, or relaunches it in the same pane if its cook exited                                                                       |
 | `finish <effort>` | Removes the worktree and closes Soyer's panes. The branch is kept                                                                                    |
 
-- The newest worker is large on the left, and earlier legs stack on the right until the effort is finished. Close them yourself whenever you like. Soyer never closes a pane it did not create, and never moves your focus.
-- Workers are named `<effort>/<number>-<leg>`, such as `feat-login/3-build`, with `.2` and so on for relaunches.
-- If a worker stays at `starting`, look at its pane. Claude Code may be asking whether you trust the new folder.
+- The newest cook is large on the left, and earlier legs stack on the right until the effort is finished. Close them yourself whenever you like. Soyer never closes a pane it did not create, and never moves your focus.
+- Launched cooks are named `<effort>/<number>-<leg>`, such as `feat-login/3-build`, with `.2` and so on for relaunches.
+- If a cook stays at `starting`, look at its pane. Claude Code may be asking whether you trust the new folder.
 - `start` warns when the effort plans to touch the same files as an unfinished one.
 - `finish` stops if there are uncommitted changes or untracked files. Files that git ignores, such as `.env.local`, are deleted with the worktree.
-- `finish` also stops while a worker is still open, unless its leg is done.
+- `finish` also stops while a cook is still open, unless its leg is done.
 
-## Watching workers
+## Watching cooks
 
-The border of each worker's pane says how it is doing:
+The border of each launched cook's pane says how it is doing:
 
 | Label                                 | Meaning                                                                                        |
 | ------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -39,9 +66,9 @@ The border of each worker's pane says how it is doing:
 | `✓ leg 3 build · done, safe to close` | Its check passed and it is idle. Closing the pane loses nothing but the conversation on screen |
 | `✗ leg 3 build · exited`              | Its session ended before the leg was done. The pane stays, so that you can read what happened  |
 
-If you type into a worker that is done, its label goes back to `working` at once.
+If you type into a cook that is done, its label goes back to `working` at once.
 
-When a worker stops, Soyer runs its leg's check, for up to 10 minutes. The orchestrator keeps `soyer wait` running in the background. It exits, which wakes the orchestrator, when a worker:
+When a launched cook stops, Soyer runs its leg's check, for up to 10 minutes. The orchestrator keeps `soyer wait` running in the background. It exits, which wakes the orchestrator, when a cook:
 
 - finishes its leg, or stops without passing the check
 - asks a question or for a permission
@@ -52,7 +79,7 @@ When a worker stops, Soyer runs its leg's check, for up to 10 minutes. The orche
 The orchestrator then tells you what happened, proposes the next step and starts another wait. Nothing is lost while no wait is running: the news is kept in `.soyer/events/`, and the next wait or status shows it.
 
 - If Claude Code asks before each wait, allow the command it shows, but only when it ends in `wait`. Launches still ask.
-- If you interrupt a worker with Esc, Claude Code tells nobody, so its label does not change until its next prompt.
+- If you interrupt a cook with Esc, Claude Code tells nobody, so its label does not change until its next prompt.
 
 ## Approvals
 
@@ -80,16 +107,16 @@ In Claude Code:
 /plugin install soyer@soyer
 ```
 
-Install it for your user, not for one project, so that it is also active in the worktrees where workers run.
+Install it for your user, not for one project, so that it is also active in the worktrees where cooks run.
 
 ## Commands
 
-| Command          | What it does                                                                                                      |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `/soyer:promote` | Makes this session the orchestrator, names its tmux window `soyer`, and turns the conversation so far into a plan |
-| `/soyer:status`  | Shows every effort, its current leg, the next step, past decisions and warnings                                   |
+| Command               | What it does                                                                                                                            |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `/soyer:orchestrator` | Makes this session the orchestrator in place of any other, names its tmux window `soyer`, and turns the conversation so far into a plan |
+| `/soyer:status`       | Shows every effort, its current leg, the next step, past decisions, all cooks and warnings                                              |
 
-Run them inside tmux, in a git repo. A project has one orchestrator at a time. After `/clear` or a resume, the orchestrator is briefed again automatically.
+Run them inside tmux, in a git repo. After `/clear` or a resume, the orchestrator is briefed again automatically.
 
 ## Safety
 

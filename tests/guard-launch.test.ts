@@ -77,7 +77,7 @@ test("finish says that ignored files go too", () => {
 
 test("commands that only read or plan are left alone", () => {
   const fx = project();
-  for (const action of ["status", "promote", "apply", "status # start feat-a"])
+  for (const action of ["status", "orchestrator", "apply", "status # start feat-a"])
     expect(decide(fx, `${COMMAND} ${action}`)).toBeNull();
   const change = JSON.stringify({ goal: "then gh pr merge 3; and start x" }, null, 2);
   expect(decide(fx, `${COMMAND} apply <<'EOF'\n${change}\ngh pr merge 3\nEOF`)).toBeNull();

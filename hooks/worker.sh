@@ -8,7 +8,7 @@ case $1 in
     [ "$(tmux display-message -p -t "$TMUX_PANE" '#{@soyer_state}#{@soyer_settling}')" = working ] && exit 0
     ;;
 esac
-command -v bun >/dev/null 2>&1 || { echo "soyer: bun is not installed, so Soyer cannot follow this worker" >&2; exit 0; }
+command -v bun >/dev/null 2>&1 || { echo "soyer: bun is not installed, so Soyer cannot follow this cook" >&2; exit 0; }
 # Bun reads bunfig.toml and .env from the current folder, so never start it in the user's project.
 cd "$(dirname "$0")/.." || exit 0
 bun src/hooks/worker-state.ts "$1" >/dev/null

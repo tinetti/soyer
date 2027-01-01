@@ -1,0 +1,153 @@
+import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  alive,
+  closeAll,
+  createFixture,
+  type Fixture,
+  openOrchestrator,
+  orchestrators,
+  TEST_TIMEOUT,
+  until,
+} from "./helpers/fixture.ts";
+
+setDefaultTimeout(TEST_TIMEOUT);
+afterEach(closeAll);
+
+/** Everything that a refused takeover must leave as it was. */
+const snapshot = (fx: Fixture) => [
+  fx.tmux(
+    ...["list-panes", "-a", "-F"],
+    "#{pane_id} #{pane_pid} #{pane_dead} #{automatic-rename} #{remain-on-exit} " +
+      "#{@soyer_role} #{@soyer_root} #{@soyer_cook} #{@soyer_told} #{@soyer_told_who} #{@soyer_news}",
+  ),
+  existsSync(fx.contractPath),
+  existsSync(join(fx.repo, ".soyer", "wait.pid")),
+];
+
+/** Tries to take over the project in `cwd` and expects a refusal that changes nothing. */
+function refused(fx: Fixture, pane: string, cwd = fx.repo): string {
+  const before = snapshot(fx);
+  const result = fx.cli(["orchestrator"], { pane, cwd });
+  expect(result).toMatchObject({ code: 1, stdout: "" });
+  expect(snapshot(fx)).toEqual(before);
+  return result.stderr;
+}
+
+test("refuses when the claude in the way never registered, until it does", async () => {
+  const fx = createFixture();
+  const old = await fx.openCook();
+  fx.tag(old.pane, { role: "orchestrator", root: fx.repo });
+  const own = await fx.openCook();
+  const message = refused(fx, own.pane);
+  expect(message).toContain(`Send one prompt in pane ${old.pane}`);
+  expect(alive(old.pid)).toBe(true);
+  // What the message asks for does help.
+  await fx.fire(old.pane, "UserPromptSubmit", { prompt: "hi" });
+  expect(fx.cli(["orchestrator"], { pane: own.pane }).code).toBe(0);
+  expect(alive(old.pid)).toBe(false);
+});
+
+test("refuses when another claude than the registered one runs there, until it registers", async () => {
+  const fx = createFixture();
+  const old = await openOrchestrator(fx, { shell: true });
+  await fx.order(old.pane, "exit 0");
+  await until("the old claude has exited", () => !alive(old.pid));
+  const later = await fx.openCook({ pane: old.pane });
+  writeFileSync(join(fx.repo, ".soyer", "wait.pid"), "1\n");
+  const own = await fx.openCook();
+  expect(refused(fx, own.pane)).toContain(`Send one prompt in pane ${old.pane}`);
+  expect(alive(later.pid)).toBe(true);
+  await fx.fire(old.pane, "UserPromptSubmit", { prompt: "hi" });
+  expect(fx.cli(["orchestrator"], { pane: own.pane }).code).toBe(0);
+  expect(alive(later.pid)).toBe(false);
+});
+
+test("refuses when two claudes run side by side there", async () => {
+  const fx = createFixture();
+  const pane = fx.newWindow("both");
+  fx.tmux("send-keys", "-t", pane, `STUB_NAME=beside ${fx.root}/bin/claude beside &`, "Enter");
+  const old = await fx.openCook({ pane });
+  await fx.fire(pane, "UserPromptSubmit", { prompt: "hi" });
+  expect(fx.option(pane, "@soyer_cook")).toBe(String(old.pid));
+  fx.tag(pane, { role: "orchestrator", root: fx.repo });
+  const own = await fx.openCook();
+  const message = refused(fx, own.pane);
+  expect(message).toContain("side by side");
+  expect(message).toContain(pane);
+  expect(alive(old.pid)).toBe(true);
+});
+
+test("one doubtful orchestrator protects the other one too", async () => {
+  const fx = createFixture();
+  fx.newSession("two");
+  const other = fx.addRepo("other");
+  const known = await openOrchestrator(fx, { cwd: other });
+  const unknown = await fx.openCook({ session: "two" });
+  fx.tag(unknown.pane, { role: "orchestrator", root: fx.repo });
+  const own = await fx.openCook();
+  refused(fx, own.pane);
+  expect([alive(known.pid), alive(unknown.pid)]).toEqual([true, true]);
+});
+
+test("a claude inside the orchestrator's does not get in the way", async () => {
+  const fx = createFixture();
+  const old = await openOrchestrator(fx);
+  await fx.nest(old.pane, "inner");
+  const own = await openOrchestrator(fx);
+  expect(alive(old.pid)).toBe(false);
+  expect(orchestrators(fx)).toEqual([`${own.pane} ${fx.repo}`]);
+});
+
+test("one that does not exit keeps the role, and the next try needs only that one", async () => {
+  const fx = createFixture();
+  const other = fx.addRepo("other");
+  fx.newSession("two");
+  const stubborn = await openOrchestrator(fx, { session: "two" });
+  const willing = await openOrchestrator(fx, { cwd: other });
+  await fx.order(stubborn.pane, `trap '' TERM; touch '${join(fx.root, "trapped")}'`);
+  await until("SIGTERM is ignored", () => existsSync(join(fx.root, "trapped")));
+  const own = await fx.openCook();
+  const from = Date.now();
+  const failed = fx.cli(["orchestrator"], { pane: own.pane });
+  expect(Date.now() - from).toBeLessThan(12_000);
+  expect(failed).toMatchObject({ code: 1, stdout: "" });
+  expect(failed.stderr).toContain(`the orchestrator in pane ${stubborn.pane} `);
+  expect(failed.stderr).toContain("did not exit");
+  expect(failed.stderr).toContain(`The one in pane ${willing.pane} `);
+  expect([alive(stubborn.pid), alive(willing.pid)]).toEqual([true, false]);
+  expect(orchestrators(fx)).toContain(`${stubborn.pane} ${fx.repo}`);
+  expect(orchestrators(fx).join()).not.toContain(`${own.pane} `);
+  await fx.order(stubborn.pane, "trap - TERM");
+  await Bun.sleep(300);
+  expect(fx.cli(["orchestrator"], { pane: own.pane }).code).toBe(0);
+  expect(orchestrators(fx)).toEqual([`${own.pane} ${fx.repo}`]);
+});
+
+test("fails when somebody else takes the role while the old one is exiting", async () => {
+  const fx = createFixture();
+  const old = await openOrchestrator(fx);
+  await fx.order(old.pane, `trap '' TERM; touch '${join(fx.root, "trapped")}'`);
+  await until("SIGTERM is ignored", () => existsSync(join(fx.root, "trapped")));
+  const own = await fx.openCook();
+  const takeover = fx.background(["orchestrator"], { pane: own.pane });
+  await until("the takeover is waiting", () => fx.option(old.pane, "remain-on-exit") === "on");
+  const winner = fx.newWindow("winner");
+  fx.tag(winner, { role: "orchestrator", root: fx.repo });
+  await fx.order(old.pane, "exit 0");
+  const { code, stderr } = await takeover.done;
+  expect(code).toBe(1);
+  expect(stderr).toContain(`pane ${winner} `);
+  expect(stderr).toContain("at the same moment");
+  expect(orchestrators(fx).join()).not.toContain(`${own.pane} `);
+});
+
+test("without a list of processes it refuses rather than guesses", async () => {
+  const fx = createFixture();
+  const old = await openOrchestrator(fx);
+  const own = await fx.openCook();
+  writeFileSync(join(fx.root, "bin", "ps"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  expect(refused(fx, own.pane)).toContain("ps");
+  expect(alive(old.pid)).toBe(true);
+});

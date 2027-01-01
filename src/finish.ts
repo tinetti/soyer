@@ -12,7 +12,7 @@ export async function finish(root: string, id: string): Promise<string> {
   const busy = panes.find((pane) => !pane.dead && pane.state !== "done");
   if (busy)
     throw new Error(
-      `the worker on ${busy.leg} in pane ${busy.id} is ${busy.state || "starting"}. ` +
+      `the cook on ${busy.leg} in pane ${busy.id} is ${busy.state || "starting"}. ` +
         `Let it finish, or close it first`,
     );
   if (worktree?.path === root)

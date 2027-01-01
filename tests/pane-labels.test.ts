@@ -12,7 +12,7 @@ async function launched(check?: string) {
   const legs = [leg("plan", "true"), leg("tests", "true"), leg("build", check)];
   fx.writeContract({ efforts: [effort("feat/a", legs)] });
   fx.addWorktree(effort("feat/a"));
-  fx.cli(["promote"]);
+  fx.cli(["orchestrator"]);
   expect(fx.cli(["launch", "feat-a"])).toMatchObject({ code: 0, stderr: "" });
   const { pane, cwd } = (await fx.workers(1))[0]!;
   const format = fx.tmux("show-options", "-w", "-v", "-t", pane, "pane-border-format");

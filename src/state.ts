@@ -137,10 +137,14 @@ async function deriveEffort(
 
 function paneView(panes: Pane[]): LegView["pane"] {
   const pane = panes.find((candidate) => !candidate.dead) ?? panes[0];
-  if (!pane) return undefined;
-  if (pane.dead) return { id: pane.id, state: "exited" };
-  if (isOverdue(pane)) return { id: pane.id, state: "attention" };
-  return { id: pane.id, state: PANE_STATES.find((state) => state === pane.state) ?? "starting" };
+  return pane && { id: pane.id, state: paneState(pane) };
+}
+
+/** How the cook that Soyer launched in a pane is doing. */
+export function paneState(pane: Pane): PaneState {
+  if (pane.dead) return "exited";
+  if (isOverdue(pane)) return "attention";
+  return PANE_STATES.find((state) => state === pane.state) ?? "starting";
 }
 
 /** The first leg after the current one that still has a live worker. */
@@ -159,5 +163,5 @@ function laterWorkers(effort: Effort, current: LegView, legs: LegView[]): string
     "not-run": `leg ${current.number} is being worked on`,
     pass: "",
   }[current.result];
-  return [`${effort.id}: ${problem}, but leg ${later.number} has a live worker`];
+  return [`${effort.id}: ${problem}, but leg ${later.number} has a live cook`];
 }

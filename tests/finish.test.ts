@@ -10,7 +10,7 @@ afterEach(closeAll);
 async function running() {
   const fx = createFixture();
   fx.writeContract({ efforts: [effort("feat/a")] });
-  fx.cli(["promote"]);
+  fx.cli(["orchestrator"]);
   fx.cli(["start", "feat-a"]);
   const { cwd: worktree } = (await fx.workers(1))[0]!;
   writeFileSync(join(worktree, "plan.done"), "");

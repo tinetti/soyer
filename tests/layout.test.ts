@@ -19,7 +19,7 @@ async function launched(count: number) {
       ),
     ],
   });
-  fx.cli(["promote"]);
+  fx.cli(["orchestrator"]);
   const panes: string[] = [];
   const worktree = join(fx.repo, ".worktrees", "feat-a");
   const next = async () => {

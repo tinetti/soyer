@@ -1,0 +1,237 @@
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { load, locate, refuseTracked, save } from "./contract.ts";
+import { cookTree, isLaunched, panesIn, sessionsOf, unique } from "./cooks.ts";
+import { readEvents } from "./events.ts";
+import { checkPrereqs } from "./prereqs.ts";
+import { claudesIn, isClaude, processes, type ProcessTable } from "./processes.ts";
+import { orchestratorTitle, renderRebrief } from "./render.ts";
+import { deriveState } from "./state.ts";
+import {
+  isOrchestrator,
+  listPanes,
+  ownPane,
+  type Pane,
+  tagCommands,
+  tmux,
+  tmuxAll,
+} from "./tmux.ts";
+import { isWaiting, releaseWait } from "./wait.ts";
+
+/** Claude Code exits about a second after SIGTERM. The whole takeover may take 10 seconds. */
+const EXIT_LIMIT_MS = 8000;
+const WINDOW = "soyer";
+
+/** An orchestrator that has to go, and its claude if that still runs. */
+interface Rival {
+  pane: Pane;
+  pid: number | null;
+}
+
+/** Makes this pane the only orchestrator of its project and tmux session. Returns the brief. */
+export async function takeOver(cwd: string, checkBudgetMs: number): Promise<string> {
+  const id = ownPane();
+  const before = await listPanes();
+  refuseLaunched(before, id);
+  if (!id) throw new Error("not inside tmux. Start Claude Code in a tmux session and try again");
+  const { missing, warnings } = await checkPrereqs();
+  if (missing.length > 0) throw new Error(`not installed: ${missing.join(", ")}`);
+  const place = await locate(cwd);
+  if (!place) throw new Error(`${cwd} is not in a git repo`);
+  const { root, path } = place;
+
+  const panes = await listPanes();
+  const own = panes.find((pane) => pane.id === id);
+  if (!own)
+    throw new Error(`tmux has no pane ${id}, so this session cannot become the orchestrator`);
+  const held = own.role === "orchestrator" ? own.root : "";
+  const inTheWay = findRivals(panes, id, root);
+  const rivals = inTheWay.length > 0 ? examine(inTheWay, await processes()) : [];
+
+  await refuseTracked(root);
+  if (existsSync(path)) await load(path);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(join(dirname(path), ".gitignore"), "*\n");
+  if (!existsSync(path))
+    save(path, { version: 1, project: basename(root), goal: "", efforts: [], decisions: [] });
+
+  if (held !== root || rivals.length > 0) {
+    const projects = new Set(rivals.map(({ pane }) => pane.root));
+    // Its own wait for this project can still wake this session.
+    if (held !== root) projects.add(held).add(root);
+    projects.delete("");
+    for (const project of projects) releaseWait(project);
+    await stop(rivals);
+    await claim(id, root, rivals);
+    projects.delete(root);
+    warnings.push(...(await abandoned(projects, held)));
+  }
+  await nameWindows(own, rivals);
+
+  const [view, cooks] = await Promise.all([deriveState(root, { checkBudgetMs }), cookTree(root)]);
+  view.warnings.unshift(...warnings);
+  return [
+    ...(rivals.length > 0 ? [rivals.map(replaced).join("\n")] : []),
+    renderRebrief(view, readEvents(root), await isWaiting(root), cooks),
+    `/rename ${orchestratorTitle(basename(root))}`,
+  ].join("\n\n");
+}
+
+/** A launched cook would abandon its leg, and its pane belongs to an effort. */
+function refuseLaunched(panes: Pane[], id: string | null): void {
+  const own = panes.find((pane) => pane.id === id);
+  const launched = own && !own.dead && isLaunched(own);
+  if (!process.env.SOYER_EFFORT && !launched) return;
+  const root = launched ? own.root : (process.env.SOYER_ROOT ?? "");
+  const holder = panes.find((pane) => isOrchestrator(pane, root));
+  throw new Error(
+    "Soyer launched this session as a cook, so it cannot become the orchestrator. " +
+      (holder
+        ? `The orchestrator is in ${where(holder)}`
+        : "Its project has no orchestrator now. Run /soyer:orchestrator in a session that you opened yourself"),
+  );
+}
+
+const where = ({ id, window, session }: Pane) =>
+  `pane ${id} in window ${window} of tmux session ${session}`;
+
+/** The other orchestrators of this project, in any session, and of this session, for any project. */
+function findRivals(panes: Pane[], id: string, root: string): Pane[] {
+  const here = new Set(panesIn(sessionsOf(id, panes), panes).map((pane) => pane.id));
+  return unique(panes).filter(
+    (pane) =>
+      pane.id !== id && pane.role === "orchestrator" && (pane.root === root || here.has(pane.id)),
+  );
+}
+
+/** Finds the claude to stop in each pane, or refuses if there is any doubt about one of them. */
+function examine(panes: Pane[], table: ProcessTable): Rival[] {
+  const doubts: string[] = [];
+  const rivals = panes.map((pane): Rival => {
+    // The pid of a dead pane may since belong to another program.
+    const claudes = pane.dead ? [] : claudesIn(pane.pid, table);
+    if (claudes.length > 1)
+      doubts.push(
+        `${where(pane)} has the role, but several Claude sessions run there side by side. ` +
+          `Quit all but one and send one prompt in pane ${pane.id} so that it registers, or close it`,
+      );
+    else if (claudes.length === 1 && String(claudes[0]) !== pane.cook)
+      doubts.push(
+        `${where(pane)} has the role, but its Claude session has not registered with Soyer. ` +
+          `Send one prompt in pane ${pane.id} so that it registers, or close it`,
+      );
+    return { pane, pid: claudes[0] ?? null };
+  });
+  if (doubts.length > 0) throw new Error(`${doubts.join(". ")}. Then try again`);
+  return rivals;
+}
+
+/** Ends the rivals' sessions but keeps their panes. Fails if one of them does not exit. */
+async function stop(rivals: Rival[]): Promise<void> {
+  const running = rivals.filter(({ pid }) => pid !== null).map(({ pane }) => pane.id);
+  if (running.length === 0) return;
+  for (const id of running)
+    await ifThere(id, () => tmux("set-option", "-p", "-t", id, "remain-on-exit", "on"));
+  // Only what is still there now may be signalled, because a pid can be reused.
+  const now = unique(await listPanes()).filter((pane) => running.includes(pane.id));
+  const targets = examine(now, await processes()).filter(({ pid }) => pid !== null);
+  for (const { pid } of targets) {
+    try {
+      process.kill(pid!, "SIGTERM");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    }
+  }
+  const deadline = Date.now() + EXIT_LIMIT_MS;
+  let left = targets;
+  for (;;) {
+    const table = await processes().catch(() => null);
+    if (table) left = left.filter(({ pid }) => isClaude(table.get(pid!)));
+    if (left.length === 0) return;
+    if (Date.now() >= deadline) break;
+    await Bun.sleep(100);
+  }
+  const gone = targets.filter((target) => !left.includes(target));
+  throw new Error(
+    [
+      `the orchestrator in ${left.map(({ pane }) => where(pane)).join(", and the one in ")} did not exit, ` +
+        `so it keeps the role. Its background wait has ended`,
+      ...(gone.length > 0
+        ? [`The one in ${gone.map(({ pane }) => where(pane)).join(", and in ")} has exited`]
+        : []),
+      `Quit it, or close its pane, then try again`,
+    ].join(". "),
+  );
+}
+
+/** Does something to a pane, unless that has been closed. */
+async function ifThere(id: string, act: () => Promise<unknown>): Promise<void> {
+  try {
+    await act();
+  } catch (error) {
+    if ((await listPanes()).some((pane) => pane.id === id)) throw error;
+  }
+}
+
+/** Moves the role to this pane in one step, and lets every cook know that something changed. */
+async function claim(id: string, root: string, rivals: Rival[]): Promise<void> {
+  const known = new Set(rivals.map(({ pane }) => pane.id));
+  for (;;) {
+    const panes = await listPanes();
+    const other = findRivals(panes, id, root).find((pane) => !known.has(pane.id));
+    if (other)
+      throw new Error(`${where(other)} became the orchestrator at the same moment. Try again`);
+    const old = unique(panes).filter((pane) => known.has(pane.id));
+    try {
+      await tmuxAll(
+        ...old.flatMap((pane) =>
+          ["role", "root"].map((name) => [
+            "set-option",
+            "-p",
+            "-u",
+            "-t",
+            pane.id,
+            `@soyer_${name}`,
+          ]),
+        ),
+        ...tagCommands(id, { role: "orchestrator", root }),
+        ["set-option", "-s", "-F", "@soyer_news", "#{e|+|:0#{@soyer_news},1}"],
+      );
+      return;
+    } catch (error) {
+      // tmux stops at the first pane that is gone, so go on without it.
+      const left = new Set((await listPanes()).map((pane) => pane.id));
+      if (old.every((pane) => left.has(pane.id))) throw error;
+    }
+  }
+}
+
+/** Warns about other projects that lost their orchestrator: always for this pane's own. */
+async function abandoned(projects: Set<string>, held: string): Promise<string[]> {
+  const panes = unique(await listPanes());
+  return [...projects].flatMap((root) => {
+    if (panes.some((pane) => isOrchestrator(pane, root))) return [];
+    const cooks = panes.filter((pane) => !pane.dead && isLaunched(pane) && pane.root === root);
+    if (cooks.length === 0 && root !== held) return [];
+    const still =
+      cooks.length > 0 ? `, but still has cooks in ${cooks.map((pane) => pane.id).join(", ")}` : "";
+    return [
+      `the project ${root} has no orchestrator now${still}. ` +
+        `To give it one, run /soyer:orchestrator there in another tmux session`,
+    ];
+  });
+}
+
+async function nameWindows(own: Pane, rivals: Rival[]): Promise<void> {
+  await tmux("rename-window", "-t", own.id, WINDOW);
+  await tmux("set-option", "-w", "-t", own.id, "automatic-rename", "off");
+  for (const { pane } of rivals)
+    if (pane.window === WINDOW && pane.windowId !== own.windowId)
+      await ifThere(pane.id, () =>
+        tmux("set-option", "-w", "-t", pane.id, "automatic-rename", "on"),
+      );
+}
+
+const replaced = ({ pane, pid }: Rival) =>
+  `Replaced the orchestrator of ${pane.root} in ${where(pane)}. Its Claude session ` +
+  `${pid === null ? "had already ended" : "has exited"}; claude --resume, run in that folder, brings the conversation back.`;

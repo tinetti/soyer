@@ -21,7 +21,7 @@ function promoted() {
   const item = effort("feat/a");
   fx.writeContract({ efforts: [item] });
   const worktree = fx.addWorktree(item);
-  expect(fx.cli(["promote"]).code).toBe(0);
+  expect(fx.cli(["orchestrator"]).code).toBe(0);
   return { fx, worktree };
 }
 
@@ -61,7 +61,7 @@ describe("SessionStart", () => {
     const { fx } = promoted();
     const running = "a wait is already running";
     const start = "start a wait now";
-    const promoting = fx.cli(["promote"]).stdout;
+    const promoting = fx.cli(["orchestrator"]).stdout;
     for (const text of [promoting, rebrief(fx)]) {
       expect(text).toContain(start);
       expect(text).not.toContain(running);
@@ -71,7 +71,7 @@ describe("SessionStart", () => {
     const wait = fx.background(["wait"]);
     const pidFile = join(fx.repo, ".soyer", "wait.pid");
     await until("the wait has started", () => existsSync(pidFile));
-    for (const text of [rebrief(fx), rebrief(fx, "compact"), fx.cli(["promote"]).stdout]) {
+    for (const text of [rebrief(fx), rebrief(fx, "compact"), fx.cli(["orchestrator"]).stdout]) {
       expect(text).toContain(running);
       expect(text).not.toContain(start);
     }
@@ -147,10 +147,10 @@ describe("UserPromptSubmit", () => {
 
   test("names the session when promoting", () => {
     const fx = createFixture();
-    expect(title(fx, { prompt: "/soyer:promote" })).toEqual(named);
-    expect(title(fx, { prompt: "/soyer:promote", session_title: "old" })).toEqual(named);
-    expect(title(fx, { prompt: "/soyer:promote" }, { cwd: fx.root })).toBeNull();
-    expect(title(fx, { prompt: "/soyer:promote" }, { pane: null })).toBeNull();
+    expect(title(fx, { prompt: "/soyer:orchestrator" })).toEqual(named);
+    expect(title(fx, { prompt: "/soyer:orchestrator", session_title: "old" })).toEqual(named);
+    expect(title(fx, { prompt: "/soyer:orchestrator" }, { cwd: fx.root })).toBeNull();
+    expect(title(fx, { prompt: "/soyer:orchestrator" }, { pane: null })).toBeNull();
   });
 
   test("names an unnamed orchestrator, and nothing else", () => {

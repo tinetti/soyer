@@ -36,13 +36,13 @@ export async function start(root: string, id: string, checkBudgetMs: number): Pr
       const now = findEffort(await deriveState(root, { checkBudgetMs }), id);
       lines.push(
         now.phase === "legs-done"
-          ? "Every leg is done, so no worker was launched"
+          ? "Every leg is done, so no cook was launched"
           : await launchCurrent(root, view.contract, now),
       );
     }
   } catch (error) {
     throw new Error(
-      `the worktree ${path} is ready, but no worker was launched: ${reason(error)}. ` +
+      `the worktree ${path} is ready, but no cook was launched: ${reason(error)}. ` +
         `Once that is fixed, continue with launch ${id}`,
       { cause: error },
     );
@@ -79,7 +79,8 @@ function refuseMainCheckout(root: string, { effort, worktree }: EffortView): voi
 
 function orchestrator(panes: Pane[], root: string): Pane {
   const pane = panes.find((candidate) => isOrchestrator(candidate, root));
-  if (!pane) throw new Error("this project has no orchestrator. Run /soyer:promote in one first");
+  if (!pane)
+    throw new Error("this project has no orchestrator. Run /soyer:orchestrator in one first");
   return pane;
 }
 
@@ -96,7 +97,7 @@ async function launchLeg(
   const busy = own.find((pane) => !pane.dead && blocks(effort, number, pane));
   if (busy)
     throw new Error(
-      `${busy.leg} already has a live worker in pane ${busy.id}. Continue there, or close it first`,
+      `${busy.leg} already has a live cook in pane ${busy.id}. Continue there, or close it first`,
     );
 
   const previous = own.filter((pane) => pane.leg === leg.id);
@@ -149,7 +150,7 @@ function renderBrief(contract: Contract, effort: Effort, number: number): string
     (decision) => decision.effort === undefined || decision.effort === effort.id,
   );
   const sections = [
-    `You are a worker for Soyer. You do one leg of an effort, in this worktree, on the branch ${effort.branch}.`,
+    `You are a cook for Soyer. You do one leg of an effort, in this worktree, on the branch ${effort.branch}.`,
     `Effort: ${effort.goal}\nLeg ${number} of ${effort.legs.length}: ${leg.title}`,
     leg.prompt,
   ];

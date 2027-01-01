@@ -48,7 +48,7 @@ async function describe(action: Action, root: string): Promise<string> {
     case "worktree":
       return "Delete this worktree, including any files in it that git ignores?";
     case "launch":
-      return `Launch a worker on the current leg of ${action.effort}?`;
+      return `Launch a cook on the current leg of ${action.effort}?`;
     case "finish":
       return `Finish ${action.effort}? This deletes its worktree, including any files in it that git ignores, and closes its panes.`;
     case "start":

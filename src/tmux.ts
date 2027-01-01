@@ -23,6 +23,17 @@ export interface Pane {
   settling: string;
   /** The last kind of event that a wait has raised about it. */
   reported: string;
+  /** The process that tmux started in it. */
+  pid: number;
+  /** The number of its leg. */
+  number: string;
+  /** The pid of the claude that registered here, which may have exited since. */
+  cook: string;
+  /** What `news` was when its cook last heard about the orchestrator, and who that was. */
+  told: string;
+  toldWho: string;
+  /** Goes up on the server whenever somebody becomes the orchestrator. */
+  news: string;
 }
 
 const FIELDS = [
@@ -43,6 +54,12 @@ const FIELDS = [
   "#{@soyer_started_at}",
   "#{@soyer_settling}",
   "#{@soyer_reported}",
+  "#{pane_pid}",
+  "#{@soyer_number}",
+  "#{@soyer_cook}",
+  "#{@soyer_told}",
+  "#{@soyer_told_who}",
+  "#{@soyer_news}",
 ];
 
 /** The pane this process runs in, or null outside tmux. */
@@ -102,6 +119,12 @@ export async function listPanes(): Promise<Pane[]> {
         startedAt: next(),
         settling: next(),
         reported: next(),
+        pid: Number(next()),
+        number: next(),
+        cook: next(),
+        told: next(),
+        toldWho: next(),
+        news: next(),
       };
     });
 }
@@ -122,6 +145,43 @@ export async function tagPane(pane: string, tags: Record<string, string>): Promi
   await tmuxAll(...tagCommands(pane, tags));
 }
 
+/**
+ * Runs tmux commands in one step, if the pane is there and a format is true for it. Returns what
+ * they print, so the last one must print something.
+ */
+async function onlyIf(pane: string, when: string, commands: string[]): Promise<string | null> {
+  // Without a target pane, tmux would still evaluate the condition.
+  const condition = `#{&&:#{==:#{pane_id},${pane}},${when}}`;
+  const printed = await tmux("if-shell", "-F", "-t", pane, condition, commands.join(" ; "));
+  return printed.trim() || null;
+}
+
+const setTag = (pane: string, name: string, value: string) =>
+  `set-option -p -F -t '${pane}' '@soyer_${name}' '${value}'`;
+
+/** Tags a pane with its claude. What an earlier claude there was told does not count for it. */
+export async function registerCook(pane: string, pid: number): Promise<void> {
+  await onlyIf(pane, `#{!=:#{@soyer_cook},${pid}}`, [
+    setTag(pane, "cook", String(pid)),
+    setTag(pane, "told", ""),
+    setTag(pane, "told_who", ""),
+  ]);
+}
+
+/**
+ * Notes who a cook is told about, and returns whether to tell it. Of several hooks that run at
+ * once, only one may, and none whose answer is older than the latest takeover.
+ */
+export async function claimTelling(pane: string, who: string, news: string): Promise<boolean> {
+  const when = `#{&&:#{!=:#{@soyer_told_who},${who}},#{==:#{@soyer_news},${news}}}`;
+  const claimed = await onlyIf(pane, when, [
+    setTag(pane, "told_who", who),
+    setTag(pane, "told", news),
+    "display-message -p claimed",
+  ]);
+  return claimed !== null;
+}
+
 interface StateChange {
   /** A tmux format. The state changes only if it is true. */
   when?: string;
@@ -139,16 +199,10 @@ export async function changeState(
   state: string,
   { when = "1", sameTurn = false, settling = "" }: StateChange = {},
 ): Promise<string | null> {
-  const set = (name: string, value: string) =>
-    `set-option -p -F -t '${pane}' '@soyer_${name}' '${value}'`;
-  const commands = [
-    ...(sameTurn ? [] : [set("turn", "#{e|+|:0#{@soyer_turn},1}")]),
-    set("state", state),
-    set("settling", settling),
+  return onlyIf(pane, when, [
+    ...(sameTurn ? [] : [setTag(pane, "turn", "#{e|+|:0#{@soyer_turn},1}")]),
+    setTag(pane, "state", state),
+    setTag(pane, "settling", settling),
     `display-message -p -t '${pane}' '#{@soyer_turn}'`,
-  ];
-  // Without a target pane, tmux would still evaluate the condition.
-  const condition = `#{&&:#{==:#{pane_id},${pane}},${when}}`;
-  const turn = await tmux("if-shell", "-F", "-t", pane, condition, commands.join(" ; "));
-  return turn.trim() || null;
+  ]);
 }

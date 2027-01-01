@@ -20,7 +20,7 @@ test("workers get those names, and the window has the effort part", async () => 
   const fx = createFixture();
   const efforts = [effort("feat/login"), effort("fix/a/b")];
   fx.writeContract({ efforts });
-  fx.cli(["promote"]);
+  fx.cli(["orchestrator"]);
   for (const item of efforts) expect(fx.cli(["start", item.id])).toMatchObject({ code: 0 });
   const started = await fx.workers(2);
   expect(started.map((worker) => worker.args.slice(0, 2)).sort()).toEqual([
@@ -36,7 +36,7 @@ test("workers get those names, and the window has the effort part", async () => 
 test("a relaunch counts up, and starts again once the pane is closed", async () => {
   const fx = createFixture();
   fx.writeContract({ efforts: [effort("feat/login")] });
-  fx.cli(["promote"]);
+  fx.cli(["orchestrator"]);
   fx.claudeExits(true);
   fx.cli(["start", "feat-login"]);
   const names = async (count: number) => (await fx.workers(count)).map((worker) => worker.args[1]!);

@@ -31,7 +31,7 @@ async function working(...efforts: Effort[]) {
 async function launched(...efforts: Effort[]) {
   const fx = createFixture();
   fx.writeContract({ efforts });
-  expect(fx.cli(["promote"]).code).toBe(0);
+  expect(fx.cli(["orchestrator"]).code).toBe(0);
   for (const { id } of efforts)
     expect(fx.cli(["start", id])).toMatchObject({ code: 0, stderr: "" });
   const workers = await fx.workers(efforts.length);
@@ -117,7 +117,7 @@ test("two workers that stop together are reported together", async () => {
   expect(line).toContain("needs attention");
   expect(line).toContain("no plan yet");
   expect(line).toContain(panes["feat-b"]!);
-  expect(fx.cli(["status"]).stdout).toContain(`worker ${panes["feat-b"]} is waiting for attention`);
+  expect(fx.cli(["status"]).stdout).toContain(`cook ${panes["feat-b"]} is waiting for attention`);
 });
 
 test("an event with no wait running is kept, and shown until a wait reports it", async () => {
@@ -134,7 +134,7 @@ test("an event with no wait running is kept, and shown until a wait reports it",
 test("an event file that cannot be read is skipped", () => {
   const fx = createFixture();
   fx.writeContract({ efforts: [effort("feat/a")] });
-  fx.cli(["promote"]);
+  fx.cli(["orchestrator"]);
   const events = join(fx.repo, ".soyer", "events");
   mkdirSync(events);
   writeFileSync(join(events, "1.json"), "{nope");
@@ -149,7 +149,7 @@ test("an event file that cannot be read is skipped", () => {
 test("there is one wait at a time, and a stale pid file does not count", async () => {
   const fx = createFixture();
   fx.writeContract({ efforts: [effort("feat/a")] });
-  fx.cli(["promote"]);
+  fx.cli(["orchestrator"]);
   // A process that is alive, but is not a wait.
   writeFileSync(pidFile(fx), `${process.pid}\n`);
   const first = fx.background(["wait"]);
@@ -175,9 +175,9 @@ test("a wait ends when the orchestrator's pane goes, and needs one to start", as
   fx.writeContract({ efforts: [effort("feat/a")] });
   const refused = fx.cli(["wait"]);
   expect(refused.code).toBe(1);
-  expect(refused.stderr).toContain("/soyer:promote");
+  expect(refused.stderr).toContain("/soyer:orchestrator");
   fx.newWindow("other");
-  fx.cli(["promote"]);
+  fx.cli(["orchestrator"]);
   const wait = fx.background(["wait"]);
   await waiting(fx, wait.pid);
   fx.tmux("kill-pane", "-t", fx.pane);
@@ -280,7 +280,7 @@ test("a slow check and a worker that never starts are both reported in time", as
   await fx.fire(panes["feat-slow"]!, "Stop");
   // The hook must not hold the worker up while the check runs.
   expect(Date.now() - stoppedAt).toBeLessThan(3000);
-  expect(fx.cli(["status"]).stdout).toContain(`worker ${panes["feat-slow"]} is working`);
+  expect(fx.cli(["status"]).stdout).toContain(`cook ${panes["feat-slow"]} is working`);
   const seen: { stdout: string; at: number }[] = [];
   while (!seen.some(({ stdout }) => stdout.includes("feat-slow/1-plan is done.")))
     seen.push(await fx.background(["wait"]).done);
@@ -361,8 +361,8 @@ test("a check whose process died needs attention once it is overdue", async () =
   fx.tag(panes["feat-a"]!, { settling: String(now - 3600) });
   fx.tag(panes["feat-b"]!, { settling: String(now - 60) });
   const { stdout } = fx.cli(["status"]);
-  expect(stdout).toContain(`worker ${panes["feat-a"]} is waiting for attention`);
-  expect(stdout).toContain(`worker ${panes["feat-b"]} is working`);
+  expect(stdout).toContain(`cook ${panes["feat-a"]} is waiting for attention`);
+  expect(stdout).toContain(`cook ${panes["feat-b"]} is working`);
   const news = fx.cli(["wait"]).stdout;
   expect(news).toContain("feat-a/1-plan needs attention");
   expect(news).not.toContain("feat-b");

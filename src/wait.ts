@@ -40,7 +40,9 @@ export async function wait(root: string, print: (text: string) => Promise<unknow
   await load(contractPath);
   const orchestrator = (await listPanes()).find((pane) => isOrchestrator(pane, root));
   if (!orchestrator)
-    throw new Error("this project has no orchestrator to wake. Run /soyer:promote in one first");
+    throw new Error(
+      "this project has no orchestrator to wake. Run /soyer:orchestrator in one first",
+    );
   if (await isWaiting(root)) {
     await print("Soyer is already waiting for this project, so there is no need for another wait.");
     return;
@@ -49,14 +51,17 @@ export async function wait(root: string, print: (text: string) => Promise<unknow
   writeFileSync(temporary, `${process.pid}\n`);
   renameSync(temporary, pidFile(root));
 
+  // Whoever wrote the file last is the one that waits.
+  const replaced = async () => {
+    if (holder(root) === process.pid) return false;
+    await print("This wait has ended, because a newer wait or session took over from it.");
+    return true;
+  };
+
   try {
     for (;;) {
       const panes = await panesNow();
-      // Whoever wrote the file last is the one that waits.
-      if (holder(root) !== process.pid) {
-        await print("This wait has ended, because a newer wait or session took over from it.");
-        return;
-      }
+      if (await replaced()) return;
       if (panes) {
         if (!panes.some((pane) => pane.id === orchestrator.id && isOrchestrator(pane, root))) {
           await print("This wait has ended, because the orchestrator's pane is gone.");
@@ -67,6 +72,8 @@ export async function wait(root: string, print: (text: string) => Promise<unknow
       if (readEvents(root).length > 0) {
         // Workers often stop together.
         await Bun.sleep(INTERVAL_MS);
+        // Nobody would read what a replaced wait prints, so the events are left for the next one.
+        if (await replaced()) return;
         const events = readEvents(root);
         const contract = await load(contractPath).catch((): Contract | null => null);
         const lines = events.map(({ event }) => renderEvent(event, contract));

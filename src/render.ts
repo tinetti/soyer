@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import type { Contract } from "./contract.ts";
+import type { CookTree, LaunchedCook } from "./cooks.ts";
 import type { StoredEvent, WorkerEvent } from "./events.ts";
 import { sessionName } from "./names.ts";
 import { type EffortView, laterWorker, type LegView, type ProjectView } from "./state.ts";
@@ -13,45 +14,55 @@ export const COMMAND =
   `--tsconfig-override=${quote(join(import.meta.dir, "..", "tsconfig.json"))} ` +
   quote(join(import.meta.dir, "cli.ts"));
 
+/** Whether a prompt is the command that makes its session the orchestrator. */
+export const isTakeover = (prompt: unknown) => /^\/soyer:orchestrator(\s|$)/.test(String(prompt));
+
 export const orchestratorTitle = (project: string) => `Soyer (${project})`;
 
 export function renderRole(): string {
-  return `You are Soyer, the orchestrator of this project. You direct and remember; workers do the work.
+  return `You are Soyer, the orchestrator of this project. You direct and remember; cooks do the work.
 
 - Propose one next step at a time, and wait for the user's yes before acting on it.
 - The plan lives in Soyer's contract. Progress is never recorded; it is worked out live. To see it, run:
   ${COMMAND} status
 - Record every decision, and extend the plan, by sending JSON to:
   ${COMMAND} apply
-  The JSON is {"goal"?, "efforts"?, "decisions"?}. An effort is {"id", "branch", "goal", "files", "legs"}: its id is the branch with slashes turned into dashes, files are the paths it plans to touch (a trailing slash means a whole directory), and an effort with an existing id is replaced. A leg is {"id", "title", "prompt", "check"}: its id is kebab-case and prompt is the brief its worker receives. A decision is {"decision", "why", "effort"?}.
+  The JSON is {"goal"?, "efforts"?, "decisions"?}. An effort is {"id", "branch", "goal", "files", "legs"}: its id is the branch with slashes turned into dashes, files are the paths it plans to touch (a trailing slash means a whole directory), and an effort with an existing id is replaced. A leg is {"id", "title", "prompt", "check"}: its id is kebab-case and prompt is the brief its cook receives. A decision is {"decision", "why", "effort"?}.
 - Act on an effort only with these commands. Claude Code asks the user to approve each one, so if the user says no, do not try another way:
   ${COMMAND} start <effort>   creates its worktree and window, and launches its current leg
-  ${COMMAND} launch <effort>  launches the current leg of a started effort, or relaunches it if its worker exited
+  ${COMMAND} launch <effort>  launches the current leg of a started effort, or relaunches it if its cook exited
   ${COMMAND} finish <effort>  removes its worktree and closes its panes; the branch is kept
 - After every launch, run this with the Bash tool's run_in_background. You need not ask the user first, and one at a time is enough:
   ${COMMAND} wait
-  It exits when a worker finishes its leg, stops without finishing it, exits or needs an answer, and that wakes you. Tell the user what happened, propose the next step, and start another wait.
+  It exits when a cook finishes its leg, stops without finishing it, exits or needs an answer, and that wakes you. Tell the user what happened, propose the next step, and start another wait.
 - Never merge a PR or delete a worktree unless the user asks for it.
 - Give every leg a check: a shell command, run in the effort's worktree, that exits 0 once the leg is done. It must stay true once passed, such as a commit, a file or a PR. The current leg is the first one whose check does not pass.`;
 }
 
 export const renderWait = (waiting: boolean): string =>
   waiting
-    ? "Workers: a wait is already running, and will wake you. Do not start another."
-    : `Workers: nothing would wake you yet, so start a wait now, with run_in_background: ${COMMAND} wait`;
+    ? "News from cooks: a wait is already running, and will wake you. Do not start another."
+    : `News from cooks: nothing would wake you yet, so start a wait now, with run_in_background: ${COMMAND} wait`;
 
-export function renderRebrief(view: ProjectView, events: StoredEvent[], waiting: boolean): string {
-  return [renderRole(), renderStatus(view, events), renderWait(waiting)].join("\n\n");
+export function renderRebrief(
+  view: ProjectView,
+  events: StoredEvent[],
+  waiting: boolean,
+  cooks: CookTree,
+): string {
+  return [renderRole(), renderStatus(view, events, cooks), renderWait(waiting)].join("\n\n");
 }
 
 /** Events that a wait has not reported yet are shown, but left for it. */
-export function renderStatus(view: ProjectView, events: StoredEvent[]): string {
-  const { contract, efforts, warnings } = view;
+export function renderStatus(view: ProjectView, events: StoredEvent[], cooks: CookTree): string {
+  const { contract, efforts } = view;
+  const warnings = [...view.warnings, ...cooks.warnings];
   const sections = [
     `Project: ${contract.project}\nGoal: ${contract.goal || "not set yet"}`,
     efforts.length === 0
       ? "Efforts: none yet\n  Next: agree on a goal, efforts and legs with the user, then save them with apply"
       : `Efforts:\n${efforts.map(renderEffort).join("\n")}`,
+    renderCooks(cooks),
   ];
   if (events.length > 0) {
     const lines = events.map(({ event }) => `- ${renderEvent(event, contract)}`);
@@ -68,6 +79,28 @@ export function renderStatus(view: ProjectView, events: StoredEvent[]): string {
     sections.push(`Warnings:\n${warnings.map((warning) => `- ${warning}`).join("\n")}`);
   return sections.join("\n\n");
 }
+
+function renderCooks({ orchestrator, launched, byHand, others }: CookTree): string {
+  const lines = [
+    orchestrator
+      ? `- Soyer: pane ${orchestrator} (this project's orchestrator)`
+      : "- Soyer: this project has no orchestrator now",
+  ];
+  for (const [effort, cooks] of Map.groupBy(launched, (cook) => cook.effort))
+    lines.push(`  - ${effort}`, ...cooks.map((cook) => `    - ${renderCook(cook)}`));
+  for (const { pane, window } of byHand)
+    lines.push(`  - opened by hand: pane ${pane} in window ${window}, open`);
+  for (const other of others)
+    lines.push(
+      "orchestrator" in other
+        ? `- project ${other.project}: pane ${other.orchestrator} (its orchestrator)`
+        : `- project ${other.project}: ${other.effort}, ${renderCook(other)}`,
+    );
+  return `Cooks:\n${lines.join("\n")}`;
+}
+
+const renderCook = ({ number, leg, pane, state }: LaunchedCook) =>
+  `leg ${number && `${number}, `}${leg}: pane ${pane}, ${paneText[state]}`;
 
 /** What happened and what to do about it, on one line. */
 export function renderEvent(event: WorkerEvent, contract: Contract | null): string {
@@ -137,8 +170,8 @@ function renderLeg({ leg, number, result, pane }: LegView, total: number): strin
     timeout: "check timed out",
     "not-run": "check not run",
   }[result];
-  const worker = pane ? `worker ${pane.id} is ${paneText[pane.state]}` : "no worker";
-  return `leg ${number} of ${total}, ${leg.id} (${leg.title}): ${check}, ${worker}`;
+  const cook = pane ? `cook ${pane.id} is ${paneText[pane.state]}` : "no cook";
+  return `leg ${number} of ${total}, ${leg.id} (${leg.title}): ${check}, ${cook}`;
 }
 
 const paneText = {
@@ -169,19 +202,19 @@ function nextStep({ effort, phase, current, legs, pr, worktree }: EffortView): s
   const later = laterWorker(current, legs);
   if (later?.pane && (!current.pane || current.pane.state === "exited"))
     return (
-      `look at pane ${later.pane.id}, where leg ${later.number} (${later.leg.id}) has a live worker, and at ` +
+      `look at pane ${later.pane.id}, where leg ${later.number} (${later.leg.id}) has a live cook, and at ` +
       `why the check of ${leg} ${current.result === "timeout" ? "timed out" : "does not pass"}; ` +
-      `do not launch another worker in the same worktree`
+      `do not launch another cook in the same worktree`
     );
   switch (current.pane?.state) {
     case "starting":
     case "working":
-      return `wait for the worker on ${leg}`;
+      return `wait for the cook on ${leg}`;
     case "attention":
     case "done":
-      return `look at pane ${current.pane.id}; the worker on ${leg} is waiting for an answer, or has stopped without passing its check`;
+      return `look at pane ${current.pane.id}; the cook on ${leg} is waiting for an answer, or has stopped without passing its check`;
     case "exited":
-      return `propose relaunching ${leg}, with launch ${id}; its worker exited`;
+      return `propose relaunching ${leg}, with launch ${id}; its cook exited`;
     case undefined:
       return current.result === "timeout"
         ? `run the check of ${leg} by hand; it timed out, so the leg may be done`
