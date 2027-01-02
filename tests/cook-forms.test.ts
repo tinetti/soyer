@@ -2,7 +2,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ASKING, COMMAND } from "../src/render.ts";
-import { choice, efforts, orderId, project, start, state, type, typed } from "./helpers/cook.ts";
+import { choice, orderId, project, start, state, tasks, type, typed } from "./helpers/cook.ts";
 import { closeAll, type Fixture, TEST_TIMEOUT, until } from "./helpers/fixture.ts";
 
 setDefaultTimeout(TEST_TIMEOUT);
@@ -63,7 +63,8 @@ describe.each(Object.entries(rows))("%s", (_, row) => {
     const id = orderId(text);
     if (row.typed !== "^") expect(text).toContain(`\n----- ${id} -----\n${row.shown}\n-----`);
     else expect(text).toContain(row.shown);
-    for (const part of ["Do not do the work yourself", "exactly one Bash call", ASKING])
+    const although = "even if you were told not to start Soyer's tasks";
+    for (const part of ["Do not do the work yourself", although, "exactly one Bash call", ASKING])
       expect(text).toContain(part);
     expect(text.split(`${COMMAND} cook `)).toHaveLength(2);
     expect(text.includes(`\n${PROMPT}\n<prompt>\n`)).toBe(row.prompt);
@@ -95,7 +96,7 @@ describe.each(Object.entries(rows))("%s", (_, row) => {
     const reply = fx.cli(["cook", id], { pane: soyer, input });
     expect(reply).toMatchObject({ code: 0, stderr: "" });
     const prompt = row.prompt ? "Written prompt" : row.shown;
-    expect(efforts(fx)[0]!.legs[0]!.prompt).toBe(prompt);
+    expect(tasks(fx)[0]!.legs[0]!.prompt).toBe(prompt);
     expect(reply.stdout.includes(`-----\nWritten prompt\n-----`)).toBe(row.prompt);
     const brief = (await fx.workers(1))[0]!.args.at(-1)!;
     expect(brief).toContain(`\n\n${prompt}\n\n`);
@@ -131,7 +132,7 @@ describe("a handoff brief", () => {
     expect(args.slice(4)).toEqual(["--", "/goal x"]);
   });
 
-  test("of an earlier effort with the same name is not used", async () => {
+  test("of an earlier task with the same name is not used", async () => {
     const { fx, soyer } = await project();
     mkdirSync(join(fx.repo, ".soyer", "handoffs"));
     writeFileSync(handoff(fx), "Old");
@@ -158,7 +159,7 @@ test.each([
   const { fx, soyer } = await project();
   const sections = kind === "typed" ? [] : [PROMPT, prompt];
   expect(start(fx, soyer, text, written(...sections)).code).toBe(0);
-  expect(efforts(fx)[0]!.legs[0]!.prompt).toBe(prompt);
+  expect(tasks(fx)[0]!.legs[0]!.prompt).toBe(prompt);
   expect((await fx.workers(1))[0]!.args.at(-1)).toContain(`\n\n${prompt}\n\n`);
 });
 
@@ -186,7 +187,7 @@ describe("a suggestion's model and reasoning", () => {
   test("are the cook's", async () => {
     const { fx, soyer } = await project();
     start(fx, soyer, "^", input);
-    expect(efforts(fx)[0]!.legs[0]).toMatchObject({ model: "haiku", reasoning: "low" });
+    expect(tasks(fx)[0]!.legs[0]).toMatchObject({ model: "haiku", reasoning: "low" });
   });
 
   test("give way to the user's flags, which Claude is not asked for", async () => {
@@ -195,7 +196,7 @@ describe("a suggestion's model and reasoning", () => {
     expect(text).not.toContain("model: <model>");
     expect(text).toContain("reasoning: <reasoning>");
     expect(fx.cli(["cook", orderId(text)], { pane: soyer, input }).code).toBe(0);
-    expect(efforts(fx)[0]!.legs[0]).toMatchObject({ model: "opus", reasoning: "low" });
+    expect(tasks(fx)[0]!.legs[0]).toMatchObject({ model: "opus", reasoning: "low" });
   });
 });
 
@@ -236,7 +237,7 @@ describe("< /command", () => {
       ...{ pane: soyer, cwd: folder, input: typed(`< ${text}`) },
       env: {
         ...{ CLAUDECODE: "1", CLAUDE_CODE_CHILD_SESSION: "1", SOYER_LEG: "a", SOYER_LEAD: "1" },
-        ...{ SOYER_ROOT: "x", SOYER_EFFORT: "y", SOYER_OTHER: "z", KEPT: "1" },
+        ...{ SOYER_ROOT: "x", SOYER_TASK: "y", SOYER_OTHER: "z", KEPT: "1" },
       },
     });
     orderId(stdout);

@@ -6,7 +6,7 @@ import { parseJson } from "./contract.ts";
 /** What each setting does while it is on. All of them are off until the user turns them on. */
 const SETTINGS = {
   "auto-finish-merged":
-    "once an effort's PR is merged, Soyer removes its worktree and closes its panes without asking. " +
+    "once a task's PR is merged, Soyer removes its worktree and closes its panes without asking. " +
     "Files that git ignores, such as .env.local, are deleted with the worktree. The branch is kept, " +
     "and finish refuses if the worktree has uncommitted changes or untracked files",
 };

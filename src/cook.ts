@@ -2,22 +2,22 @@ import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { runCheck } from "./checks.ts";
 import {
-  addEffort,
+  addTask,
   apply,
   type Contract,
-  type Effort,
-  effortTaking,
   load,
   MODELS,
   REASONING,
   replaceCheck,
   TakenError,
+  type Task,
+  taskTaking,
 } from "./contract.ts";
 import { type WorkerEvent, writeEvent } from "./events.ts";
 import { freshBase, isBranchName, takenBy, worktrees } from "./git.ts";
 import { findPr, prCheck, type PrLookup } from "./github.ts";
 import { handoffFile, launchLeg, prepareWorktree, worktreePath } from "./launch.ts";
-import { effortId } from "./names.ts";
+import { taskId } from "./names.ts";
 import {
   BRIEF_LINE,
   claimOrder,
@@ -31,7 +31,7 @@ import {
 } from "./order.ts";
 import { COMMAND, renderWait } from "./render.ts";
 import { quote } from "./shell.ts";
-import { deriveState, type EffortView, findWorktree, type ProjectView } from "./state.ts";
+import { deriveState, findWorktree, type ProjectView, type TaskView } from "./state.ts";
 import { startsCook } from "./syntax.ts";
 import { listClients, listPanes, tmux } from "./tmux.ts";
 import { isWaiting } from "./wait.ts";
@@ -134,15 +134,15 @@ function readSections(text: string, wanted: { prompt: boolean; brief: boolean })
   } as { head: string[]; prompt?: string; brief?: string };
 }
 
-/** Saves an effort for an order of /soyer:cook, and launches its cook. */
+/** Saves a task for an order of /soyer:cook, and launches its cook. */
 export async function cook(root: string, orderId: string, text: string): Promise<string> {
   const path = join(root, ".soyer", "contract.json");
   const contract = await load(path);
   const order = readOrder(root, orderId);
   const { soyer, own } = await findSoyer(root);
   const here = own === soyer.id;
-  const goOn = (effort: string) => howToGoOn(root, effort, here ? null : soyer.id);
-  if ("effort" in order) throw new Error(await alreadyStarted(contract, order.effort, goOn));
+  const goOn = (task: string) => howToGoOn(root, task, here ? null : soyer.id);
+  if ("task" in order) throw new Error(await alreadyStarted(contract, order.task, goOn));
 
   const choice = correctable(() => parseChoice(text, order));
   if (startsCook(choice.prompt ?? ""))
@@ -161,8 +161,8 @@ export async function cook(root: string, orderId: string, text: string): Promise
 
   const model = order.model ?? choice.model;
   const reasoning = order.reasoning ?? choice.reasoning;
-  const planned: Effort = {
-    id: effortId(branch),
+  const planned: Task = {
+    id: taskId(branch),
     branch,
     goal: choice.goal,
     files: choice.files,
@@ -179,7 +179,7 @@ export async function cook(root: string, orderId: string, text: string): Promise
     ],
   };
   // Fails here if something in it is not valid, before the order is claimed.
-  correctable(() => apply(contract, { efforts: [planned] }));
+  correctable(() => apply(contract, { tasks: [planned] }));
   const view = await deriveState(root, { checkBudgetMs: 0 });
   const base = await freshBase(root).catch((error) => {
     throw new Error(`no base for the branch: ${reasonOf(error)}. ${RETYPE}`, { cause: error });
@@ -187,22 +187,22 @@ export async function cook(root: string, orderId: string, text: string): Promise
 
   if (!claimOrder(root, order, planned.id)) {
     const other = readOrder(root, orderId);
-    const effort = "effort" in other ? other.effort : "";
-    throw new Error(await alreadyStarted(await load(path), effort, goOn));
+    const task = "task" in other ? other.task : "";
+    throw new Error(await alreadyStarted(await load(path), task, goOn));
   }
   try {
-    await addEffort(path, planned);
+    await addTask(path, planned);
   } catch (error) {
     releaseOrder(root, order);
     if (error instanceof TakenError)
-      throw nameTaken(branch, `the effort ${error.effort}`, isUsers, error);
+      throw nameTaken(branch, `the task ${error.task}`, isUsers, error);
     throw new Error(`${reasonOf(error)}. ${RETYPE}`, { cause: error });
   }
 
   const tell = (event: Pick<WorkerEvent, "pane" | "detail" | "retry">): string[] => {
     if (here) return [];
     try {
-      writeEvent(root, { kind: "started", effort: planned.id, leg: LEG, ...event });
+      writeEvent(root, { kind: "started", task: planned.id, leg: LEG, ...event });
       return [];
     } catch (error) {
       return [`Soyer could not be told of this: ${reasonOf(error)}`];
@@ -212,7 +212,7 @@ export async function cook(root: string, orderId: string, text: string): Promise
   let started: Started;
   try {
     saveHandoff(root, planned.id, choice.brief);
-    started = await launch(root, path, { view, effort: planned, lookup }, base, {
+    started = await launch(root, path, { view, task: planned, lookup }, base, {
       check: choice.check,
     });
   } catch (error) {
@@ -248,9 +248,9 @@ export async function cook(root: string, orderId: string, text: string): Promise
   ].join("\n");
 }
 
-/** Keeps the brief that the cook gets, or removes that of an earlier effort with this name. */
-function saveHandoff(root: string, effort: string, brief?: string): void {
-  const file = handoffFile(root, effort, LEG);
+/** Keeps the brief that the cook gets, or removes that of an earlier task with this name. */
+function saveHandoff(root: string, task: string, brief?: string): void {
+  const file = handoffFile(root, task, LEG);
   try {
     if (brief === undefined) return rmSync(file, { force: true });
     makeFolder(dirname(file));
@@ -292,7 +292,7 @@ const instead = (isUsers: boolean) =>
 const nameTaken = (branch: string, by: string, isUsers: boolean, cause?: unknown) =>
   new Error(`the name ${branch} is taken by ${by}. ${instead(isUsers)}`, { cause });
 
-/** Fails if the effort cannot have this branch. Returns what is known of its PR. */
+/** Fails if the task cannot have this branch. Returns what is known of its PR. */
 async function refuseName(
   root: string,
   contract: Contract,
@@ -302,9 +302,9 @@ async function refuseName(
   if (!(await isBranchName(root, branch)))
     throw new Error(`${branch} is not a valid branch name. ${instead(isUsers)}`);
   const taken = (by: string) => nameTaken(branch, by, isUsers);
-  const effort = effortTaking(contract, branch);
-  if (effort) throw taken(`the effort ${effort.id}`);
-  const folder = worktreePath(root, effortId(branch));
+  const task = taskTaking(contract, branch);
+  if (task) throw taken(`the task ${task.id}`);
+  const folder = worktreePath(root, taskId(branch));
   if (isInUse(folder)) throw taken(`the folder ${folder}`);
   const other = await takenBy(root, branch).catch((error) => {
     throw new Error(`cannot tell which names are taken: ${reasonOf(error)}. ${RETYPE}`, {
@@ -336,9 +336,9 @@ interface Started {
 }
 
 interface Saved {
-  /** The project just before the effort was saved. */
+  /** The project just before the task was saved. */
   view: ProjectView;
-  effort: Effort;
+  task: Task;
   lookup: PrLookup;
 }
 
@@ -346,27 +346,27 @@ interface Saved {
 async function launch(
   root: string,
   path: string,
-  { view, effort, lookup }: Saved,
+  { view, task, lookup }: Saved,
   base: string,
   { check }: Pick<Choice, "check">,
 ): Promise<Started> {
-  const item: EffortView = {
-    ...{ effort, phase: "not-started", current: null, legs: [] },
+  const item: TaskView = {
+    ...{ task, phase: "not-started", current: null, legs: [] },
     ...{ pr: lookup.pr, worktree: null, uncommitted: false },
   };
-  const all = { ...view, efforts: [...view.efforts, item] };
+  const all = { ...view, tasks: [...view.tasks, item] };
   const { path: worktree, warnings } = await prepareWorktree(root, all, item, base);
 
   const canFindPrs = lookup.pr !== "unknown";
-  const leg = effort.legs[0]!;
+  const leg = task.legs[0]!;
   const passes =
     !!check && (await runCheck({ ...leg, check }, worktree, TRIAL_LIMIT_MS)).kind === "pass";
   // Soyer may have launched it during the trial. That cook was told the check in the plan.
   const running = (await listPanes()).find(
-    (pane) => pane.root === root && pane.effort === effort.id && !pane.dead,
+    (pane) => pane.root === root && pane.task === task.id && !pane.dead,
   );
   if (running) {
-    const plan = (await load(path)).efforts.find(({ id }) => id === effort.id);
+    const plan = (await load(path)).tasks.find(({ id }) => id === task.id);
     const current = plan?.legs.find(({ id }) => id === running.leg)?.check ?? leg.check;
     return {
       pane: running.id,
@@ -380,8 +380,8 @@ async function launch(
     };
   }
   const expected = check && !passes ? check : leg.check;
-  const latest = await settleCheck(path, effort, expected);
-  const saved = latest.effort.legs[latest.number - 1]!.check;
+  const latest = await settleCheck(path, task, expected);
+  const saved = latest.task.legs[latest.number - 1]!.check;
 
   const notes: string[] = [];
   if (saved !== expected) notes.push(`Check, which the plan was given meanwhile: ${saved}`);
@@ -396,51 +396,51 @@ async function launch(
     notes.push(
       "Warning: that check passes already, so the leg will count as done as soon as the cook stops",
     );
-  const launched = await launchLeg(root, latest.contract, latest.effort, latest.number, worktree);
+  const launched = await launchLeg(root, latest.contract, latest.task, latest.number, worktree);
   return { ...launched, worktree, notes: [...notes, ...warnings] };
 }
 
 /** Gives the leg this check, and returns the plan with whatever else was changed since the save. */
-async function settleCheck(path: string, { id, legs }: Effort, check: string) {
+async function settleCheck(path: string, { id, legs }: Task, check: string) {
   const from = legs[0]!.check;
   const contract =
     check === from
       ? await load(path)
-      : await replaceCheck(path, { effort: id, leg: LEG, from, to: check });
-  const effort = contract.efforts.find((candidate) => candidate.id === id);
-  const number = (effort?.legs.findIndex((leg) => leg.id === LEG) ?? -1) + 1;
-  if (!effort || !number) throw new Error(`${id} no longer has the leg ${LEG} in the plan`);
-  return { contract, effort, number };
+      : await replaceCheck(path, { task: id, leg: LEG, from, to: check });
+  const task = contract.tasks.find((candidate) => candidate.id === id);
+  const number = (task?.legs.findIndex((leg) => leg.id === LEG) ?? -1) + 1;
+  if (!task || !number) throw new Error(`${id} no longer has the leg ${LEG} in the plan`);
+  return { contract, task, number };
 }
 
-/** Which of Soyer's commands launches an effort that was saved, but has no cook. */
-async function nextCommand(root: string, effort: Effort): Promise<"start" | "launch"> {
+/** Which of Soyer's commands launches a task that was saved, but has no cook. */
+async function nextCommand(root: string, task: Task): Promise<"start" | "launch"> {
   const trees = await worktrees(root).catch(() => []);
-  return findWorktree(root, effort, trees) ? "launch" : "start";
+  return findWorktree(root, task, trees) ? "launch" : "start";
 }
 
-/** How to launch the cook of a saved effort. Only Soyer may, so others have to ask in its pane. */
+/** How to launch the cook of a saved task. Only Soyer may, so others have to ask in its pane. */
 async function howToGoOn(root: string, id: string, soyer: string | null): Promise<string> {
-  const { efforts } = await load(join(root, ".soyer", "contract.json"));
-  const effort = efforts.find((candidate) => candidate.id === id);
-  const next = `${effort ? await nextCommand(root, effort) : "start"} ${quote(id)}`;
+  const { tasks } = await load(join(root, ".soyer", "contract.json"));
+  const task = tasks.find((candidate) => candidate.id === id);
+  const next = `${task ? await nextCommand(root, task) : "start"} ${quote(id)}`;
   return soyer === null
     ? `Once the cause is fixed, run: ${COMMAND} ${next}`
     : `Once the cause is fixed, ask the user to have Soyer, in pane ${soyer}, run ${next}. Do not run it yourself`;
 }
 
 async function alreadyStarted(
-  { efforts }: Contract,
+  { tasks }: Contract,
   id: string,
-  goOn: (effort: string) => Promise<string>,
+  goOn: (task: string) => Promise<string>,
 ): Promise<string> {
   const only = "One request starts one cook";
-  if (!efforts.some((effort) => effort.id === id))
+  if (!tasks.some((task) => task.id === id))
     return (
       `another call is starting ${id || "a cook"} for this request already. ${only}. If status does ` +
       "not show it in a minute, ask the user to type /soyer:cook again"
     );
-  return `this request has already started the effort ${id}. ${only}. If status shows no cook for it: ${await goOn(id)}`;
+  return `this request has already started the task ${id}. ${only}. If status shows no cook for it: ${await goOn(id)}`;
 }
 
 /** Shows the cook to the user who asked for it. It runs either way, so this only says why not. */

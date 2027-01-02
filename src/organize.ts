@@ -8,19 +8,19 @@ import {
 } from "./cooks.ts";
 import {
   arrange,
-  clearEffortCommands,
-  effortCommands,
-  type EffortKey,
+  clearTaskCommands,
   orderPanes,
   reorder,
+  taskCommands,
+  type TaskKey,
 } from "./layout.ts";
 import { processes } from "./processes.ts";
 import { listPanes, literal, ownPane, type Pane, tmux, tmuxAll, WINDOW } from "./tmux.ts";
 
 const COOKS = "cooks";
 
-/** The window where a pane belongs: Soyer's, the one for cooks opened by hand, or an effort's. */
-type Place = typeof WINDOW | typeof COOKS | EffortKey;
+/** The window where a pane belongs: Soyer's, the one for cooks opened by hand, or a task's. */
+type Place = typeof WINDOW | typeof COOKS | TaskKey;
 
 export interface Plan {
   /** Where panes belong. Those that are not in it stay. */
@@ -35,10 +35,10 @@ export function plan(panes: Pane[], session: string, soyer: Pane, byHand: Set<st
     if (pane.id === soyer.id) return WINDOW;
     if (isLaunched(pane)) {
       if (pane.root !== soyer.root) return null;
-      const effort = { root: pane.root, id: pane.effort };
-      const windows = all.filter((other) => isIn(other, effort));
+      const task = { root: pane.root, id: pane.task };
+      const windows = all.filter((other) => isIn(other, task));
       const near = windows.length === 0 || windows.some((other) => other.session === session);
-      return near ? effort : null;
+      return near ? task : null;
     }
     if (!byHand.has(pane.id)) return null;
     return pane.windowRoot !== "" && pane.windowRoot !== soyer.root ? null : COOKS;
@@ -55,7 +55,7 @@ export function plan(panes: Pane[], session: string, soyer: Pane, byHand: Set<st
     ? panes
     : panes.map((pane) =>
         pane.windowId === soyer.windowId
-          ? { ...pane, windowRoot: "", windowEffort: "", windowCooks: "" }
+          ? { ...pane, windowRoot: "", windowTask: "", windowCooks: "" }
           : pane,
       );
   const places = here(tagged).flatMap((pane): [string, Place][] => {
@@ -69,7 +69,7 @@ export function plan(panes: Pane[], session: string, soyer: Pane, byHand: Set<st
 function isIn(pane: Pane, place: Place): boolean {
   if (place === WINDOW) return false;
   if (place === COOKS) return pane.windowCooks !== "";
-  return pane.windowRoot === place.root && pane.windowEffort === place.id;
+  return pane.windowRoot === place.root && pane.windowTask === place.id;
 }
 
 /** Moves every cook in this tmux session to its window. Not complete if something failed. */
@@ -198,7 +198,7 @@ const unfinished = (pane: Pane, place: Place) =>
 /** Takes away what a window had for another purpose. */
 async function clear(pane: Pane, place: Place = WINDOW): Promise<void> {
   const commands = [
-    ...(pane.windowEffort && typeof place === "string" ? clearEffortCommands(pane.id) : []),
+    ...(pane.windowTask && typeof place === "string" ? clearTaskCommands(pane.id) : []),
     ...(pane.windowCooks && place !== COOKS
       ? [["set-option", "-w", "-u", "-t", pane.id, "@soyer_window_cooks"]]
       : []),
@@ -213,13 +213,13 @@ async function setUp(pane: Pane, place: Place): Promise<void> {
     ["rename-window", "-t", pane.id, literal(nameOf(place))],
     ["set-option", "-w", "-t", pane.id, "automatic-rename", "off"],
     ...(place === COOKS ? [["set-option", "-w", "-t", pane.id, "@soyer_window_cooks", "1"]] : []),
-    ...(typeof place === "object" ? effortCommands(pane.id, place) : []),
+    ...(typeof place === "object" ? taskCommands(pane.id, place) : []),
   );
 }
 
 /** Names a window that Soyer has left after its purpose, or else lets tmux name it again. */
-async function giveNameBack({ windowId, windowEffort, windowCooks }: Pane): Promise<void> {
-  const name = windowEffort || (windowCooks && COOKS);
+async function giveNameBack({ windowId, windowTask, windowCooks }: Pane): Promise<void> {
+  const name = windowTask || (windowCooks && COOKS);
   if (name) await tmux("rename-window", "-t", windowId, literal(name));
   else
     await tmuxAll(

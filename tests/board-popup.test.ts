@@ -14,9 +14,9 @@ import {
   type Client,
   closeAll,
   createFixture,
-  effort,
   type Fixture,
   openOrchestrator,
+  task,
   TEST_TIMEOUT,
   until,
 } from "./helpers/fixture.ts";
@@ -37,12 +37,12 @@ const waiting = (text: string, since: number, seen = false): CookStatus => ({
 const working: CookStatus = { kind: "running", text: "working" };
 
 const leg = (id: string, name: string, number: string, status = working): BoardCook => ({
-  pane: pane(id, { root: "/r", effort: name, leg: "build", number }),
+  pane: pane(id, { root: "/r", task: name, leg: "build", number }),
   kind: "leg",
   status,
 });
 const lead = (id: string, name: string, status = working): BoardCook => ({
-  pane: pane(id, { root: "/r", effort: name, role: "lead" }),
+  pane: pane(id, { root: "/r", task: name, role: "lead" }),
   kind: "lead",
   status,
 });
@@ -110,7 +110,7 @@ describe("the list", () => {
     expect(text).toContain("/soyer:status");
   });
 
-  test("keeps long efforts apart by their legs", () => {
+  test("keeps long tasks apart by their legs", () => {
     const name = "feat-" + "long-".repeat(12);
     const rows = boardRows([leg("%1", name, "1"), leg("%2", name, "2")], NOW);
     const text = plain(draw(rows, 60, 12, "%1")).join("\n");
@@ -166,7 +166,7 @@ describe("Soyer's row", () => {
   });
 
   test("scrolls with a long list, and can be reached from its end", () => {
-    const cooks = Array.from({ length: 30 }, (_, i) => leg(`%${i + 10}`, `effort-${i}`, "1"));
+    const cooks = Array.from({ length: 30 }, (_, i) => leg(`%${i + 10}`, `task-${i}`, "1"));
     const rows = boardRows(cooks, NOW, undefined, soyer);
     const panes = rows.flatMap((row) => row.pane ?? []);
     let position = { cursor: panes.at(-1), scroll: 0 };
@@ -210,7 +210,7 @@ test("an age is short, and never negative or absurd", () => {
 
 describe("the frame", () => {
   const many = Array.from({ length: 60 }, (_, i) =>
-    leg(`%${i}`, `effort-${String(i).padStart(2, "0")}`, "1", i < 20 ? waiting("x", i) : working),
+    leg(`%${i}`, `task-${String(i).padStart(2, "0")}`, "1", i < 20 ? waiting("x", i) : working),
   );
   const wide = [hand("%1", "日本語の窓".repeat(9) + "\x1b[31mred\x07", waiting("止", NOW - 60))];
 
@@ -336,7 +336,7 @@ function addCook(fx: Fixture, id: string, tags: Record<string, string> = {}, cwd
     ...["new-window", "-d", "-P", "-F", "#{pane_id}", "-t"],
     ...[`${fx.tmux("display-message", "-p", "-t", cwd, "#{session_id}")}:`, "-n", id, "sh"],
   );
-  const base = { root: fx.repo, effort: id, leg: "plan", number: "1", state: "attention" };
+  const base = { root: fx.repo, task: id, leg: "plan", number: "1", state: "attention" };
   fx.tag(made, { ...base, need: "question", since: String(nowS() - 240), ...tags });
   return made;
 }
@@ -385,7 +385,7 @@ test("prefix S and Enter reach the first cook that needs the user", async () => 
 
 test("the popup shows the project's own name once it has read the plan", async () => {
   const fx = createFixture();
-  fx.writeContract({ project: "My App", efforts: [effort("feat/a")] });
+  fx.writeContract({ project: "My App", tasks: [task("feat/a")] });
   await openOrchestrator(fx);
   const client = fx.attachClient();
   client.keys("C-b", "S");
@@ -417,12 +417,12 @@ test("with nothing that needs the user, prefix S and Enter go to Soyer", async (
 test("s goes to Soyer from a cook far down, and into another tmux session", async () => {
   const fx = createFixture();
   const soyer = await openOrchestrator(fx);
-  for (let i = 0; i < 30; i++) addCook(fx, `effort-${i}`, { since: String(nowS() - 5000 + i) });
+  for (let i = 0; i < 30; i++) addCook(fx, `task-${i}`, { since: String(nowS() - 5000 + i) });
   const client = fx.attachClient({ width: 40, height: 12 });
   client.keys("C-b", "S");
   await showsOnScreen(client, SHORT_HELP);
   client.keys(...Array<string>(29).fill("j"));
-  await cursorAt(client, "effort-29 / 1 plan");
+  await cursorAt(client, "task-29 / 1 plan");
   client.keys("s");
   await arrives(fx, client, soyer.pane);
 
@@ -466,7 +466,7 @@ test("a jump reaches the same window, a zoomed one and another session", async (
   const client = fx.attachClient();
   const inWindow = fx.tmux("split-window", "-d", "-P", "-F", "#{pane_id}", "-t", fx.pane, "sh");
   const tags = { root: fx.repo, leg: "plan", number: "1", state: "attention", need: "question" };
-  fx.tag(inWindow, { ...tags, effort: "a", since: String(nowS() - 400) });
+  fx.tag(inWindow, { ...tags, task: "a", since: String(nowS() - 400) });
   fx.tmux("resize-pane", "-Z", "-t", fx.pane);
   await openPopup(client);
   await cursorAt(client, "a / 1 plan");
@@ -517,14 +517,14 @@ test("the last of 60 cooks can be reached in a small terminal", async () => {
   const fx = createFixture();
   await openOrchestrator(fx);
   const ids = Array.from({ length: 60 }, (_, i) =>
-    addCook(fx, `effort-${i}`, { since: String(nowS() - 50_000 + i * 60) }),
+    addCook(fx, `task-${i}`, { since: String(nowS() - 50_000 + i * 60) }),
   );
   const client = fx.attachClient({ width: 80, height: 24 });
   await openPopup(client);
   client.keys(...Array<string>(30).fill("Down"), ...Array<string>(40).fill("j"));
-  await cursorAt(client, "effort-59 / 1 plan");
+  await cursorAt(client, "task-59 / 1 plan");
   client.keys("Up");
-  await cursorAt(client, "effort-58 / 1 plan");
+  await cursorAt(client, "task-58 / 1 plan");
   client.keys("j", "Enter");
   await arrives(fx, client, ids.at(-1)!);
 });
@@ -548,7 +548,7 @@ test("the popup follows its cooks, and a refresh keeps how long one has waited",
   await cursorAt(client, "feat-b / 1 plan");
   fx.tmux("kill-pane", "-t", second);
   await until("no cook is left", () => !client.screen().includes("feat-b"), 5000);
-  expect(client.screen()).toContain("The plan has no efforts yet");
+  expect(client.screen()).toContain("The plan has no tasks yet");
 });
 
 test("a pane that closes just before Enter is reported", async () => {

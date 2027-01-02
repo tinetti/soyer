@@ -9,7 +9,7 @@ allowed-tools: Bash(bun:*), Bash(echo:*)
 
 !`bun "--cwd=${CLAUDE_PLUGIN_ROOT}" "--config=${CLAUDE_PLUGIN_ROOT}/bunfig.toml" "${CLAUDE_PLUGIN_ROOT}/src/cli.ts" "from=$PWD" config $ARGUMENTS 2>&1 || echo "exited $?"`
 
-## Task
+## What to do
 
 Tell me each setting in the block above, whether it is on, and what it does, including which files it
 deletes. Do not run anything or change a setting yourself.

@@ -5,20 +5,20 @@ import { deriveState } from "../src/state.ts";
 import {
   closeAll,
   createFixture,
-  effort,
   type Fixture,
   leg,
+  task,
   TEST_TIMEOUT,
 } from "./helpers/fixture.ts";
 
 setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
 
-const three = () => effort("feat/a", [leg("plan"), leg("build"), leg("review")]);
+const three = () => task("feat/a", [leg("plan"), leg("build"), leg("review")]);
 
 function started(item = three()) {
   const fx = createFixture();
-  fx.writeContract({ efforts: [item] });
+  fx.writeContract({ tasks: [item] });
   const worktree = fx.addWorktree(item);
   const pass = (id: string) => writeFileSync(join(worktree, `${id}.done`), "");
   return { fx, item, worktree, pass };
@@ -26,18 +26,18 @@ function started(item = three()) {
 
 async function derive(fx: Fixture, checkBudgetMs = 10_000) {
   const view = await deriveState(fx.repo, { checkBudgetMs });
-  return { view, first: view.efforts[0]!, warnings: view.warnings };
+  return { view, first: view.tasks[0]!, warnings: view.warnings };
 }
 
 function worker(fx: Fixture, legId: string, state?: string): string {
   const pane = fx.newWindow("feat-a");
-  fx.tag(pane, { root: fx.repo, effort: "feat-a", leg: legId, ...(state ? { state } : {}) });
+  fx.tag(pane, { root: fx.repo, task: "feat-a", leg: legId, ...(state ? { state } : {}) });
   return pane;
 }
 
 test("no branch: not started, at the first leg", async () => {
   const fx = createFixture();
-  fx.writeContract({ efforts: [three()] });
+  fx.writeContract({ tasks: [three()] });
   const { first, warnings } = await derive(fx);
   expect(first).toMatchObject({ phase: "not-started", pr: "none" });
   expect(first.current).toMatchObject({ number: 1, result: "not-run" });
@@ -59,8 +59,8 @@ test("the current leg is the first whose check does not pass", async () => {
   expect((await derive(fx)).first.current?.number).toBe(1);
 });
 
-test("a PR merged outside Soyer finishes the effort without running checks", async () => {
-  const { fx, item, worktree } = started(effort("feat/a", [leg("plan", "touch ran; false")]));
+test("a PR merged outside Soyer finishes the task without running checks", async () => {
+  const { fx, item, worktree } = started(task("feat/a", [leg("plan", "touch ran; false")]));
   fx.setPr(item.branch, "OPEN");
   expect((await derive(fx)).first).toMatchObject({ phase: "active", pr: { state: "OPEN" } });
   rmSync(join(worktree, "ran"));
@@ -72,17 +72,17 @@ test("a PR merged outside Soyer finishes the effort without running checks", asy
 
 test("a merged PR still counts after its branch is deleted", async () => {
   const fx = createFixture();
-  fx.writeContract({ efforts: [three()] });
+  fx.writeContract({ tasks: [three()] });
   fx.setPr("feat/a", "MERGED");
   expect((await derive(fx)).first.phase).toBe("finished");
 });
 
-test("GitHub unreachable: unknown and one warning, however many efforts", async () => {
+test("GitHub unreachable: unknown and one warning, however many tasks", async () => {
   const fx = createFixture();
-  fx.writeContract({ efforts: [three(), effort("feat/b")] });
+  fx.writeContract({ tasks: [three(), task("feat/b")] });
   fx.failGh("could not resolve host");
   const { view, warnings } = await derive(fx);
-  expect(view.efforts.map((item) => item.pr)).toEqual(["unknown", "unknown"]);
+  expect(view.tasks.map((item) => item.pr)).toEqual(["unknown", "unknown"]);
   expect(warnings).toHaveLength(1);
   expect(warnings[0]).toContain("could not resolve host");
   const shown = fx.cli(["status"]);
@@ -138,7 +138,7 @@ test("a dead pane is exited, whatever its tag says, and its check runs", async (
 });
 
 test("a working leg is current and its check is not run", async () => {
-  const { fx, worktree } = started(effort("feat/a", [leg("plan", "touch ran"), leg("build")]));
+  const { fx, worktree } = started(task("feat/a", [leg("plan", "touch ran"), leg("build")]));
   worker(fx, "plan", "working");
   expect((await derive(fx)).first.current).toMatchObject({ number: 1, result: "not-run" });
   expect(existsSync(join(worktree, "ran"))).toBe(false);
@@ -170,17 +170,17 @@ test("an earlier check that stops passing is a warning, not a hidden fact", asyn
   expect(next()).toContain("launch leg 1 (plan)");
 });
 
-test("checks stop at the budget, and efforts are checked in parallel", async () => {
+test("checks stop at the budget, and tasks are checked in parallel", async () => {
   const fx = createFixture();
-  const efforts = ["feat/a", "feat/b", "feat/c"].map((branch) =>
-    effort(branch, [leg("slow", "sleep 1"), leg("stuck", "sleep 60")]),
+  const tasks = ["feat/a", "feat/b", "feat/c"].map((branch) =>
+    task(branch, [leg("slow", "sleep 1"), leg("stuck", "sleep 60")]),
   );
-  fx.writeContract({ efforts });
-  for (const item of efforts) fx.addWorktree(item);
+  fx.writeContract({ tasks });
+  for (const item of tasks) fx.addWorktree(item);
   const from = Date.now();
   const { view } = await derive(fx, 2500);
   expect(Date.now() - from).toBeLessThan(5000);
-  for (const item of view.efforts)
+  for (const item of view.tasks)
     expect(item.legs.map((entry) => entry.result)).toEqual(["pass", "timeout"]);
 });
 
@@ -191,11 +191,11 @@ test("works outside tmux, where no panes are known", () => {
   expect(result.stdout).toContain("leg 1 of 3, plan");
 });
 
-test("shows efforts, next steps and decisions", () => {
+test("shows tasks, next steps and decisions", () => {
   const { fx, pass } = started();
   fx.writeContract({
-    efforts: [three(), effort("fix/b")],
-    decisions: [{ at: "2026-01-02", decision: "Use bun", why: "It is fast", effort: "fix-b" }],
+    tasks: [three(), task("fix/b")],
+    decisions: [{ at: "2026-01-02", decision: "Use bun", why: "It is fast", task: "fix-b" }],
   });
   pass("plan");
   const { stdout } = fx.cli(["status"]);
@@ -219,7 +219,7 @@ test("shows the note with its age, before the decisions", () => {
 });
 
 test("refuses without a contract, outside a repo, and with a tracked contract", () => {
-  const { fx, worktree } = started(effort("feat/a", [leg("plan", "touch ran")]));
+  const { fx, worktree } = started(task("feat/a", [leg("plan", "touch ran")]));
   fx.git(["add", "-f", ".soyer/contract.json"]);
   const tracked = fx.cli(["status"]);
   expect(tracked.code).toBe(1);

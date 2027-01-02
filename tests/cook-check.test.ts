@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { readEvents } from "../src/events.ts";
 import { prCheck } from "../src/github.ts";
 import { readProgress, refreshProgress } from "../src/progress.ts";
-import { choice, efforts, launchedPane, project, start, state, type } from "./helpers/cook.ts";
+import { choice, launchedPane, project, start, state, tasks, type } from "./helpers/cook.ts";
 import { closeAll, type Fixture, until } from "./helpers/fixture.ts";
 
 // One of the checks takes longer than the 20 seconds that it gets.
@@ -13,7 +13,7 @@ afterEach(closeAll);
 
 const OPEN_A_PR = "So open a pull request from this branch when the work is ready.";
 const check = (...lines: string[]) => choice("fix/it", ...lines);
-const savedCheck = (fx: Fixture) => efforts(fx)[0]!.legs[0]!.check;
+const savedCheck = (fx: Fixture) => tasks(fx)[0]!.legs[0]!.check;
 const brief = async (fx: Fixture) => (await fx.workers(1))[0]!.args.at(-1)!;
 const PASSES = "passes already";
 
@@ -66,13 +66,13 @@ test.each([
   const running = fx.background(["cook", id], { pane: soyer, input });
   await until("the worktree is there", () => existsSync(join(fx.repo, ".worktrees", "fix-it")));
 
-  const [saved] = efforts(fx);
+  const [saved] = tasks(fx);
   const [work] = saved!.legs;
   const changed = {
     ...{ ...saved!, goal: "Changed", files: ["new/"] },
     legs: [{ ...work!, prompt: "changed too", check: theirs ?? work!.check }],
   };
-  const change = JSON.stringify({ efforts: [changed] });
+  const change = JSON.stringify({ tasks: [changed] });
   expect(fx.cli(["apply"], { pane: soyer, input: change }).code).toBe(0);
   writeFileSync(go, "");
 
@@ -81,7 +81,7 @@ test.each([
   expect(stdout).toContain(note);
   const ours = ends === "true" ? prCheck("fix/it") : given;
   const legs = [{ ...changed.legs[0]!, check: theirs ?? ours }];
-  expect(efforts(fx)).toEqual([{ ...changed, legs }]);
+  expect(tasks(fx)).toEqual([{ ...changed, legs }]);
   expect(await brief(fx)).toContain("changed too");
 });
 
@@ -105,7 +105,7 @@ test("a cook that Soyer launches during the trial is reported, and its check sta
   expect(savedCheck(fx)).toBe(prCheck("fix/it"));
   expect(await fx.workers(1)).toHaveLength(1);
   const [event] = readEvents(fx.repo).map(({ event }) => event);
-  expect(event).toMatchObject({ kind: "started", effort: "fix-it", pane: launched });
+  expect(event).toMatchObject({ kind: "started", task: "fix-it", pane: launched });
   expect(event).not.toHaveProperty("retry");
 });
 

@@ -12,7 +12,7 @@ export const REASONS = {
   "check-slow": "check did not finish",
   "check-broken": "check could not run",
   "no-wait": "stopped, and nothing will wake it",
-  lost: "its effort's state is unknown",
+  lost: "its task's state is unknown",
   overdue: "its check result never came",
   "never-started": "never started",
   exited: "exited",

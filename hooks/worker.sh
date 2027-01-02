@@ -1,7 +1,7 @@
 #!/bin/sh
 # Keeps the state of a worker's pane current: worker.sh <event>
 # It must never print to stdout, which the worker would read, or fail, which could block it.
-[ -n "$SOYER_EFFORT" ] && [ -n "$TMUX" ] && [ -n "$TMUX_PANE" ] || exit 0
+[ -n "$SOYER_TASK" ] && [ -n "$TMUX" ] && [ -n "$TMUX_PANE" ] || exit 0
 case $1 in
   PostToolUse*)
     # These come with every tool call, so start bun only if there is something to change.

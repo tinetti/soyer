@@ -4,11 +4,11 @@ import { join } from "node:path";
 import {
   closeAll,
   createFixture,
-  effort,
   type ExecOptions,
   type Fixture,
   leg,
   openOrchestrator,
+  task,
   TEST_TIMEOUT,
 } from "./helpers/fixture.ts";
 
@@ -36,7 +36,7 @@ const WARNING = "before Soyer was installed or updated";
 test("every cook is listed once, under its parent, in status and the brief", async () => {
   const fx = createFixture();
   fx.writeContract({
-    efforts: [effort("feat/b", [leg("plan", "true"), leg("build", "false")]), effort("feat/a")],
+    tasks: [task("feat/b", [leg("plan", "true"), leg("build", "false")]), task("feat/a")],
   });
   const soyer = await openOrchestrator(fx);
   fx.cli(["start", "feat-b"], { pane: soyer.pane });
@@ -47,7 +47,7 @@ test("every cook is listed once, under its parent, in status and the brief", asy
   await fx.fire(build, "SessionStart", { source: "startup" });
   // A cook of this project in another tmux session still belongs to it. Its claude has exited.
   const far = fx.newSession("two");
-  fx.tag(far, { root: fx.repo, effort: "feat-a", leg: "plan", number: "1", state: "working" });
+  fx.tag(far, { root: fx.repo, task: "feat-a", leg: "plan", number: "1", state: "working" });
   fx.tmux("set-option", "-p", "-t", far, "remain-on-exit", "on");
   fx.tmux("respawn-pane", "-k", "-t", far, "true");
   await Bun.sleep(200);
@@ -59,7 +59,7 @@ test("every cook is listed once, under its parent, in status and the brief", asy
   fx.tmux("link-window", "-d", "-s", window, "-t", "two:9");
   // Another project's cook in this tmux session.
   const guest = fx.newWindow("guest");
-  const theirs = { root: "/work/other", effort: "feat-x", leg: "test", number: "2" };
+  const theirs = { root: "/work/other", task: "feat-x", leg: "test", number: "2" };
   fx.tag(guest, { ...theirs, state: "attention" });
 
   const expected = [
@@ -82,17 +82,17 @@ test("every cook is listed once, under its parent, in status and the brief", asy
 
 test("legs are listed under their lead, until it exits", async () => {
   const fx = createFixture();
-  fx.writeContract({ efforts: [effort("feat/a"), effort("feat/b")] });
+  fx.writeContract({ tasks: [task("feat/a"), task("feat/b")] });
   const soyer = await openOrchestrator(fx);
   const cook = (tags: Record<string, string>) => {
     const pane = fx.newWindow("x");
-    fx.tag(pane, { root: fx.repo, effort: "feat-a", ...tags });
+    fx.tag(pane, { root: fx.repo, task: "feat-a", ...tags });
     return pane;
   };
   const plan = cook({ leg: "plan", number: "1", state: "done" });
   const lead = cook({ role: "lead", leg: "", state: "idle" });
   const build = cook({ leg: "build", number: "2", state: "working" });
-  const unled = cook({ effort: "feat-b", leg: "plan", number: "1", state: "working" });
+  const unled = cook({ task: "feat-b", leg: "plan", number: "1", state: "working" });
   const ours = `- Soyer: pane ${soyer.pane} (this project)`;
   const other = ["  - feat-b", `    - leg 1, plan: pane ${unled}, working`];
   expect(tree(status(fx, { pane: soyer.pane }))).toEqual([
@@ -149,7 +149,7 @@ test("a cook that quit is not listed, and neither is its orchestrator", async ()
 
 test("sessions that have not registered are counted in one warning", async () => {
   const fx = createFixture();
-  fx.writeContract({ efforts: [effort("feat/a")] });
+  fx.writeContract({ tasks: [task("feat/a")] });
   const soyer = await openOrchestrator(fx);
   const first = await fx.openCook();
   const second = await fx.openCook({ shell: true });

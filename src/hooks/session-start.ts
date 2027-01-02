@@ -15,7 +15,7 @@ await answer("SessionStart", async (input) => {
   const isNew = input.source === "startup" || input.source === "resume";
   const lead = await ownLead(input);
   if (lead) {
-    if (isNew) releaseWait(lead.root, lead.effort);
+    if (isNew) releaseWait(lead.root, lead.task);
     // A new lead has its brief as its prompt.
     return input.source === "startup" ? null : { additionalContext: await briefLead(lead) };
   }
@@ -44,10 +44,10 @@ await answer("SessionStart", async (input) => {
   }
 });
 
-async function briefLead({ root, effort }: Pane): Promise<string> {
+async function briefLead({ root, task }: Pane): Promise<string> {
   const panes = await listPanes();
   const events = readEvents(root)
     .map(({ event }) => event)
-    .filter((event) => listener(event, root, panes)?.effort === effort);
-  return rebriefLead(root, effort, events, CHECK_BUDGET_MS);
+    .filter((event) => listener(event, root, panes)?.task === task);
+  return rebriefLead(root, task, events, CHECK_BUDGET_MS);
 }

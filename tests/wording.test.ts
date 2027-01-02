@@ -49,3 +49,18 @@ test("what people and sessions read calls the orchestrator Soyer", () => {
   ];
   expect(offending).toEqual([]);
 });
+
+test("an effort is called a task everywhere", () => {
+  const all = [
+    ...["README.md", ".claude-plugin/plugin.json", "bin/worker.sh"],
+    ...["src/**/*.ts", "commands/*.md", "hooks/*"].flatMap(files),
+  ];
+  const offending = all.flatMap((file) =>
+    read(file)
+      .split("\n")
+      // claude's own option keeps its name.
+      .filter((line) => /effort|\ban task/i.test(line.replaceAll("--effort", "")))
+      .map((line) => `${file}: ${line.trim()}`),
+  );
+  expect(offending).toEqual([]);
+});

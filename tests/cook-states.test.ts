@@ -4,12 +4,12 @@ import { dirname, join } from "node:path";
 import { readEvents } from "../src/events.ts";
 import { prCheck } from "../src/github.ts";
 import { renderEvent } from "../src/render.ts";
-import { choice, contract, efforts, project, start, state, type, typed } from "./helpers/cook.ts";
+import { choice, contract, project, start, state, tasks, type, typed } from "./helpers/cook.ts";
 import {
   closeAll,
   createFixture,
-  effort,
   type Fixture,
+  task,
   TEST_TIMEOUT,
   until,
 } from "./helpers/fixture.ts";
@@ -90,11 +90,11 @@ describe("the name is taken", () => {
   const AGAIN = "Pick another branch and make the call again";
 
   test.each(["feat/a", "Feat/A", "feat-a", "feat/a/more", "feat"])(
-    "by an effort, for %s",
+    "by a task, for %s",
     async (branch) => {
-      const { fx, soyer } = await project(effort("feat/a"));
+      const { fx, soyer } = await project(task("feat/a"));
       const stderr = refused(fx, soyer, choice(branch));
-      expect(stderr).toContain(`the name ${branch} is taken by the effort feat-a`);
+      expect(stderr).toContain(`the name ${branch} is taken by the task feat-a`);
       expect(stderr).toContain(AGAIN);
     },
   );
@@ -124,7 +124,7 @@ describe("the name is taken", () => {
   });
 
   test("and Claude may not choose another if the user gave it", async () => {
-    const { fx, soyer } = await project(effort("feat/a"));
+    const { fx, soyer } = await project(task("feat/a"));
     const stderr = refused(fx, soyer, "goal: x", "--name feat/a fix it");
     expect(stderr).toContain("with another --name");
     expect(stderr).not.toContain(AGAIN);
@@ -150,7 +150,7 @@ test("nothing is saved when origin cannot be reached", async () => {
 test("from a worktree, the branch still starts from origin's default branch", async () => {
   const { fx, soyer } = await project();
   const origin = fx.addOrigin();
-  const worktree = fx.addWorktree(effort("feat/a"));
+  const worktree = fx.addWorktree(task("feat/a"));
   fx.git(["commit", "-q", "--allow-empty", "-m", "only here"], worktree);
   const head = moveOrigin(fx, origin);
   const id = type(fx, soyer, "fix it", worktree);
@@ -159,8 +159,8 @@ test("from a worktree, the branch still starts from origin's default branch", as
   expect(fx.git(["rev-parse", "fix/it"])).toBe(head);
 });
 
-test("warns when the files overlap an unfinished effort", async () => {
-  const other = { ...effort("feat/a"), files: ["src/"] };
+test("warns when the files overlap an unfinished task", async () => {
+  const other = { ...task("feat/a"), files: ["src/"] };
   const { fx, soyer } = await project(other);
   fx.addWorktree(other);
   const reply = start(fx, soyer, "fix it", choice("fix/it", "file: src/login.ts"));
@@ -194,7 +194,7 @@ describe("after a failure since the save", () => {
       return;
     }
     expect(stderr).toContain(`ask the user to have Soyer, in pane ${soyer}, run ${next} fix-it`);
-    expect(events).toMatchObject([{ kind: "started", effort: "fix-it", pane: "", retry: next }]);
+    expect(events).toMatchObject([{ kind: "started", task: "fix-it", pane: "", retry: next }]);
     const text = renderEvent(events[0]!, contract(fx));
     expect(text).toStartWith(
       `The user asked for fix-it with /soyer:cook in pane ${pane}, but it was not launched: `,
@@ -204,7 +204,7 @@ describe("after a failure since the save", () => {
   };
 
   test.each(Object.keys(panes))("of the worktree, from %s", async (kind) => {
-    const { fx, soyer } = await project(effort("feat/a"));
+    const { fx, soyer } = await project(task("feat/a"));
     const pane = await panes[kind]!(fx, soyer);
     // As a git that was killed leaves it, so the branch cannot be created.
     const lock = join(fx.repo, ".git", "refs", "heads", "fix", "it.lock");
@@ -214,14 +214,14 @@ describe("after a failure since the save", () => {
     expect(reply).toMatchObject({ code: 1, stdout: "" });
     expectGuidance(fx, reply.stderr, pane, soyer, "start");
     // Not the one that Claude gave, which passes already.
-    expect(efforts(fx).at(-1)!.legs[0]!.check).toBe(prCheck("fix/it"));
+    expect(tasks(fx).at(-1)!.legs[0]!.check).toBe(prCheck("fix/it"));
 
     rmSync(lock);
     expect(fx.cli(["start", "fix-it"], { pane: soyer })).toMatchObject({ code: 0, stderr: "" });
   });
 
   test.each(Object.keys(panes))("of the launch, from %s", async (kind) => {
-    const { fx, soyer } = await project(effort("feat/a"));
+    const { fx, soyer } = await project(task("feat/a"));
     const pane = await panes[kind]!(fx, soyer);
     // The briefs' folder cannot be made.
     const briefs = join(fx.repo, ".soyer", "briefs");
@@ -242,19 +242,19 @@ test("cook may be cut off after the save, and leaves a plan to go on with", asyn
   const input = choice("fix/it", "check: sleep 15");
   const running = fx.background(["cook", id], { pane: soyer, input });
   await until("the worktree is there", () => existsSync(join(fx.repo, ".worktrees", "fix-it")));
-  expect(efforts(fx)).toHaveLength(1);
+  expect(tasks(fx)).toHaveLength(1);
   process.kill(running.pid, "SIGKILL");
   await running.done;
-  expect(efforts(fx)[0]!.legs[0]!.check).toBe(prCheck("fix/it"));
+  expect(tasks(fx)[0]!.legs[0]!.check).toBe(prCheck("fix/it"));
   const again = fx.cli(["cook", id], { pane: soyer, input });
   expect(again.code).toBe(1);
-  expect(again.stderr).toContain("already started the effort fix-it");
+  expect(again.stderr).toContain("already started the task fix-it");
   expect(again.stderr).toContain("launch fix-it");
   await until("git is done", () => !existsSync(join(fx.repo, ".git/worktrees/fix-it/index.lock")));
   expect(fx.cli(["launch", "fix-it"], { pane: soyer })).toMatchObject({ code: 0, stderr: "" });
 });
 
-describe("one order starts one effort", () => {
+describe("one order starts one task", () => {
   test("when it is used again", async () => {
     const { fx, soyer } = await project();
     const id = type(fx, soyer, "fix it");
@@ -262,8 +262,8 @@ describe("one order starts one effort", () => {
     expect(call("fix/one").code).toBe(0);
     const again = call("fix/two");
     expect(again.code).toBe(1);
-    expect(again.stderr).toContain("already started the effort fix-one");
-    expect(efforts(fx)).toHaveLength(1);
+    expect(again.stderr).toContain("already started the task fix-one");
+    expect(tasks(fx)).toHaveLength(1);
   });
 
   test("when it is used twice at once", async () => {
@@ -275,9 +275,9 @@ describe("one order starts one effort", () => {
       ),
     );
     expect(results.map(({ code }) => code).sort()).toEqual([0, 1]);
-    expect(efforts(fx)).toHaveLength(1);
+    expect(tasks(fx)).toHaveLength(1);
     const loser = results.find(({ code }) => code === 1)!;
-    expect(loser.stderr).toMatch(/already started the effort fix-(one|two)|is starting/);
+    expect(loser.stderr).toMatch(/already started the task fix-(one|two)|is starting/);
     await fx.workers(1);
   });
 
@@ -305,7 +305,7 @@ test("different orders start at once, also when origin has moved", async () => {
   );
   for (const result of results) expect(result).toMatchObject({ code: 0, stderr: "" });
   expect(
-    efforts(fx)
+    tasks(fx)
       .map(({ branch }) => branch)
       .sort(),
   ).toEqual([...names].sort());
@@ -313,7 +313,7 @@ test("different orders start at once, also when origin has moved", async () => {
   await fx.workers(3);
 });
 
-describe("an order is given back when its effort cannot be saved", () => {
+describe("an order is given back when its task cannot be saved", () => {
   /** Runs these while the contract is locked, so that each has claimed its order before any saves. */
   async function whileLocked(fx: Fixture, soyer: string, calls: [string, string][], ms = 0) {
     const lock = `${fx.contractPath}.lock`;
@@ -336,15 +336,15 @@ describe("an order is given back when its effort cannot be saved", () => {
       ids.map((id) => [id, choice("fix/it")]),
     );
     expect(results.map(({ code }) => code).sort()).toEqual([0, 1]);
-    expect(efforts(fx)).toHaveLength(1);
+    expect(tasks(fx)).toHaveLength(1);
     const loser = results.findIndex(({ code }) => code === 1);
-    expect(results[loser]!.stderr).toContain("the name fix/it is taken by the effort fix-it");
+    expect(results[loser]!.stderr).toContain("the name fix/it is taken by the task fix-it");
     expect(results[loser]!.stderr).toContain("Pick another branch and make the call again");
 
     const again = fx.cli(["cook", ids[loser]!], { pane: soyer, input: choice("fix/other") });
     expect(again).toMatchObject({ code: 0, stderr: "" });
-    expect(efforts(fx).map(({ branch }) => branch)).toEqual(["fix/it", "fix/other"]);
-    expect(efforts(fx)[1]!.legs[0]!.prompt).toBe(["one", "two"][loser]!);
+    expect(tasks(fx).map(({ branch }) => branch)).toEqual(["fix/it", "fix/other"]);
+    expect(tasks(fx)[1]!.legs[0]!.prompt).toBe(["one", "two"][loser]!);
   });
 
   test("and the user has to choose another name if the user gave it", async () => {
@@ -367,7 +367,7 @@ describe("an order is given back when its effort cannot be saved", () => {
     expect(result).toMatchObject({ code: 1, stdout: "" });
     expect(result!.stderr).toContain("another command is changing the contract");
     expect(result!.stderr).toContain("type /soyer:cook again");
-    expect(efforts(fx)).toEqual([]);
+    expect(tasks(fx)).toEqual([]);
     const again = fx.cli(["cook", id], { pane: soyer, input: choice("fix/it") });
     expect(again).toMatchObject({ code: 0, stderr: "" });
   });

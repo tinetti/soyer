@@ -25,10 +25,10 @@ import {
   alive,
   closeAll,
   createFixture,
-  effort,
   type Fixture,
   leg,
   openOrchestrator,
+  task,
   TEST_TIMEOUT,
   until,
 } from "./helpers/fixture.ts";
@@ -40,11 +40,11 @@ afterEach(closeAll);
 function setUp({ legs = ["plan"], start = true } = {}) {
   const fx = createFixture();
   const logged = (id: string, then: string) => `echo ${id} >> "${fx.root}/runs"; ${then}`;
-  const item = effort(
+  const item = task(
     "feat/a",
     legs.map((id) => leg(id, logged(id, `test -f "${fx.root}/${id}.ok"`))),
   );
-  fx.writeContract({ efforts: [item] });
+  fx.writeContract({ tasks: [item] });
   const worktree = start ? fx.addWorktree(item) : "";
   return {
     ...{ fx, item, worktree, logged },
@@ -74,10 +74,10 @@ async function refresh(fx: Fixture, options: Partial<RefreshOptions> = {}) {
 }
 const again = { again: true };
 
-/** A pane that counts as a cook of the effort. */
+/** A pane that counts as a cook of the task. */
 function addCook(fx: Fixture, tags: Record<string, string>) {
   const pane = fx.newWindow("feat-a");
-  fx.tag(pane, { root: fx.repo, effort: "feat-a", leg: "plan", number: "1", ...tags });
+  fx.tag(pane, { root: fx.repo, task: "feat-a", leg: "plan", number: "1", ...tags });
   return pane;
 }
 
@@ -133,7 +133,7 @@ describe("when a check runs", () => {
       expect(runs()).toEqual([]);
 
       const edited = [leg("plan", logged("edited", "true")), item.legs[1]!];
-      fx.writeContract({ efforts: [{ ...item, legs: edited }] });
+      fx.writeContract({ tasks: [{ ...item, legs: edited }] });
       await refresh(fx);
       expect(runs()).toEqual(["edited"]);
       await refresh(fx);
@@ -153,7 +153,7 @@ describe("when a check runs", () => {
   });
 
   const now = () => String(Math.floor(Date.now() / 1000));
-  test("not while a cook of the effort starts, works or is checked", async () => {
+  test("not while a cook of the task starts, works or is checked", async () => {
     const { fx, runs } = setUp();
     const pane = addCook(fx, { state: "", started_at: now() });
     const states: Record<string, string>[] = [
@@ -204,7 +204,7 @@ describe("when a check runs", () => {
     expect(runs()).toEqual(["plan"]);
   });
 
-  test("not for an effort that is merged, not started or without a worktree", async () => {
+  test("not for a task that is merged, not started or without a worktree", async () => {
     for (const options of [{}, again]) {
       const merged = setUp();
       merged.fx.setPr("feat/a", "MERGED");
@@ -261,7 +261,7 @@ describe("the check of a cook that stops", () => {
 
   const stop = (fx: Fixture, pane: string, checkMs?: number) =>
     settle(
-      { root: fx.repo, effort: "feat-a", leg: "plan", pane, attempt: "1", turn: "t" },
+      { root: fx.repo, task: "feat-a", leg: "plan", pane, attempt: "1", turn: "t" },
       { checkMs },
     );
   const working = { state: "working", attempt: "1", turn: "t" };
@@ -276,7 +276,7 @@ describe("the check of a cook that stops", () => {
     expect(readCheck(fx.repo, "feat-a", "plan")).toBeUndefined();
 
     rmSync(join(fx.repo, ".soyer", "progress"));
-    fx.writeContract({ efforts: [{ ...item, legs: [leg("plan", "sleep 60")] }] });
+    fx.writeContract({ tasks: [{ ...item, legs: [leg("plan", "sleep 60")] }] });
     fx.tag(pane, working);
     await stop(fx, pane, 200);
     expect(fx.option(pane, "@soyer_state")).toBe("attention");
@@ -296,7 +296,7 @@ describe("the check of a cook that stops", () => {
     const began = join(fx.root, "began");
     const go = join(fx.root, "go");
     const check = `touch "${began}"; while [ ! -f "${go}" ]; do sleep 0.05; done; false`;
-    fx.writeContract({ efforts: [{ ...item, legs: [leg("plan", check)] }] });
+    fx.writeContract({ tasks: [{ ...item, legs: [leg("plan", check)] }] });
     const refreshed = refresh(fx);
     await until("the check runs", () => existsSync(began));
     const newer = saved({ check, at: Date.now() });
@@ -310,10 +310,10 @@ describe("the check of a cook that stops", () => {
 
 test("closing stops the check, all that it started, and gh, and saves nothing", async () => {
   const { fx, item } = setUp();
-  const other = effort("feat/b");
+  const other = task("feat/b");
   const pidFile = join(fx.root, "pid");
   const check = `sleep 60 & echo $! > "${pidFile}.tmp"; mv "${pidFile}.tmp" "${pidFile}"; wait`;
-  fx.writeContract({ efforts: [{ ...item, legs: [leg("plan", check), leg("build")] }, other] });
+  fx.writeContract({ tasks: [{ ...item, legs: [leg("plan", check), leg("build")] }, other] });
   fx.hangGh(other.branch);
   const closing = new AbortController();
   const refreshed = refresh(fx, { signal: closing.signal });
@@ -346,7 +346,7 @@ test("a check that is stopped can clean up, and is killed if it does not end", a
     rmSync(file("pid"), { force: true });
     writeFileSync(file("check.sh"), script);
     const check = `sh "${file("check.sh")}"; true`;
-    fx.writeContract({ efforts: [{ ...item, legs: [leg("plan", check)] }] });
+    fx.writeContract({ tasks: [{ ...item, legs: [leg("plan", check)] }] });
     const closing = new AbortController();
     const refreshed = refresh(fx, { signal: closing.signal });
     await until("the check runs", () => existsSync(file("pid")));
@@ -368,7 +368,7 @@ test("a check that is stopped can clean up, and is killed if it does not end", a
 test("a check that runs out of time never replaces a pass of the same command", async () => {
   const { fx, item } = setUp();
   const [slow, next] = [leg("plan", "sleep 60"), leg("build", "true")];
-  fx.writeContract({ efforts: [{ ...item, legs: [slow, next] }] });
+  fx.writeContract({ tasks: [{ ...item, legs: [slow, next] }] });
   const passes = { plan: saved({ check: slow.check }), build: saved({ check: next.check }) };
   for (const [id, pass] of Object.entries(passes)) saveCheck(fx.repo, "feat-a", id, pass);
   for (const options of [{}, again]) {
@@ -385,10 +385,10 @@ test("a check that runs out of time never replaces a pass of the same command", 
 
 test("all checks share one budget, and one that never started has no result", async () => {
   const { fx } = setUp();
-  const slow = effort("feat/b", [leg("plan", "sleep 0.4"), leg("build", "sleep 60")]);
-  const late = effort("feat/c", [leg("plan", "sleep 0.9; true"), leg("build", "true")]);
+  const slow = task("feat/b", [leg("plan", "sleep 0.4"), leg("build", "sleep 60")]);
+  const late = task("feat/c", [leg("plan", "sleep 0.9; true"), leg("build", "true")]);
   for (const item of [slow, late]) fx.addWorktree(item);
-  fx.writeContract({ efforts: [slow, late] });
+  fx.writeContract({ tasks: [slow, late] });
   const started = Date.now();
   const { results } = await refresh(fx, { budgetMs: 800 });
   expect(Date.now() - started).toBeLessThan(5000);
@@ -507,7 +507,7 @@ describe("the files", () => {
     expect(readdirSync(dirname(file(fx))).sort()).toEqual(["one.json", "shared.json", "two.json"]);
   });
 
-  test("of efforts that left the plan are ignored, and newer results in memory stay", () => {
+  test("of tasks that left the plan are ignored, and newer results in memory stay", () => {
     const { fx, item } = setUp({ start: false });
     saveCheck(fx.repo, "gone", "plan", saved());
     saveCheck(fx.repo, "feat-a", "plan", saved({ at: 5 }));

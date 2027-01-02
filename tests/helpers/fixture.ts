@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import type { Contract, Effort, Leg } from "../../src/contract.ts";
+import type { Contract, Leg, Task } from "../../src/contract.ts";
 
 export const PLUGIN_ROOT = dirname(dirname(import.meta.dir));
 export const TEST_TIMEOUT = 30_000;
@@ -93,10 +93,10 @@ if [ "$1" = -p ]; then
 fi
 name="\${STUB_NAME-\${TMUX_PANE#%}}"
 kind=cook
-[ -n "$SOYER_EFFORT" ] && [ -z "$STUB_NAME" ] && kind=worker
+[ -n "$SOYER_TASK" ] && [ -z "$STUB_NAME" ] && kind=worker
 record="$stub/$kind-$name-$$"
 printf '%s\\0' "$PWD" "$TMUX_PANE" "\${CLAUDECODE-unset}\${CLAUDE_CODE_CHILD_SESSION-unset}" \\
-  "$SOYER_ROOT" "$SOYER_EFFORT" "$SOYER_LEG" "$SOYER_LEAD" "$@" > "$record.tmp"
+  "$SOYER_ROOT" "$SOYER_TASK" "$SOYER_LEG" "$SOYER_LEAD" "$@" > "$record.tmp"
 mv "$record.tmp" "$record"
 [ -f "$stub/claude-exits" ] && { echo "stub claude: exiting"; exit 3; }
 orders="$stub/orders-$name"
@@ -119,7 +119,7 @@ export interface WorkerRecord {
   /** "unsetunset" when both of Claude Code's nesting variables were removed. */
   nesting: string;
   root: string;
-  effort: string;
+  task: string;
   leg: string;
   /** "1" for a lead. */
   lead: string;
@@ -184,8 +184,8 @@ export interface Fixture {
   tmux(...args: string[]): string;
   newWindow(name: string): string;
   tag(pane: string, tags: Record<string, string>): void;
-  /** Creates `.worktrees/<id>` on the effort's branch, without launching anything. */
-  addWorktree(effort: Effort): string;
+  /** Creates `.worktrees/<id>` on the task's branch, without launching anything. */
+  addWorktree(task: Task): string;
   writeContract(contract: Partial<Contract>): void;
   /** The head is the commit that the PR ends with. */
   setPr(branch: string, state: "OPEN" | "MERGED" | "CLOSED", head?: string): void;
@@ -284,7 +284,7 @@ export function leg(id: string, check = `test -f ${id}.done`): Leg {
   return { id, title: `The ${id} leg`, prompt: `Do ${id}`, check };
 }
 
-export function effort(branch: string, legs: Leg[] = [leg("plan"), leg("build")]): Effort {
+export function task(branch: string, legs: Leg[] = [leg("plan"), leg("build")]): Task {
   return { id: branch.replaceAll("/", "-"), branch, goal: `Goal of ${branch}`, files: [], legs };
 }
 
@@ -546,10 +546,10 @@ export function createFixture(name = "demo"): Fixture {
     writeContract(contract) {
       mkdirSync(dirname(fixture.contractPath), { recursive: true });
       const full = {
-        version: 1,
+        version: 2,
         project: basename(repo),
         goal: "Ship it",
-        efforts: [],
+        tasks: [],
         decisions: [],
         ...contract,
       };
@@ -746,7 +746,7 @@ export function createFixture(name = "demo"): Fixture {
           lead = "",
           ...args
         ] = fields;
-        return { cwd, pane: own, nesting, root: project, effort: id, leg: legId, lead, args };
+        return { cwd, pane: own, nesting, root: project, task: id, leg: legId, lead, args };
       });
     },
     claudeExits(exits) {

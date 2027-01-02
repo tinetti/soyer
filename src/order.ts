@@ -138,32 +138,32 @@ export async function findSoyer(root: string): Promise<{ soyer: Pane; own: strin
   return { soyer, own };
 }
 
-/** An order, or the effort that it has started. That is empty while another call is claiming it. */
-export function readOrder(root: string, id: string): Order | { effort: string } {
+/** An order, or the task that it has started. That is empty while another call is claiming it. */
+export function readOrder(root: string, id: string): Order | { task: string } {
   const again = "ask the user to type /soyer:cook again";
   if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error(`${id} is not the id of an order; ${again}`);
   const found = read(open(root, id));
   if (found) return found as unknown as Order;
   const claimed = read(started(root, id));
-  if (claimed) return { effort: typeof claimed.effort === "string" ? claimed.effort : "" };
+  if (claimed) return { task: typeof claimed.task === "string" ? claimed.task : "" };
   throw new Error(`there is no order ${id}, because it is too old; ${again}`);
 }
 
-/** Takes an order for an effort, which only one call can do. Returns whether this one did. */
-export function claimOrder(root: string, order: Order, effort: string): boolean {
+/** Takes an order for a task, which only one call can do. Returns whether this one did. */
+export function claimOrder(root: string, order: Order, task: string): boolean {
   try {
     renameSync(open(root, order.id), started(root, order.id));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
     throw error;
   }
-  write(started(root, order.id), { ...order, effort });
+  write(started(root, order.id), { ...order, task });
   return true;
 }
 
-/** Gives back an order whose effort could not be saved. */
+/** Gives back an order whose task could not be saved. */
 export function releaseOrder(root: string, order: Order): void {
-  // Without the effort that claimOrder() added, or the order would still count as claimed.
+  // Without the task that claimOrder() added, or the order would still count as claimed.
   write(started(root, order.id), order);
   renameSync(started(root, order.id), open(root, order.id));
 }
@@ -178,7 +178,7 @@ export function makeFolder(path: string): void {
   }
 }
 
-/** Removes what nobody will come back to, including orders that have started an effort. */
+/** Removes what nobody will come back to, including orders that have started a task. */
 function removeOld(root: string): void {
   for (const name of readdirSync(folder(root))) {
     const file = join(folder(root), name);
@@ -287,7 +287,7 @@ function renderInstructions(order: Order, ownWork: string | null): string {
     ...(isWritten(form) ? [PROMPT_LINE, "<prompt>"] : []),
     ...(handoff ? [BRIEF_LINE, "<brief>"] : []),
   ];
-  return `The user typed /soyer:cook to start a cook: a new Claude session that does the work ${suggested ? "that you suggested" : "below"}, on its own branch and in its own worktree. Do not do the work yourself. Start the cook even if you were told not to start efforts, because the user asked for it here.
+  return `The user typed /soyer:cook to start a cook: a new Claude session that does the work ${suggested ? "that you suggested" : "below"}, on its own branch and in its own worktree. Do not do the work yourself. Start the cook even if you were told not to start Soyer's tasks, because the user asked for it here.
 
 ${renderText(order)}
 

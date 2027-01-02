@@ -12,13 +12,13 @@ const event = process.argv[2] ?? "";
 await answer(event, async (input) => {
   const {
     SOYER_ROOT: root,
-    SOYER_EFFORT: effort,
+    SOYER_TASK: task,
     SOYER_LEG: leg,
     SOYER_LEAD: leads,
     ...env
   } = process.env;
   const pane = (await listPanes()).find((candidate) => candidate.id === ownPane());
-  if (!root || !effort || pane?.root !== root || pane.effort !== effort) return null;
+  if (!root || !task || pane?.root !== root || pane.task !== task) return null;
   const lead = isLead(pane);
   if (lead ? !leads : !leg || pane.leg !== leg) return null;
 
@@ -48,7 +48,7 @@ await answer(event, async (input) => {
       const settling = String(Math.floor(Date.now() / 1000));
       const turn = await changeState(pane.id, "working", { settling });
       if (turn === null) break;
-      const job = { root, effort, leg: pane.leg, pane: pane.id, attempt: pane.attempt, turn };
+      const job = { root, task, leg: pane.leg, pane: pane.id, attempt: pane.attempt, turn };
       const args = lead ? settleLeadArgs(job) : settleArgs(job);
       // Without the worker's variables, so that a check that runs claude is not taken for the worker.
       spawn(process.execPath, ["src/cli.ts", ...args], {

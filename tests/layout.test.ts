@@ -1,19 +1,19 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { closeAll, createFixture, effort, leg, TEST_TIMEOUT } from "./helpers/fixture.ts";
+import { closeAll, createFixture, leg, task, TEST_TIMEOUT } from "./helpers/fixture.ts";
 
 setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
 
 const LEGS = ["one", "two", "three", "four"];
 
-/** Starts an effort and launches legs until `count` of them have a pane. */
+/** Starts a task and launches legs until `count` of them have a pane. */
 async function launched(count: number) {
   const fx = createFixture();
   fx.writeContract({
-    efforts: [
-      effort(
+    tasks: [
+      task(
         "feat/a",
         LEGS.map((id) => leg(id)),
       ),
@@ -103,7 +103,7 @@ test("launching never moves the focus", async () => {
     fx.geometry(panes[0]!).find((pane) => pane.active)!.id;
   // On the Soyer window.
   expect(focus()).toBe(`Soyer${panes[0]}`);
-  // On the effort's old worker, which is the pane that gets swapped.
+  // On the task's old worker, which is the pane that gets swapped.
   fx.tmux("select-window", "-t", panes[0]!);
   await next();
   expect(focus()).toBe(`feat-a${panes[0]}`);
@@ -140,7 +140,7 @@ test("a relaunched leg keeps its pane, and becomes the main one with the focus u
   }
 });
 
-test("borders name the leg and its state, on the effort's window only", async () => {
+test("borders name the leg and its state, on the task's window only", async () => {
   const { fx, panes } = await launched(1);
   const pane = panes[0]!;
   const format = fx.tmux("show-options", "-w", "-v", "-t", pane, "pane-border-format");

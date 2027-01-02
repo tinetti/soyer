@@ -1,13 +1,13 @@
 import { expect } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Contract, Effort } from "../../src/contract.ts";
+import type { Contract, Task } from "../../src/contract.ts";
 import { createFixture, type Fixture, openOrchestrator, type Output } from "./fixture.ts";
 
 /** A project with a live Soyer. */
-export async function project(...efforts: Effort[]): Promise<{ fx: Fixture; soyer: string }> {
+export async function project(...tasks: Task[]): Promise<{ fx: Fixture; soyer: string }> {
   const fx = createFixture();
-  fx.writeContract({ efforts });
+  fx.writeContract({ tasks });
   return { fx, soyer: (await openOrchestrator(fx)).pane };
 }
 
@@ -38,7 +38,7 @@ export const start = (fx: Fixture, pane: string, text: string, input: string): O
 
 export const contract = (fx: Fixture) =>
   JSON.parse(readFileSync(fx.contractPath, "utf8")) as Contract;
-export const efforts = (fx: Fixture) => contract(fx).efforts;
+export const tasks = (fx: Fixture) => contract(fx).tasks;
 
 /** Everything that must stay as it is when nothing was started. */
 export const state = (fx: Fixture) => ({

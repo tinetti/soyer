@@ -5,10 +5,10 @@ import { ASKING, COMMAND, renderEvent } from "../src/render.ts";
 import {
   closeAll,
   createFixture,
-  effort,
   type ExecOptions,
   type Fixture,
   PLUGIN_ROOT,
+  task,
   TEST_TIMEOUT,
   until,
 } from "./helpers/fixture.ts";
@@ -18,8 +18,8 @@ afterEach(closeAll);
 
 function promoted() {
   const fx = createFixture();
-  const item = effort("feat/a");
-  fx.writeContract({ efforts: [item] });
+  const item = task("feat/a");
+  fx.writeContract({ tasks: [item] });
   const worktree = fx.addWorktree(item);
   expect(fx.cli(["orchestrator"]).code).toBe(0);
   return { fx, worktree };
@@ -197,7 +197,7 @@ describe("UserPromptSubmit", () => {
 });
 
 test("a cook whose check is still running is no reason to sit still", () => {
-  const event = { kind: "still-checking", effort: "feat-a", leg: "plan", pane: "%1" } as const;
+  const event = { kind: "still-checking", task: "feat-a", leg: "plan", pane: "%1" } as const;
   for (const toLead of [false, true]) {
     const text = renderEvent(event, null, toLead);
     expect(text).toContain("its check is still running. Next: review what it has committed");

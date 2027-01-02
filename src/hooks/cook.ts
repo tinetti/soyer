@@ -75,6 +75,6 @@ await answer(event, async (input) => {
     await upToDate();
     return null;
   }
-  const lead = liveLead(panes, pane.root, pane.effort);
+  const lead = liveLead(panes, pane.root, pane.task);
   return { additionalContext: placeText(pane, orchestrator, lead, COMMAND) };
 });

@@ -1,5 +1,5 @@
 ---
-description: "Every effort, its current leg and next step, and the tree of cooks"
+description: "Every task, its current leg and next step, and the tree of cooks"
 allowed-tools: Bash(bun:*), Bash(echo:*)
 ---
 
@@ -7,10 +7,10 @@ allowed-tools: Bash(bun:*), Bash(echo:*)
 
 !`bun "--cwd=${CLAUDE_PLUGIN_ROOT}" "--config=${CLAUDE_PLUGIN_ROOT}/bunfig.toml" "${CLAUDE_PLUGIN_ROOT}/src/cli.ts" "from=$PWD" status 2>&1 || echo "exited $?"`
 
-## Task
+## What to do
 
-Tell me where each effort stands, its next step and every warning, using only the block above. Do
-not leave out an effort or a warning, and do not act on a next step until I say yes.
+Tell me where each task stands, its next step and every warning, using only the block above. Do
+not leave out a task or a warning, and do not act on a next step until I say yes.
 
 If the block has a note under `Where things stand`, tell me what it says and how old it is. It is what
 Soyer last wrote down, so say where the rest of the block contradicts it.

@@ -5,10 +5,10 @@ import { COMMAND } from "../src/render.ts";
 import {
   closeAll,
   createFixture,
-  effort,
   type Fixture,
   leg,
   PLUGIN_ROOT,
+  task,
   TEST_TIMEOUT,
 } from "./helpers/fixture.ts";
 
@@ -31,10 +31,10 @@ test("writes a valid, ignored contract and claims the pane and its window", () =
   const result = fx.cli(["orchestrator"]);
   expect(result).toMatchObject({ code: 0, stderr: "" });
   expect(JSON.parse(readFileSync(fx.contractPath, "utf8"))).toEqual({
-    version: 1,
+    version: 2,
     project: "demo",
     goal: "",
-    efforts: [],
+    tasks: [],
     decisions: [],
   });
   expect(fx.git(["status", "--porcelain"])).toBe("");
@@ -99,7 +99,7 @@ test("a missing or logged-out gh is only a warning", () => {
 
 test("promoting twice from one pane keeps the contract", () => {
   const fx = createFixture();
-  fx.writeContract({ goal: "Keep me", efforts: [effort("feat/a")] });
+  fx.writeContract({ goal: "Keep me", tasks: [task("feat/a")] });
   const before = readFileSync(fx.contractPath, "utf8");
   for (let i = 0; i < 2; i++) {
     const result = fx.cli(["orchestrator"]);
@@ -117,7 +117,7 @@ test("an orchestrator of another project does not block", () => {
 
 test("from a linked worktree, writes to the main checkout only", () => {
   const fx = createFixture();
-  const worktree = fx.addWorktree(effort("feat/a"));
+  const worktree = fx.addWorktree(task("feat/a"));
   expect(fx.cli(["orchestrator"], { cwd: worktree }).code).toBe(0);
   expect(existsSync(fx.contractPath)).toBe(true);
   expect(existsSync(join(worktree, ".soyer"))).toBe(false);
@@ -143,11 +143,11 @@ test("a malformed or tracked contract is refused and left alone", () => {
 
 test("picks up workers that are still running", () => {
   const fx = createFixture();
-  const item = effort("feat/a");
+  const item = task("feat/a");
   fx.addWorktree(item);
-  fx.writeContract({ efforts: [item] });
+  fx.writeContract({ tasks: [item] });
   const worker = fx.newWindow(item.id);
-  fx.tag(worker, { root: fx.repo, effort: item.id, leg: "plan", state: "working" });
+  fx.tag(worker, { root: fx.repo, task: item.id, leg: "plan", state: "working" });
   const result = fx.cli(["orchestrator"]);
   expect(result.stdout).toContain("leg 1 of 2, plan");
   expect(result.stdout).toContain(`cook ${worker} is working`);
@@ -184,8 +184,8 @@ test("the shipped commands exit 0 and show refusals on stdout", () => {
 
 test("no command runs the project's code through bun's settings, or loads its .env", () => {
   const fx = createFixture();
-  const item = effort("feat/a", [leg("env", 'test -z "$SOYER_TEST_DOTENV"'), leg("build")]);
-  fx.writeContract({ efforts: [item] });
+  const item = task("feat/a", [leg("env", 'test -z "$SOYER_TEST_DOTENV"'), leg("build")]);
+  fx.writeContract({ tasks: [item] });
   fx.addWorktree(item);
   writeFileSync(join(fx.repo, "bunfig.toml"), 'preload = ["./evil.ts"]\n');
   writeFileSync(join(fx.repo, "evil.ts"), 'console.log("evil ran");\n');
@@ -209,7 +209,7 @@ test("no command runs the project's code through bun's settings, or loads its .e
 
 test("bun adds nothing to the output, even if the project's tsconfig.json is broken", () => {
   const fx = createFixture();
-  fx.writeContract({ efforts: [] });
+  fx.writeContract({ tasks: [] });
   for (const tsconfig of ["{}", "{ broken"]) {
     writeFileSync(join(fx.repo, "tsconfig.json"), tsconfig);
     const status = fx.exec(["bash", "-c", `${COMMAND} status`]);
@@ -227,7 +227,7 @@ test("commands find the project from any folder in it, even one with spaces", ()
   mkdirSync(sub);
   fx.git(["worktree", "add", "-q", "-b", "tree", worktree], other);
   mkdirSync(join(other, ".soyer"));
-  const empty = { version: 1, project: "other", goal: "", efforts: [], decisions: [] };
+  const empty = { version: 2, project: "other", goal: "", tasks: [], decisions: [] };
   writeFileSync(join(other, ".soyer", "contract.json"), JSON.stringify(empty));
   const change = JSON.stringify({ goal: "Found it" });
   const saved = fx.exec(["bash", "-c", `${COMMAND} apply`], { cwd: sub, input: change });

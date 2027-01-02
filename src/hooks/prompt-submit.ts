@@ -13,7 +13,7 @@ await answer("UserPromptSubmit", async (input) => {
   if (isTakeover(input.prompt)) {
     // A cook that Soyer launched will be refused, so it keeps its name.
     const pane = await findPane();
-    if (process.env.SOYER_EFFORT || (pane && isLaunched(pane))) return null;
+    if (process.env.SOYER_TASK || (pane && isLaunched(pane))) return null;
     // Nor is it Soyer yet if the user still has to agree to ending another one.
     const rivals = await runningRivals(String(input.cwd)).catch(() => null);
     if (!rivals || rivals.length > 0) return null;

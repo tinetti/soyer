@@ -6,9 +6,9 @@ import {
   alive,
   closeAll,
   createFixture,
-  effort,
   type Fixture,
   openOrchestrator,
+  task,
   TEST_TIMEOUT,
   until,
 } from "./helpers/fixture.ts";
@@ -152,7 +152,7 @@ test("a claude that replaces another in its pane does not take over its state", 
 
 test("Soyer and launched cooks are left out", async () => {
   const fx = createFixture();
-  fx.writeContract({ efforts: [effort("feat/a")] });
+  fx.writeContract({ tasks: [task("feat/a")] });
   const soyer = await openOrchestrator(fx);
   const before = state(fx, soyer.pane);
   for (const [event, input] of [

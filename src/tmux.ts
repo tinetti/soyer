@@ -7,14 +7,14 @@ export interface Pane {
   dead: boolean;
   role: string;
   root: string;
-  effort: string;
+  task: string;
   leg: string;
   state: string;
   attempt: string;
   windowId: string;
-  /** The project and effort that Soyer opened this pane's window for. */
+  /** The project and task that Soyer opened this pane's window for. */
   windowRoot: string;
-  windowEffort: string;
+  windowTask: string;
   /** Goes up whenever the worker starts or stops, and never starts again from 0. */
   turn: string;
   /** When it was launched, in seconds since 1970. */
@@ -62,13 +62,13 @@ const FIELDS = [
   "#{pane_dead}",
   "#{@soyer_role}",
   "#{@soyer_root}",
-  "#{@soyer_effort}",
+  "#{@soyer_task}",
   "#{@soyer_leg}",
   "#{@soyer_state}",
   "#{@soyer_attempt}",
   "#{window_id}",
   "#{@soyer_window_root}",
-  "#{@soyer_window_effort}",
+  "#{@soyer_window_task}",
   "#{@soyer_turn}",
   "#{@soyer_started_at}",
   "#{@soyer_settling}",
@@ -137,13 +137,13 @@ export async function listPanes(): Promise<Pane[]> {
       dead: next() === "1",
       role: next(),
       root: next(),
-      effort: next(),
+      task: next(),
       leg: next(),
       state: next(),
       attempt: next(),
       windowId: next(),
       windowRoot: next(),
-      windowEffort: next(),
+      windowTask: next(),
       turn: next(),
       startedAt: next(),
       settling: next(),
@@ -188,12 +188,12 @@ export async function listClients(): Promise<TmuxClient[]> {
 export const isOrchestrator = (pane: Pane, root: string) =>
   !pane.dead && pane.role === "orchestrator" && pane.root === root;
 
-/** Whether a pane belongs to a lead cook, which runs one effort. Its session may have exited. */
+/** Whether a pane belongs to a lead cook, which runs one task. Its session may have exited. */
 export const isLead = (pane: Pane) => pane.role === "lead";
 
-/** The lead cook that runs an effort now. */
-export const liveLead = (panes: Pane[], root: string, effort: string): Pane | undefined =>
-  panes.find((pane) => isLead(pane) && !pane.dead && pane.root === root && pane.effort === effort);
+/** The lead cook that runs a task now. */
+export const liveLead = (panes: Pane[], root: string, task: string): Pane | undefined =>
+  panes.find((pane) => isLead(pane) && !pane.dead && pane.root === root && pane.task === task);
 
 /** Keeps tmux from expanding formats in a window name or a starting folder. */
 export const literal = (text: string) => text.replaceAll("#", "#{l:##}");
@@ -233,7 +233,7 @@ export const NEWS_COMMAND = ["set-option", "-s", "-F", "@soyer_news", "#{e|+|:0#
  * does that one's state. A launched cook has its state before it registers.
  */
 export async function registerCook(pane: string, pid: number): Promise<void> {
-  const ifLaunched = (name: string) => `#{?#{!=:#{@soyer_effort},},#{@soyer_${name}},}`;
+  const ifLaunched = (name: string) => `#{?#{!=:#{@soyer_task},},#{@soyer_${name}},}`;
   await onlyIf(pane, `#{!=:#{@soyer_cook},${pid}}`, [
     setTag(pane, "cook", String(pid)),
     ...["told", "told_who", "follows"].map((name) => setTag(pane, name, "")),

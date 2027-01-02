@@ -42,7 +42,7 @@ const launcher =
   async (...args: string[]) => {
     const [id, flag] = args;
     if (!id || id.startsWith("-") || args.length > 2 || (flag !== undefined && flag !== "--lead"))
-      throw new Error(`usage: ${command} <effort> [--lead]`);
+      throw new Error(`usage: ${command} <task> [--lead]`);
     const { root } = await place();
     const lead = flag !== undefined;
     await refuseLead(root, command === "launch" && !lead ? id : undefined);
@@ -60,7 +60,7 @@ const commands: Record<string, (...args: string[]) => Promise<string | void>> = 
     const { root, path } = await place();
     await refuseLead(root);
     const changed = await update(path, parseJson(await Bun.stdin.text()));
-    return `Saved ${path}: ${changed.efforts.length} efforts, ${changed.decisions.length} decisions`;
+    return `Saved ${path}: ${changed.tasks.length} tasks, ${changed.decisions.length} decisions`;
   },
   async status() {
     const { root } = await place();
@@ -85,7 +85,7 @@ const commands: Record<string, (...args: string[]) => Promise<string | void>> = 
   launch: launcher("launch", launch),
   async finish(...args) {
     const [id] = args;
-    if (!id || args.length > 1) throw new Error("usage: finish <effort>");
+    if (!id || args.length > 1) throw new Error("usage: finish <task>");
     const { root } = await place();
     await refuseLead(root);
     return finish(root, id);
@@ -97,10 +97,10 @@ const commands: Record<string, (...args: string[]) => Promise<string | void>> = 
 
 /** Started by the worker hooks, by tmux and by the block in commands/cook.md, never by people. */
 const internal: typeof commands = {
-  settle: (root = "", effort = "", leg = "", pane = "", attempt = "", turn = "") =>
-    settle({ root, effort, leg, pane, attempt, turn }),
-  "settle-lead": (root = "", effort = "", pane = "", attempt = "", turn = "") =>
-    settleLead({ root, effort, pane, attempt, turn }),
+  settle: (root = "", task = "", leg = "", pane = "", attempt = "", turn = "") =>
+    settle({ root, task, leg, pane, attempt, turn }),
+  "settle-lead": (root = "", task = "", pane = "", attempt = "", turn = "") =>
+    settleLead({ root, task, pane, attempt, turn }),
   // A block that fails would end the whole command, and Claude would not see why.
   async order() {
     try {

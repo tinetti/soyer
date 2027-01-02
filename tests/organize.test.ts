@@ -9,7 +9,7 @@ import {
   alive,
   closeAll,
   createFixture,
-  effort,
+  task,
   type Fixture,
   leg,
   openOrchestrator,
@@ -58,14 +58,14 @@ function organize(fx: Fixture, pane?: string): string {
 
 /** A launched cook's pane, without a claude in it. */
 function legPane(fx: Fixture, id: string, number: number, root = fx.repo, pane = newWindow(fx)) {
-  const tags = { root, effort: id, leg: `leg-${number}`, number: String(number), attempt: "1" };
+  const tags = { root, task: id, leg: `leg-${number}`, number: String(number), attempt: "1" };
   fx.tag(pane, { ...tags, state: "working" });
   return pane;
 }
 
-/** The same for an effort's lead. */
+/** The same for a task's lead. */
 function leadPane(fx: Fixture, id: string, pane = newWindow(fx)) {
-  const tags = { role: "lead", root: fx.repo, effort: id, leg: "", attempt: "1", state: "idle" };
+  const tags = { role: "lead", root: fx.repo, task: id, leg: "", attempt: "1", state: "idle" };
   fx.tag(pane, tags);
   return pane;
 }
@@ -100,7 +100,7 @@ test("every pane goes where the table says, and nothing restarts", async () => {
   const two = legPane(fx, "feat-a", 2, fx.repo, split(fx, mixed));
   const b = legPane(fx, "fix-#b", 1);
   const guest = legPane(fx, "feat-x", 1, "/work/other");
-  tagWindow(fx, guest, { root: "/work/other", effort: "feat-x" });
+  tagWindow(fx, guest, { root: "/work/other", task: "feat-x" });
   const visitor = await cookIn(fx, { shell: true, pane: split(fx, guest) });
   const quiet = await fx.openCook({ window: "quiet" });
   const quit = await cookIn(fx, { shell: true, window: "quit" });
@@ -120,7 +120,7 @@ test("every pane goes where the table says, and nothing restarts", async () => {
   expect(nameOf(fx, one)).toBe("feat-a");
   expect(windowOption(fx, one, "pane-border-status")).toBe("top");
   expect(windowOption(fx, one, "@soyer_window_root")).toBe(fx.repo);
-  expect(windowOption(fx, one, "@soyer_window_effort")).toBe("feat-a");
+  expect(windowOption(fx, one, "@soyer_window_task")).toBe("feat-a");
   expect(ids(fx, b)).toEqual([b]);
   expect(nameOf(fx, b)).toBe("fix-#b");
   expect(still.map((pane) => windowOf(fx, pane))).toEqual(windows);
@@ -154,7 +154,7 @@ for (const count of [0, 1, 5])
       expect(new Set(places.map(({ top }) => top)).size).toBeGreaterThan(1);
     });
 
-test("an effort's window at 80 columns", async () => {
+test("a task's window at 80 columns", async () => {
   const fx = createFixture();
   const soyer = await openOrchestrator(fx);
   const legs = [1, 2, 3].map((number) => legPane(fx, "feat-a", number));
@@ -164,9 +164,9 @@ test("an effort's window at 80 columns", async () => {
   expectStack(fx, legs.toReversed());
 });
 
-test("an effort that launch arranged is in place, and launch finds a window that organize made", async () => {
+test("a task that launch arranged is in place, and launch finds a window that organize made", async () => {
   const fx = createFixture();
-  fx.writeContract({ efforts: [effort("feat/a", [leg("one"), leg("two"), leg("three")])] });
+  fx.writeContract({ tasks: [task("feat/a", [leg("one"), leg("two"), leg("three")])] });
   const soyer = await openOrchestrator(fx);
   const launched = async (action: string, count: number) => {
     expect(fx.cli([action, "feat-a"], { pane: soyer.pane })).toMatchObject({ code: 0 });
@@ -236,11 +236,11 @@ test("a lead goes above the finished legs, and fills the window while it is alon
   expect(focus(fx)).toBe(lead);
 });
 
-test("a cook whose effort has its window in another tmux session stays", async () => {
+test("a cook whose task has its window in another tmux session stays", async () => {
   const fx = createFixture();
   const soyer = await openOrchestrator(fx);
   const far = fx.newSession("two");
-  tagWindow(fx, far, { root: fx.repo, effort: "feat-a" });
+  tagWindow(fx, far, { root: fx.repo, task: "feat-a" });
   const near = legPane(fx, "feat-a", 1);
   const elsewhere = await cookIn(fx, { session: "two" });
   const before = fx.layouts();
@@ -299,12 +299,12 @@ describe("Soyer's window", () => {
   test("alone in a window with other tags, Soyer keeps it and the tags go", async () => {
     const fx = createFixture();
     const soyer = await openOrchestrator(fx);
-    tagWindow(fx, soyer.pane, { root: fx.repo, effort: "feat-a", cooks: "1" });
+    tagWindow(fx, soyer.pane, { root: fx.repo, task: "feat-a", cooks: "1" });
     fx.tmux("set-option", "-w", "-t", soyer.pane, "pane-border-status", "top");
     const one = legPane(fx, "feat-a", 1);
     const cook = await cookIn(fx);
     organize(fx, soyer.pane);
-    for (const name of ["@soyer_window_effort", "@soyer_window_cooks", "pane-border-status"])
+    for (const name of ["@soyer_window_task", "@soyer_window_cooks", "pane-border-status"])
       expect(windowOption(fx, soyer.pane, name)).toBe("");
     expect(ids(fx, soyer.pane)).toEqual([soyer.pane]);
     expect(nameOf(fx, one)).toBe("feat-a");
@@ -318,12 +318,12 @@ test("a window that changes its purpose loses its old tags", async () => {
   const one = legPane(fx, "feat-a", 1);
   tagWindow(fx, one, { cooks: "1" });
   const cook = await cookIn(fx);
-  tagWindow(fx, cook.pane, { root: fx.repo, effort: "feat-b" });
+  tagWindow(fx, cook.pane, { root: fx.repo, task: "feat-b" });
   organize(fx, soyer.pane);
   expect(nameOf(fx, one)).toBe("feat-a");
   expect(windowOption(fx, one, "@soyer_window_cooks")).toBe("");
   expect(nameOf(fx, cook.pane)).toBe("cooks");
-  expect(windowOption(fx, cook.pane, "@soyer_window_effort")).toBe("");
+  expect(windowOption(fx, cook.pane, "@soyer_window_task")).toBe("");
 });
 
 describe("focus", () => {
@@ -510,8 +510,8 @@ describe("the decision", () => {
   const pane = (id: string, windowId: string, values: Partial<Pane> = {}): Pane =>
     makePane(id, { windowId, window: windowId, ...values });
   const soyer = pane("%0", "@0", { role: "orchestrator", root: "/p" });
-  const ours = { windowRoot: "/p", windowEffort: "a" };
-  const theirs = { windowRoot: "/q", windowEffort: "x" };
+  const ours = { windowRoot: "/p", windowTask: "a" };
+  const theirs = { windowRoot: "/q", windowTask: "x" };
   const leave = (mate: Partial<Pane>, window: Partial<Pane> = {}, byHand = false) =>
     plan(
       [{ ...soyer, ...window }, pane("%1", "@0", { ...mate, ...window })],
@@ -519,13 +519,13 @@ describe("the decision", () => {
       soyer,
       new Set(byHand ? ["%1"] : []),
     ).leaves;
-  const cook = { root: "/p", effort: "a", number: "1" };
+  const cook = { root: "/p", task: "a", number: "1" };
 
   test("whether Soyer leaves depends on who would remain in its window", () => {
     expect(leave({})).toBe(true);
     expect(leave(cook)).toBe(false);
     expect(leave(cook, ours)).toBe(true);
-    expect(leave(cook, { ...ours, windowEffort: "b" })).toBe(false);
+    expect(leave(cook, { ...ours, windowTask: "b" })).toBe(false);
     expect(leave({ ...cook, root: "/q" })).toBe(true);
     expect(leave({}, {}, true)).toBe(false);
     expect(leave({}, { windowCooks: "1" }, true)).toBe(true);
@@ -533,7 +533,7 @@ describe("the decision", () => {
     expect(leave({}, theirs, true)).toBe(true);
   });
 
-  test("the order of an effort's panes", () => {
+  test("the order of a task's panes", () => {
     const at = (id: string, number: string, attempt = "1", dead = false) =>
       pane(id, "@1", { ...cook, number, attempt, dead });
     const order = (...panes: Pane[]) =>
@@ -558,7 +558,7 @@ describe("the decision", () => {
     expect(order(lead("%5"), at("%1", "1", "1", true))).toEqual(["%1", "%5"]);
     // The live lead comes before one that has exited, and before the newer of two.
     expect(order(lead("%5", "2", true), lead("%6"), lead("%7"))).toEqual(["%7", "%6", "%5"]);
-    // One of another project with the same effort is just another pane.
+    // One of another project with the same task is just another pane.
     expect(order(lead("%5", "1", false, "/q"), at("%1", "1"))).toEqual(["%1", "%5"]);
     // What was just launched is large, even below a cook whose leg has left the plan.
     const panes = [at("%3", "3"), at("%4", "2")];

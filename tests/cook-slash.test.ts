@@ -7,10 +7,10 @@ import { choice, project, start } from "./helpers/cook.ts";
 import {
   closeAll,
   createFixture,
-  effort,
   type Fixture,
   leg,
   PLUGIN_ROOT,
+  task,
   TEST_TIMEOUT,
   until,
 } from "./helpers/fixture.ts";
@@ -20,11 +20,11 @@ afterEach(closeAll);
 
 const RUNS_IT = "Your first prompt is this leg's work, or a command that does it.";
 
-/** A project with a planned effort whose first leg has this prompt. */
+/** A project with a planned task whose first leg has this prompt. */
 async function planned(prompt: string) {
   const { fx, soyer } = await project();
-  const item = effort("feat/a", [{ ...leg("plan"), prompt, model: "opus" }]);
-  const plan = { efforts: [item], decisions: [{ decision: "Use tabs", why: "They fit" }] };
+  const item = task("feat/a", [{ ...leg("plan"), prompt, model: "opus" }]);
+  const plan = { tasks: [item], decisions: [{ decision: "Use tabs", why: "They fit" }] };
   const applied = fx.cli(["apply"], { pane: soyer, input: JSON.stringify(plan) });
   expect(applied).toMatchObject({ code: 0 });
   return { fx, soyer };
@@ -52,7 +52,7 @@ describe("a prompt that is a command", () => {
     expect(args.slice(6)).toEqual(["--", prompt]);
     const brief = args[5]!;
     for (const part of [
-      ...["Effort: Goal of feat/a", "Leg 1 of 1: The plan leg", RUNS_IT, ASKING],
+      ...["Task: Goal of feat/a", "Leg 1 of 1: The plan leg", RUNS_IT, ASKING],
       ...["- Use tabs. Why: They fit", "exits 0:\n\ntest -f plan.done"],
     ])
       expect(brief).toContain(part);
@@ -77,8 +77,8 @@ describe("a prompt that is a command", () => {
     fx.cli(["start", "feat-a"], { pane: soyer });
     await launched(fx);
     await fx.quit((await fx.workers(1))[0]!.pane);
-    const item = effort("feat/a", [leg("plan")]);
-    fx.cli(["apply"], { pane: soyer, input: JSON.stringify({ efforts: [item] }) });
+    const item = task("feat/a", [leg("plan")]);
+    fx.cli(["apply"], { pane: soyer, input: JSON.stringify({ tasks: [item] }) });
     expect(fx.cli(["launch", "feat-a"], { pane: soyer }).code).toBe(0);
     const args = await launched(fx, 2);
     expect(args.slice(0, -1)).toEqual(["--name", "feat-a/1-plan.2", "--"]);

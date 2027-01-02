@@ -5,23 +5,16 @@ import { readEvents } from "../src/events.ts";
 import { ASKING, COMMAND } from "../src/render.ts";
 import {
   choice,
-  efforts,
   launchedPane,
+  orderId,
   project,
   start,
   state,
-  orderId,
+  tasks,
   type,
   typed,
 } from "./helpers/cook.ts";
-import {
-  closeAll,
-  effort,
-  type Fixture,
-  leg,
-  PLUGIN_ROOT,
-  TEST_TIMEOUT,
-} from "./helpers/fixture.ts";
+import { closeAll, type Fixture, leg, PLUGIN_ROOT, task, TEST_TIMEOUT } from "./helpers/fixture.ts";
 
 setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
@@ -48,9 +41,9 @@ const sessions: Record<string, (fx: Fixture, soyer: string) => Promise<string>> 
 
 describe("a cook is started", () => {
   test.each(Object.keys(sessions))("from %s", async (kind) => {
-    const { fx, soyer } = await project(effort("feat/a"));
+    const { fx, soyer } = await project(task("feat/a"));
     const pane = await sessions[kind]!(fx, soyer);
-    const before = fx.option(pane, "@soyer_effort") ? 1 : 0;
+    const before = fx.option(pane, "@soyer_task") ? 1 : 0;
 
     // With the session's own environment, where a launched cook has Soyer's variables.
     const asked = await fx.inside(pane, ["order"], typed(`--sonnet --high ${AWKWARD}`));
@@ -62,7 +55,7 @@ describe("a cook is started", () => {
     );
     expect(reply).toMatchObject({ code: 0, stderr: "" });
 
-    const worker = (await fx.workers(before + 1)).find((cook) => cook.effort === "fix-login")!;
+    const worker = (await fx.workers(before + 1)).find((cook) => cook.task === "fix-login")!;
     expect(worker).toMatchObject({
       ...{ cwd: join(fx.repo, ".worktrees", "fix-login"), root: fx.repo, leg: "work", lead: "" },
     });
@@ -70,7 +63,7 @@ describe("a cook is started", () => {
       ...["--name", "fix-login/1-work", "--model", "sonnet", "--effort", "high", "--"],
     ]);
     expect(worker.args.at(-1)).toContain(`\n\n${AWKWARD}\n\n`);
-    expect(efforts(fx).at(-1)).toEqual({
+    expect(tasks(fx).at(-1)).toEqual({
       ...{ id: "fix-login", branch: "fix/login", goal: "Goal of fix/login" },
       files: ["src/login.ts", "tests/"],
       legs: [
@@ -93,14 +86,14 @@ describe("a cook is started", () => {
         ? []
         : [
             {
-              ...{ kind: "started", effort: "fix-login", leg: "work", pane: worker.pane },
+              ...{ kind: "started", task: "fix-login", leg: "work", pane: worker.pane },
               detail: `in pane ${pane}`,
             },
           ],
     );
   });
 
-  test("and then goes on like any other effort", async () => {
+  test("and then goes on like any other task", async () => {
     const { fx, soyer } = await project();
     const run = (...args: string[]) => {
       const output = fx.cli(args, { pane: soyer });
@@ -131,7 +124,7 @@ describe("a cook is started", () => {
     start(fx, soyer, "fix it", choice("fix/it", "check: false"));
     const [worker] = await fx.workers(1);
     expect(worker!.args.slice(0, -1)).toEqual(["--name", "fix-it/1-work", "--"]);
-    expect(Object.keys(efforts(fx)[0]!.legs[0]!)).toEqual(["id", "title", "prompt", "check"]);
+    expect(Object.keys(tasks(fx)[0]!.legs[0]!)).toEqual(["id", "title", "prompt", "check"]);
   });
 
   test("on the branch that --name gives, whatever Claude says", async () => {
@@ -141,7 +134,7 @@ describe("a cook is started", () => {
       ["fix/more", "goal: More\n"],
     ] as const)
       expect(start(fx, soyer, `--name ${name} fix it`, text)).toMatchObject({ code: 0 });
-    expect(efforts(fx).map(({ branch }) => branch)).toEqual(["fix/mine", "fix/more"]);
+    expect(tasks(fx).map(({ branch }) => branch)).toEqual(["fix/mine", "fix/more"]);
   });
 });
 
@@ -200,7 +193,7 @@ describe("the command file", () => {
       .replace("<path>", "src/a b.ts")
       .replace("<command>", () => `test "$(echo a)" = 'b'`);
     expect(fx.exec(["sh", "-c", filled], { pane: soyer })).toMatchObject({ code: 0 });
-    expect(efforts(fx)[0]).toMatchObject({
+    expect(tasks(fx)[0]).toMatchObject({
       ...{ goal: `It's "done" $(x)`, files: ["src/a b.ts"] },
       legs: [{ prompt: text, check: `test "$(echo a)" = 'b'` }],
     });
@@ -262,13 +255,13 @@ test.each([
 test("a plan may say which model and reasoning a leg gets, but not another one", async () => {
   const { fx, soyer } = await project();
   const apply = (more: object) => {
-    const item = effort("feat/a", [{ ...leg("plan"), ...more }]);
-    return fx.cli(["apply"], { pane: soyer, input: JSON.stringify({ efforts: [item] }) });
+    const item = task("feat/a", [{ ...leg("plan"), ...more }]);
+    return fx.cli(["apply"], { pane: soyer, input: JSON.stringify({ tasks: [item] }) });
   };
   expect(apply({ model: "gpt" }).stderr).toContain("model must be one of opus, sonnet");
   expect(apply({ reasoning: "huge" }).stderr).toContain("reasoning must be one of low, medium");
   expect(apply({ model: "opus", reasoning: "max" }).code).toBe(0);
-  expect(efforts(fx)[0]!.legs[0]).toMatchObject({ model: "opus", reasoning: "max" });
+  expect(tasks(fx)[0]!.legs[0]).toMatchObject({ model: "opus", reasoning: "max" });
 });
 
 test("the reply shows a prompt that is not all of what was typed", async () => {

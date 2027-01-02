@@ -23,12 +23,12 @@ export interface Turn {
 /** A worker whose turn has ended. */
 export interface Job extends Turn {
   root: string;
-  effort: string;
+  task: string;
   leg: string;
 }
 
-export const settleArgs = ({ root, effort, leg, pane, attempt, turn }: Job): string[] => [
-  ...["settle", root, effort, leg, pane, attempt, turn],
+export const settleArgs = ({ root, task, leg, pane, attempt, turn }: Job): string[] => [
+  ...["settle", root, task, leg, pane, attempt, turn],
 ];
 
 /** Runs the leg's check, then labels the worker's pane and stores an event for the orchestrator. */
@@ -36,9 +36,9 @@ export async function settle(
   job: Job,
   { checkMs = CHECK_LIMIT_MS, stillMs = STILL_CHECKING_MS } = {},
 ): Promise<void> {
-  const { root, effort, leg, pane } = job;
+  const { root, task, leg, pane } = job;
   const store = (kind: WorkerEvent["kind"], detail?: string) =>
-    writeEvent(root, { kind, effort, leg, pane, ...(detail && { detail }) });
+    writeEvent(root, { kind, task, leg, pane, ...(detail && { detail }) });
 
   let notice: Promise<void> | undefined;
   const timer = setTimeout(() => {
@@ -106,16 +106,16 @@ interface Problem {
 async function check(job: Job, timeoutMs: number): Promise<Problem | null> {
   try {
     const contract = await load(join(job.root, ".soyer", "contract.json"));
-    const effort = contract.efforts.find((candidate) => candidate.id === job.effort);
-    const leg = effort?.legs.find((candidate) => candidate.id === job.leg);
-    if (!effort || !leg) throw new Error("the leg is no longer in the plan");
-    const worktree = findWorktree(job.root, effort, await worktrees(job.root));
-    if (!worktree) throw new Error(`no worktree has ${effort.branch} checked out`);
+    const task = contract.tasks.find((candidate) => candidate.id === job.task);
+    const leg = task?.legs.find((candidate) => candidate.id === job.leg);
+    if (!task || !leg) throw new Error("the leg is no longer in the plan");
+    const worktree = findWorktree(job.root, task, await worktrees(job.root));
+    if (!worktree) throw new Error(`no worktree has ${task.branch} checked out`);
     // Without the commit, nobody could tell later whether the result is out of date.
     const commit = await headOf(worktree.path).catch(() => null);
     const result = await runCheck(leg, worktree.path, timeoutMs);
     if (commit !== null)
-      saveCheck(job.root, effort.id, leg.id, {
+      saveCheck(job.root, task.id, leg.id, {
         ...{ check: leg.check, commit, result: result.kind, at: Date.now() },
       });
     return describe(result);

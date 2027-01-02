@@ -4,9 +4,9 @@ import { join } from "node:path";
 import {
   closeAll,
   createFixture,
-  effort,
   type Fixture,
   PLUGIN_ROOT,
+  task,
   TEST_TIMEOUT,
 } from "./helpers/fixture.ts";
 
@@ -16,11 +16,11 @@ afterEach(closeAll);
 const SETTING = "auto-finish-merged";
 const settingsPath = (fx: Fixture) => join(fx.root, "config", "soyer", "settings.json");
 
-/** A project whose effort was merged as it is in its worktree. */
+/** A project whose task was merged as it is in its worktree. */
 function merged(): Fixture {
   const fx = createFixture();
-  fx.writeContract({ efforts: [effort("feat/a")] });
-  const worktree = fx.addWorktree(effort("feat/a"));
+  fx.writeContract({ tasks: [task("feat/a")] });
+  const worktree = fx.addWorktree(task("feat/a"));
   fx.git(["commit", "-q", "--allow-empty", "-m", "work"], worktree);
   fx.setPr("feat/a", "MERGED");
   expect(fx.cli(["config", SETTING, "on"]).code).toBe(0);
@@ -65,7 +65,7 @@ test("a settings file that cannot be read is named, and counts as off", () => {
   }
 });
 
-test("Soyer is told to finish merged efforts itself only while the setting is on", () => {
+test("Soyer is told to finish merged tasks itself only while the setting is on", () => {
   const fx = merged();
   const next = () => fx.cli(["status"]).stdout;
   expect(next()).toContain("run finish feat-a without asking");

@@ -6,10 +6,10 @@ import {
   becomeSoyer,
   closeAll,
   createFixture,
-  effort,
   type Fixture,
   openOrchestrator,
   PLUGIN_ROOT,
+  task,
   TEST_TIMEOUT,
   told,
   until,
@@ -48,6 +48,8 @@ test("a cook opened after the orchestrator hears its place at its first prompt, 
   const text = (await starts(fx, cook.pane))!;
   expect(text).toContain(`the Claude session in pane ${soyer.pane} (window Soyer)`);
   expect(text).toContain("You are a cook: Soyer > opened by hand.");
+  // Only "tasks" could mean any work at all.
+  expect(text).toContain("Do not start, launch or finish Soyer's tasks");
   expect(text).toContain("no longer applies");
   expect(text).toEndWith('src/cli.ts "from=$PWD" status');
   expect(text.length).toBeLessThan(1000);
@@ -271,13 +273,15 @@ test("a cook hears of an orchestrator that quit and was started again in its pan
 
 test("a launched cook follows its project, in any tmux session", async () => {
   const fx = createFixture();
-  fx.writeContract({ efforts: [effort("feat/a")] });
+  fx.writeContract({ tasks: [task("feat/a")] });
   const soyer = await openOrchestrator(fx);
   fx.cli(["start", "feat-a"], { pane: soyer.pane });
   const cook = (await fx.workers(1))[0]!.pane;
   const text = (await starts(fx, cook))!;
   expect(text).toContain(`in pane ${soyer.pane} `);
   expect(text).toContain("You are a cook: Soyer > feat-a > leg 1, plan.");
+  // Only "tasks" could mean any work at all.
+  expect(text).toContain("Do not start, launch or finish Soyer's tasks");
   expect(text.length).toBeLessThan(1000);
   expect(fx.option(cook, "@soyer_state")).toBe("working");
 

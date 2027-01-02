@@ -8,10 +8,10 @@ import {
   type Client,
   closeAll,
   createFixture,
-  effort,
   type Fixture,
   leg,
   openOrchestrator,
+  task,
   TEST_TIMEOUT,
   until,
 } from "./helpers/fixture.ts";
@@ -30,19 +30,19 @@ const shows = (client: Client, needs: number, running: number) =>
   );
 
 /** A Soyer with a count, seen from a window that is not its own. */
-async function watched(...efforts: Parameters<Fixture["writeContract"]>[0]["efforts"] & object) {
+async function watched(...tasks: Parameters<Fixture["writeContract"]>[0]["tasks"] & object) {
   const fx = createFixture();
-  fx.writeContract({ efforts });
+  fx.writeContract({ tasks });
   const soyer = await openOrchestrator(fx);
   const client = fx.attachClient();
   await shows(client, 0, 0);
   return { fx, soyer, client };
 }
 
-/** Starts an effort and returns its cook's pane. */
+/** Starts a task and returns its cook's pane. */
 async function start(fx: Fixture, soyer: string, id: string, total: number) {
   expect(fx.cli(["start", id], { pane: soyer }).code).toBe(0);
-  return (await fx.workers(total)).find((worker) => worker.effort === id)!.pane;
+  return (await fx.workers(total)).find((worker) => worker.task === id)!.pane;
 }
 
 /** The count processes that this fixture's tmux server runs, each below a shell. */
@@ -62,7 +62,7 @@ const untilGone = (pids: number[]) =>
 
 test("a launched cook is counted through its whole life, with no wait running", async () => {
   const gated = leg("plan", "while [ ! -f go ]; do sleep 0.1; done; test -f plan.done");
-  const { fx, soyer, client } = await watched(effort("feat/a", [gated]), effort("feat/b"));
+  const { fx, soyer, client } = await watched(task("feat/a", [gated]), task("feat/b"));
   const first = await start(fx, soyer.pane, "feat-a", 1);
   await shows(client, 0, 1);
   await fx.fire(first, "SessionStart", { source: "startup" });
@@ -101,7 +101,7 @@ test("a launched cook is counted through its whole life, with no wait running", 
 });
 
 test("a start that passes its limit is counted", async () => {
-  const { fx, soyer, client } = await watched(effort("feat/a"));
+  const { fx, soyer, client } = await watched(task("feat/a"));
   const pane = await start(fx, soyer.pane, "feat-a", 1);
   const startedAt = Math.floor(Date.now() / 1000) - 18;
   fx.tag(pane, { started_at: String(startedAt) });
