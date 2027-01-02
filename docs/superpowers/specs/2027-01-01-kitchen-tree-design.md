@@ -1,6 +1,6 @@
 # The kitchen tree: Soyer, chefs and cooks
 
-Status: draft, waiting for the user's approval. "My call" marks what Claude decided and the user has not confirmed.
+Status: approved by the user on 2027-01-01. "My call" marks what Claude decided and the user did not discuss.
 
 ## Intent
 
@@ -46,7 +46,7 @@ The plan is stored as Soyer Home describes, in `~/.soyer/<session name>/contract
 
 ```typescript
 interface Contract {
-  version: 2;
+  version: 3; // 2 is the rename alone, in step 2
   repos: Record<string, { path: string }>; // the main checkout
   goal: string;
   groups: Group[];
@@ -171,7 +171,7 @@ Its specs are amended after this design is approved, together with the session t
 
 Each step is a PR that leaves Soyer working:
 
-1. Settle the open code PRs (#28 to #31) first, because step 2 touches nearly every file. **This design assumes that #28 is closed:** it lets an effort's window open in another tmux session, while here all windows of a ticket are in the ticket's session. The user has not decided this yet.
+1. Settle the open code PRs (#28 to #31) first, because step 2 touches nearly every file. #28 is closed without merging: it lets an effort's window open in another tmux session, while here all windows of a ticket are in the ticket's session.
 2. Rename effort to task. No change in behavior.
 3. Plans by session: Soyer Home phase 1, amended.
 4. One pane per task.
