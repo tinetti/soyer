@@ -10,7 +10,7 @@ import {
   project,
   start,
   state,
-  taskId,
+  orderId,
   type,
   typed,
 } from "./helpers/cook.ts";
@@ -53,11 +53,11 @@ describe("a cook is started", () => {
     const before = fx.option(pane, "@soyer_effort") ? 1 : 0;
 
     // With the session's own environment, where a launched cook has Soyer's variables.
-    const asked = await fx.inside(pane, ["task"], typed(`--sonnet --high ${AWKWARD}`));
+    const asked = await fx.inside(pane, ["order"], typed(`--sonnet --high ${AWKWARD}`));
     expect(asked).toMatchObject({ code: 0, stderr: "" });
     const reply = await fx.inside(
       pane,
-      ["cook", taskId(asked.stdout)],
+      ["cook", orderId(asked.stdout)],
       choice("fix/login", "file: src/login.ts", "file: tests/", "check: test -f ok"),
     );
     expect(reply).toMatchObject({ code: 0, stderr: "" });
@@ -179,7 +179,7 @@ describe("the command file", () => {
 
   test("has the shapes that Claude Code runs without asking", () => {
     expect(file).toContain("allowed-tools: Bash(bun:*)");
-    expect(block.split("\n")[0]).toMatch(/^bun .* task 2>&1 <<'SOYER_COOK_ARGS_END_\w+'$/);
+    expect(block.split("\n")[0]).toMatch(/^bun .* order 2>&1 <<'SOYER_COOK_ARGS_END_\w+'$/);
   });
 
   test("passes the text on as it was typed, and so does what Claude is told to run", async () => {
@@ -224,7 +224,7 @@ describe("the command file", () => {
 
 test("the instructions ask for a branch only without --name", async () => {
   const { fx, soyer } = await project();
-  const told = (text: string) => fx.cli(["task"], { pane: soyer, input: typed(text) }).stdout;
+  const told = (text: string) => fx.cli(["order"], { pane: soyer, input: typed(text) }).stdout;
   expect(told("fix it")).toContain("branch: <branch>");
   const named = told("--name fix/it fix it");
   expect(named).not.toContain("branch: <branch>");
@@ -255,7 +255,7 @@ test.each([
   expect(refused.stderr).toContain(message);
   expect(refused.stderr).toContain("Correct that and make the call again");
   expect(state(fx)).toEqual(before);
-  // The task is still there for a better one.
+  // The order is still there for a better one.
   expect(fx.cli(["cook", id], { pane: soyer, input: choice("fix/it") }).code).toBe(0);
 });
 

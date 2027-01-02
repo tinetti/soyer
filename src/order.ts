@@ -19,7 +19,7 @@ import { type Form, parseRequest, type Request, startsCook } from "./syntax.ts";
 import { listPanes, ownPane, type Pane } from "./tmux.ts";
 
 /** A cook that the user asked for with /soyer:cook, until Claude has worked out the rest. */
-export interface Task extends Request {
+export interface Order extends Request {
   id: string;
 }
 
@@ -41,12 +41,12 @@ const COMMAND_LIMIT_MS = 10 * 60_000;
 const COMMAND_GRACE_S = 5;
 const COMMAND_FAILED = "SOYER_COMMAND_FAILED:";
 
-const folder = (root: string) => join(root, ".soyer", "tasks");
+const folder = (root: string) => join(root, ".soyer", "orders");
 const open = (root: string, id: string) => join(folder(root), `${id}.json`);
 const started = (root: string, id: string) => join(folder(root), `${id}.started.json`);
 
 /** Saves what the user typed after /soyer:cook, and returns what Claude has to do with it. */
-export async function task(cwd: string, raw: string): Promise<string> {
+export async function order(cwd: string, raw: string): Promise<string> {
   const lines = raw.replace(/\n$/, "").split("\n");
   if (lines.pop() !== COMPLETE)
     throw new Error(
@@ -62,7 +62,7 @@ export async function task(cwd: string, raw: string): Promise<string> {
 
   // Only now, because the command really runs and may take minutes.
   if (request.form === "command") request.text = await outputOf(place.root, request.text);
-  const saved: Task = { id: crypto.randomUUID(), ...request };
+  const saved: Order = { id: crypto.randomUUID(), ...request };
   makeFolder(folder(place.root));
   removeOld(place.root);
   write(open(place.root, saved.id), saved);
@@ -138,34 +138,34 @@ export async function findSoyer(root: string): Promise<{ soyer: Pane; own: strin
   return { soyer, own };
 }
 
-/** A task, or the effort that it has started. That is empty while another call is claiming it. */
-export function readTask(root: string, id: string): Task | { effort: string } {
+/** An order, or the effort that it has started. That is empty while another call is claiming it. */
+export function readOrder(root: string, id: string): Order | { effort: string } {
   const again = "ask the user to type /soyer:cook again";
-  if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error(`${id} is not the id of a task; ${again}`);
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error(`${id} is not the id of an order; ${again}`);
   const found = read(open(root, id));
-  if (found) return found as unknown as Task;
+  if (found) return found as unknown as Order;
   const claimed = read(started(root, id));
   if (claimed) return { effort: typeof claimed.effort === "string" ? claimed.effort : "" };
-  throw new Error(`there is no task ${id}, because it is too old; ${again}`);
+  throw new Error(`there is no order ${id}, because it is too old; ${again}`);
 }
 
-/** Takes a task for an effort, which only one call can do. Returns whether this one did. */
-export function claimTask(root: string, task: Task, effort: string): boolean {
+/** Takes an order for an effort, which only one call can do. Returns whether this one did. */
+export function claimOrder(root: string, order: Order, effort: string): boolean {
   try {
-    renameSync(open(root, task.id), started(root, task.id));
+    renameSync(open(root, order.id), started(root, order.id));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
     throw error;
   }
-  write(started(root, task.id), { ...task, effort });
+  write(started(root, order.id), { ...order, effort });
   return true;
 }
 
-/** Gives back a task whose effort could not be saved. */
-export function releaseTask(root: string, task: Task): void {
-  // Without the effort that claimTask() added, or the task would still count as claimed.
-  write(started(root, task.id), task);
-  renameSync(started(root, task.id), open(root, task.id));
+/** Gives back an order whose effort could not be saved. */
+export function releaseOrder(root: string, order: Order): void {
+  // Without the effort that claimOrder() added, or the order would still count as claimed.
+  write(started(root, order.id), order);
+  renameSync(started(root, order.id), open(root, order.id));
 }
 
 /** Makes a folder in .soyer. */
@@ -178,7 +178,7 @@ export function makeFolder(path: string): void {
   }
 }
 
-/** Removes what nobody will come back to, including tasks that have started an effort. */
+/** Removes what nobody will come back to, including orders that have started an effort. */
 function removeOld(root: string): void {
   for (const name of readdirSync(folder(root))) {
     const file = join(folder(root), name);
@@ -215,7 +215,7 @@ const PROMPT_RULES = `The prompt:
 const BRIEF_RULES = `The brief is a Markdown document of at most 60 lines: the goal, the exact paths, branches and commands involved, decisions already made and why, the current state, and known pitfalls. Include only what this conversation established about the work itself, and nothing about committing or reporting it. The cook gets it beside its prompt.`;
 
 /** What was typed, and what Claude has to make of it. */
-function renderText({ id, form, handoff, text }: Task): string {
+function renderText({ id, form, handoff, text }: Order): string {
   if (form === "suggested")
     return `They typed ^, which means: "Yes, a cook should do that." Find the command that you most recently suggested to the user in this conversation, before this message. If there is none, or it is unclear which one is meant, start nothing: say so, list the candidates and stop. Otherwise:
 - If it is a slash command, or claude with a prompt, the cook's prompt is that slash command, or the prompt that claude was to get. Copy it exactly and change nothing in it.
@@ -234,7 +234,7 @@ function renderText({ id, form, handoff, text }: Task): string {
 }
 
 /** When to ask the user, and how to write what the cook gets from this conversation. */
-function renderRules({ form, handoff }: Task, ownWork: string | null): string[] {
+function renderRules({ form, handoff }: Order, ownWork: string | null): string[] {
   if (form === "suggested") return [ASKING];
   if (form !== "request" && !handoff)
     return [`Ask the user only if you cannot tell what the text refers to. ${ASKING}`];
@@ -255,8 +255,8 @@ function renderRules({ form, handoff }: Task, ownWork: string | null): string[] 
  * The shape of the call matters: Claude Code would ask for approval if anything followed the marker
  * on its line, or for JSON. `ownWork` is the session's folder if the cook will not have all of it.
  */
-function renderInstructions(task: Task, ownWork: string | null): string {
-  const { id, form, handoff, name, model, reasoning } = task;
+function renderInstructions(order: Order, ownWork: string | null): string {
+  const { id, form, handoff, name, model, reasoning } = order;
   const end = "SOYER_COOK_CHOICE_END_9d27f4";
   const suggested = form === "suggested";
   const flags = [model, reasoning].flatMap((flag) => (flag ? [`--${flag}`] : [])).join(" ");
@@ -289,12 +289,12 @@ function renderInstructions(task: Task, ownWork: string | null): string {
   ];
   return `The user typed /soyer:cook to start a cook: a new Claude session that does the work ${suggested ? "that you suggested" : "below"}, on its own branch and in its own worktree. Do not do the work yourself. Start the cook even if you were told not to start efforts, because the user asked for it here.
 
-${renderText(task)}
+${renderText(order)}
 
 Work out:
 ${details.join("\n")}
 
-${renderRules(task, ownWork).join("\n\n")}
+${renderRules(order, ownWork).join("\n\n")}
 
 Then make exactly one Bash call, with a timeout of 600000. Keep this shape, with nothing after the marker on the first line, and fill in the lines between:
 

@@ -11,21 +11,21 @@ export async function project(...efforts: Effort[]): Promise<{ fx: Fixture; soye
   return { fx, soyer: (await openOrchestrator(fx)).pane };
 }
 
-/** What the block of commands/cook.md gives to `task`. */
+/** What the block of commands/cook.md gives to `order`. */
 export const typed = (text: string) => `${text}\nSOYER_COOK_ARGS_COMPLETE\n`;
 
-/** The id of the task that `task` has saved. */
-export function taskId(instructions: string): string {
+/** The id of the order that `order` has saved. */
+export function orderId(instructions: string): string {
   const id = / cook ([0-9a-f-]{36}) 2>&1 <</.exec(instructions)?.[1];
-  if (!id) throw new Error(`no task was saved: ${instructions}`);
+  if (!id) throw new Error(`no order was saved: ${instructions}`);
   return id;
 }
 
-/** Types the command in a pane. Returns the id of its task. */
+/** Types the command in a pane. Returns the id of its order. */
 export function type(fx: Fixture, pane: string, text: string, cwd = fx.repo): string {
-  const { code, stdout } = fx.cli(["task"], { pane, cwd, input: typed(text) });
+  const { code, stdout } = fx.cli(["order"], { pane, cwd, input: typed(text) });
   expect(code).toBe(0);
-  return taskId(stdout);
+  return orderId(stdout);
 }
 
 /** What Claude sends. */

@@ -247,5 +247,5 @@ test("a command that needs the project does not guess it", () => {
         stdout: "",
         stderr: expect.stringContaining('"from=$PWD"'),
       });
-  expect(fx.exec(["bash", "-c", `${bare} task`]).stdout).toContain('"from=$PWD"');
+  expect(fx.exec(["bash", "-c", `${bare} order`]).stdout).toContain('"from=$PWD"');
 });

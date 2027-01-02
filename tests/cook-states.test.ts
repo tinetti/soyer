@@ -18,14 +18,14 @@ setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
 
 /** Types the command where it cannot work, and returns the reason. */
-function refusedTask(fx: Fixture, options: { pane: string | null; cwd?: string }): string {
-  const { code, stdout } = fx.cli(["task"], { ...options, input: typed("fix it") });
+function refusedOrder(fx: Fixture, options: { pane: string | null; cwd?: string }): string {
+  const { code, stdout } = fx.cli(["order"], { ...options, input: typed("fix it") });
   expect(code).toBe(0);
   expect(stdout).toStartWith("No cook was started: ");
   return stdout;
 }
 
-/** Answers a task so that it has to fail before anything is saved, and returns the reason. */
+/** Answers an order so that it has to fail before anything is saved, and returns the reason. */
 function refused(fx: Fixture, pane: string, input: string, text = "fix it"): string {
   const id = type(fx, pane, text);
   const before = state(fx);
@@ -45,17 +45,17 @@ function moveOrigin(fx: Fixture, origin: string): string {
   return fx.git(["rev-parse", "HEAD"], clone);
 }
 
-describe("task refuses", () => {
+describe("order refuses", () => {
   test("to run outside tmux, git and a project with a plan", async () => {
     const { fx, soyer } = await project();
-    expect(refusedTask(fx, { pane: null })).toContain("not inside tmux");
-    expect(refusedTask(fx, { pane: soyer, cwd: fx.root })).toContain("is not in a git repo");
+    expect(refusedOrder(fx, { pane: null })).toContain("not inside tmux");
+    expect(refusedOrder(fx, { pane: soyer, cwd: fx.root })).toContain("is not in a git repo");
     const bare = fx.addOrigin();
-    expect(refusedTask(fx, { pane: soyer, cwd: bare })).toContain("bare repos");
+    expect(refusedOrder(fx, { pane: soyer, cwd: bare })).toContain("bare repos");
     const other = fx.addRepo("other");
-    expect(refusedTask(fx, { pane: soyer, cwd: other })).toContain("run /soyer:soyer");
+    expect(refusedOrder(fx, { pane: soyer, cwd: other })).toContain("run /soyer:soyer");
     expect(existsSync(join(other, ".soyer"))).toBe(false);
-    expect(existsSync(join(fx.repo, ".soyer", "tasks"))).toBe(false);
+    expect(existsSync(join(fx.repo, ".soyer", "orders"))).toBe(false);
   });
 
   test("a project whose Soyer has ended, and so does cook", async () => {
@@ -64,7 +64,7 @@ describe("task refuses", () => {
     const id = type(fx, pane, "fix it");
     const before = contract(fx);
     await fx.quit(soyer).catch(() => {});
-    expect(refusedTask(fx, { pane })).toContain("Run /soyer:soyer");
+    expect(refusedOrder(fx, { pane })).toContain("Run /soyer:soyer");
     const late = fx.cli(["cook", id], { pane, input: choice("fix/it") });
     expect(late.code).toBe(1);
     expect(late.stderr).toContain("Run /soyer:soyer");
@@ -76,13 +76,13 @@ describe("task refuses", () => {
     fx.writeContract({});
     // The fixture's pane runs no claude.
     expect(fx.cli(["orchestrator"]).code).toBe(0);
-    expect(refusedTask(fx, { pane: fx.pane })).toContain("Run /soyer:soyer");
+    expect(refusedOrder(fx, { pane: fx.pane })).toContain("Run /soyer:soyer");
   });
 
   test("a plan that git tracks", async () => {
     const { fx, soyer } = await project();
     fx.git(["add", "-f", ".soyer/contract.json"]);
-    expect(refusedTask(fx, { pane: soyer })).toContain("git tracks");
+    expect(refusedOrder(fx, { pane: soyer })).toContain("git tracks");
   });
 });
 
@@ -254,7 +254,7 @@ test("cook may be cut off after the save, and leaves a plan to go on with", asyn
   expect(fx.cli(["launch", "fix-it"], { pane: soyer })).toMatchObject({ code: 0, stderr: "" });
 });
 
-describe("one task starts one effort", () => {
+describe("one order starts one effort", () => {
   test("when it is used again", async () => {
     const { fx, soyer } = await project();
     const id = type(fx, soyer, "fix it");
@@ -291,15 +291,15 @@ describe("one task starts one effort", () => {
   });
 });
 
-test("different tasks start at once, also when origin has moved", async () => {
+test("different orders start at once, also when origin has moved", async () => {
   const { fx, soyer } = await project();
   const origin = fx.addOrigin();
   fx.git(["fetch", "-q", "origin"]);
   const names = ["fix/one", "fix/two", "fix/three"];
-  const tasks = names.map((name) => [name, type(fx, soyer, name)] as const);
+  const orders = names.map((name) => [name, type(fx, soyer, name)] as const);
   const head = moveOrigin(fx, origin);
   const results = await Promise.all(
-    tasks.map(
+    orders.map(
       ([name, id]) => fx.background(["cook", id], { pane: soyer, input: choice(name) }).done,
     ),
   );
@@ -313,15 +313,15 @@ test("different tasks start at once, also when origin has moved", async () => {
   await fx.workers(3);
 });
 
-describe("a task is given back when its effort cannot be saved", () => {
-  /** Runs these while the contract is locked, so that each has claimed its task before any saves. */
+describe("an order is given back when its effort cannot be saved", () => {
+  /** Runs these while the contract is locked, so that each has claimed its order before any saves. */
   async function whileLocked(fx: Fixture, soyer: string, calls: [string, string][], ms = 0) {
     const lock = `${fx.contractPath}.lock`;
     writeFileSync(lock, "");
     const running = calls.map(([id, input]) => fx.background(["cook", id], { pane: soyer, input }));
     const claimed = (id: string) =>
-      existsSync(join(fx.repo, ".soyer", "tasks", `${id}.started.json`));
-    await until("the tasks are claimed", () => calls.every(([id]) => claimed(id)));
+      existsSync(join(fx.repo, ".soyer", "orders", `${id}.started.json`));
+    await until("the orders are claimed", () => calls.every(([id]) => claimed(id)));
     await Bun.sleep(ms);
     rmSync(lock);
     return Promise.all(running.map(({ done }) => done));
@@ -373,10 +373,10 @@ describe("a task is given back when its effort cannot be saved", () => {
   });
 });
 
-test("tasks go after a day", async () => {
+test("orders go after a day", async () => {
   const { fx, soyer } = await project();
   const before = state(fx);
-  const folder = join(fx.repo, ".soyer", "tasks");
+  const folder = join(fx.repo, ".soyer", "orders");
   const old = type(fx, soyer, "one");
   expect(state(fx)).toEqual(before);
   const longAgo = Date.now() / 1000 - 25 * 60 * 60;

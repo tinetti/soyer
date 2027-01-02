@@ -7,6 +7,7 @@ import { readEvents } from "./events.ts";
 import { finish } from "./finish.ts";
 import { launch, start } from "./launch.ts";
 import { ledByCaller, refuseLead, settleLead } from "./lead.ts";
+import { order } from "./order.ts";
 import { organize } from "./organize.ts";
 import { takeOver } from "./orchestrator.ts";
 import { popup } from "./popup.ts";
@@ -14,7 +15,6 @@ import { renderStatus } from "./render.ts";
 import { settle } from "./settle.ts";
 import { config } from "./settings.ts";
 import { deriveState } from "./state.ts";
-import { task } from "./task.ts";
 import { wait } from "./wait.ts";
 
 const CHECK_BUDGET_MS = 60_000;
@@ -78,7 +78,7 @@ const commands: Record<string, (...args: string[]) => Promise<string | void>> = 
   },
   async cook(...args) {
     const [id] = args;
-    if (!id || args.length > 1) throw new Error("usage: cook <task>, which /soyer:cook gives");
+    if (!id || args.length > 1) throw new Error("usage: cook <order>, which /soyer:cook gives");
     return cook((await place()).root, id, await Bun.stdin.text());
   },
   start: launcher("start", start),
@@ -102,9 +102,9 @@ const internal: typeof commands = {
   "settle-lead": (root = "", effort = "", pane = "", attempt = "", turn = "") =>
     settleLead({ root, effort, pane, attempt, turn }),
   // A block that fails would end the whole command, and Claude would not see why.
-  async task() {
+  async order() {
     try {
-      return await task(folder(), await Bun.stdin.text());
+      return await order(folder(), await Bun.stdin.text());
     } catch (error) {
       return `No cook was started: ${error instanceof Error ? error.message : error}`;
     }

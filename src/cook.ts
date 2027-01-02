@@ -18,21 +18,21 @@ import { freshBase, isBranchName, takenBy, worktrees } from "./git.ts";
 import { findPr, prCheck, type PrLookup } from "./github.ts";
 import { handoffFile, launchLeg, prepareWorktree, worktreePath } from "./launch.ts";
 import { effortId } from "./names.ts";
+import {
+  BRIEF_LINE,
+  claimOrder,
+  findSoyer,
+  isWritten,
+  makeFolder,
+  type Order,
+  PROMPT_LINE,
+  readOrder,
+  releaseOrder,
+} from "./order.ts";
 import { COMMAND, renderWait } from "./render.ts";
 import { quote } from "./shell.ts";
 import { deriveState, type EffortView, findWorktree, type ProjectView } from "./state.ts";
 import { startsCook } from "./syntax.ts";
-import {
-  BRIEF_LINE,
-  claimTask,
-  findSoyer,
-  isWritten,
-  makeFolder,
-  PROMPT_LINE,
-  readTask,
-  releaseTask,
-  type Task,
-} from "./task.ts";
 import { listClients, listPanes, tmux } from "./tmux.ts";
 import { isWaiting } from "./wait.ts";
 
@@ -41,8 +41,8 @@ const TRIAL_LIMIT_MS = 20_000;
 
 const LEG = "work";
 
-/** What Claude worked out for a task. */
-interface Choice extends Pick<Task, "model" | "reasoning"> {
+/** What Claude worked out for an order. */
+interface Choice extends Pick<Order, "model" | "reasoning"> {
   branch?: string;
   goal: string;
   files: string[];
@@ -55,7 +55,7 @@ interface Choice extends Pick<Task, "model" | "reasoning"> {
 /** Reads lines of a key, a colon and a value, and then the prompt and the brief, if any. */
 export function parseChoice(
   text: string,
-  { form, handoff }: Pick<Task, "form" | "handoff">,
+  { form, handoff }: Pick<Order, "form" | "handoff">,
 ): Choice {
   const { head, ...sections } = readSections(text, { prompt: isWritten(form), brief: handoff });
   const keys = ["branch", "goal", "file", "check"];
@@ -134,24 +134,24 @@ function readSections(text: string, wanted: { prompt: boolean; brief: boolean })
   } as { head: string[]; prompt?: string; brief?: string };
 }
 
-/** Saves an effort for a task of /soyer:cook, and launches its cook. */
-export async function cook(root: string, taskId: string, text: string): Promise<string> {
+/** Saves an effort for an order of /soyer:cook, and launches its cook. */
+export async function cook(root: string, orderId: string, text: string): Promise<string> {
   const path = join(root, ".soyer", "contract.json");
   const contract = await load(path);
-  const task = readTask(root, taskId);
+  const order = readOrder(root, orderId);
   const { soyer, own } = await findSoyer(root);
   const here = own === soyer.id;
   const goOn = (effort: string) => howToGoOn(root, effort, here ? null : soyer.id);
-  if ("effort" in task) throw new Error(await alreadyStarted(contract, task.effort, goOn));
+  if ("effort" in order) throw new Error(await alreadyStarted(contract, order.effort, goOn));
 
-  const choice = correctable(() => parseChoice(text, task));
+  const choice = correctable(() => parseChoice(text, order));
   if (startsCook(choice.prompt ?? ""))
     throw new Error(
       `this cook would start another one. Give its prompt without /soyer:cook and its options. ${CORRECT}`,
     );
-  const branch = task.name ?? choice.branch;
+  const branch = order.name ?? choice.branch;
   if (branch === undefined) throw new Error(`there is no branch: line; add one. ${CORRECT}`);
-  const isUsers = task.name !== undefined;
+  const isUsers = order.name !== undefined;
   const lookup = await refuseName(root, contract, branch, isUsers);
   if (lookup.pr === "unknown" && !choice.check)
     throw new Error(
@@ -159,8 +159,8 @@ export async function cook(root: string, taskId: string, text: string): Promise<
         "Ask the user how to tell that the work is done, and to type /soyer:cook again with that",
     );
 
-  const model = task.model ?? choice.model;
-  const reasoning = task.reasoning ?? choice.reasoning;
+  const model = order.model ?? choice.model;
+  const reasoning = order.reasoning ?? choice.reasoning;
   const planned: Effort = {
     id: effortId(branch),
     branch,
@@ -170,7 +170,7 @@ export async function cook(root: string, taskId: string, text: string): Promise<
       {
         id: LEG,
         title: choice.goal,
-        prompt: choice.prompt ?? task.text,
+        prompt: choice.prompt ?? order.text,
         // Safe to leave behind if this is cut off. Claude's check may pass already.
         check: lookup.pr === "unknown" ? choice.check! : prCheck(branch, lookup.gitlab),
         ...(model && { model }),
@@ -178,22 +178,22 @@ export async function cook(root: string, taskId: string, text: string): Promise<
       },
     ],
   };
-  // Fails here if something in it is not valid, before the task is claimed.
+  // Fails here if something in it is not valid, before the order is claimed.
   correctable(() => apply(contract, { efforts: [planned] }));
   const view = await deriveState(root, { checkBudgetMs: 0 });
   const base = await freshBase(root).catch((error) => {
     throw new Error(`no base for the branch: ${reasonOf(error)}. ${RETYPE}`, { cause: error });
   });
 
-  if (!claimTask(root, task, planned.id)) {
-    const other = readTask(root, taskId);
+  if (!claimOrder(root, order, planned.id)) {
+    const other = readOrder(root, orderId);
     const effort = "effort" in other ? other.effort : "";
     throw new Error(await alreadyStarted(await load(path), effort, goOn));
   }
   try {
     await addEffort(path, planned);
   } catch (error) {
-    releaseTask(root, task);
+    releaseOrder(root, order);
     if (error instanceof TakenError)
       throw nameTaken(branch, `the effort ${error.effort}`, isUsers, error);
     throw new Error(`${reasonOf(error)}. ${RETYPE}`, { cause: error });
@@ -235,15 +235,15 @@ export async function cook(root: string, taskId: string, text: string): Promise<
   }
 
   const notes = tell({ pane: started.pane, detail: `in pane ${own}` });
-  if (task.focus) notes.push(...(await focus(own, started.pane)));
+  if (order.focus) notes.push(...(await focus(own, started.pane)));
   return [
     started.text,
     `Branch: ${branch}`,
     `Worktree: ${started.worktree}`,
     ...started.notes,
     ...notes,
-    ...(choice.prompt === undefined ? [] : renderPrompt(taskId, choice.prompt)),
-    ...(task.shortened ? renderPrompt(taskId, task.text, ", without the word claude") : []),
+    ...(choice.prompt === undefined ? [] : renderPrompt(orderId, choice.prompt)),
+    ...(order.shortened ? renderPrompt(orderId, order.text, ", without the word claude") : []),
     ...(await renderNews(root, here)),
   ].join("\n");
 }
