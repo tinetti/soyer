@@ -53,8 +53,14 @@ esac
 // Like the real one, it says why it failed in JSON, and shows people a box on stderr.
 const GLAB_STUB = `#!/bin/sh
 stub="$(dirname "$0")/../stub"
-echo "GITLAB_HOST=$GITLAB_HOST $*" >> "$stub/glab-calls"
+echo "$PWD GITLAB_HOST=$GITLAB_HOST $*" >> "$stub/glab-calls"
 if [ "$1 $2 $3 $4" = "config get api_host --host" ]; then
+  [ -f "$stub/glab-config-hangs" ] && exec sleep 60
+  if [ -f "$stub/glab-config-answers" ]; then
+    left="$(cat "$stub/glab-config-answers")"
+    [ "$left" = 0 ] && { echo "the config is broken" >&2; exit 1; }
+    echo $((left - 1)) > "$stub/glab-config-answers"
+  fi
   [ -f "$stub/glab-knows-$5" ] && echo "$5"
   exit 0
 fi
@@ -184,12 +190,15 @@ export interface Fixture {
   /** The head is the commit that the PR ends with. */
   setPr(branch: string, state: "OPEN" | "MERGED" | "CLOSED", head?: string): void;
   /** The same for a merge request, in GitLab's words. */
-  setMr(branch: string, state: "opened" | "merged" | "closed" | "locked"): void;
+  setMr(branch: string, state: "opened" | "merged" | "closed" | "locked", head?: string): void;
   ghCalls(): string[];
-  /** Each with the GITLAB_HOST that it was given. */
+  /** Each with its folder and the GITLAB_HOST that it was given. */
   glabCalls(): string[];
   /** Has glab know a host, as after glab auth login. */
   glabKnows(host: string): void;
+  /** Makes glab config get fail, once it has answered this many times. */
+  failGlabConfig(answers?: number): void;
+  hangGlabConfig(): void;
   failGlab(message: string): void;
   failGh(message: string | null): void;
   /** Makes gh hang when it is asked about a branch, or not. */
@@ -550,14 +559,17 @@ export function createFixture(name = "demo"): Fixture {
       const pr = { number: 7, state, url: "https://example.test/pull/7", headRefOid };
       writeFileSync(join(stub, `pr-${branch.replaceAll("/", "-")}.json`), JSON.stringify([pr]));
     },
-    setMr(branch, state) {
+    setMr(branch, state, sha) {
       const url = "https://gitlab.example.test/team/app/-/merge_requests/7";
       // Its id is that of no MR in the project, and the author has a state too.
-      const mr = { id: 9001, iid: 7, state, web_url: url, author: { state: "active" } };
+      const mr = { id: 9001, iid: 7, state, web_url: url, sha, author: { state: "active" } };
       writeFileSync(join(stub, `mr-${branch.replaceAll("/", "-")}.json`), JSON.stringify([mr]));
     },
     glabCalls: () => readFileSync(join(stub, "glab-calls"), "utf8").trim().split("\n"),
     glabKnows: (host) => writeFileSync(join(stub, `glab-knows-${host}`), ""),
+    failGlabConfig: (answers = 0) =>
+      writeFileSync(join(stub, "glab-config-answers"), String(answers)),
+    hangGlabConfig: () => writeFileSync(join(stub, "glab-config-hangs"), ""),
     failGlab: (message) => writeFileSync(join(stub, "glab-fails"), message),
     ghCalls: () => readFileSync(join(stub, "gh-calls"), "utf8").trim().split("\n"),
     slowGh: (seconds) => writeFileSync(join(stub, "gh-slow"), String(seconds)),

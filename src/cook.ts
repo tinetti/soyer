@@ -16,7 +16,6 @@ import {
 import { type WorkerEvent, writeEvent } from "./events.ts";
 import { freshBase, isBranchName, takenBy, worktrees } from "./git.ts";
 import { findPr, prCheck, type PrLookup } from "./github.ts";
-import { gitlabHost } from "./gitlab.ts";
 import { handoffFile, launchLeg, prepareWorktree, worktreePath } from "./launch.ts";
 import { effortId } from "./names.ts";
 import { COMMAND, renderWait } from "./render.ts";
@@ -154,7 +153,6 @@ export async function cook(root: string, taskId: string, text: string): Promise<
   if (branch === undefined) throw new Error(`there is no branch: line; add one. ${CORRECT}`);
   const isUsers = task.name !== undefined;
   const lookup = await refuseName(root, contract, branch, isUsers);
-  const canFindPrs = lookup.pr !== "unknown";
   if (lookup.pr === "unknown" && !choice.check)
     throw new Error(
       `this project needs a specific check, because its pull requests cannot be looked up (${lookup.reason}). ` +
@@ -174,7 +172,7 @@ export async function cook(root: string, taskId: string, text: string): Promise<
         title: choice.goal,
         prompt: choice.prompt ?? task.text,
         // Safe to leave behind if this is cut off. Claude's check may pass already.
-        check: canFindPrs ? prCheck(branch, await gitlabHost(root)) : choice.check!,
+        check: lookup.pr === "unknown" ? choice.check! : prCheck(branch, lookup.gitlab),
         ...(model && { model }),
         ...(reasoning && { reasoning }),
       },

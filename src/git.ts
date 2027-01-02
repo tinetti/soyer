@@ -208,20 +208,27 @@ export async function hasOwnWork(cwd: string): Promise<boolean> {
   }
 }
 
-/** The host of origin, or else of the first remote. Null without one, as for a folder. */
-export async function remoteHost(root: string): Promise<string | null> {
-  try {
-    const urls = [...(await git(root, "remote", "-v")).matchAll(/^(.+)\t(.+) \(fetch\)/gm)];
-    const url = (urls.find(([, name]) => name === "origin") ?? urls[0])?.[2] ?? "";
-    // The port of ssh is not that of the web address. The other form is user@host:path.
-    const host =
-      /^https?:\/\/(?:[^@/]*@)?([^/]+)/.exec(url)?.[1] ??
-      /^(?:ssh|git):\/\/(?:[^@/]*@)?([^:/]+)/.exec(url)?.[1] ??
-      /^(?:[^@/:]+@)?([^/:]+):(?!\/\/)/.exec(url)?.[1];
-    return host && /^[\w.-]+(:\d+)?$/.test(host) ? host.toLowerCase() : null;
-  } catch {
-    return null;
-  }
+/** Whether a host is called github, as GitHub's own and many of GitHub Enterprise are. */
+export const isGitHub = (host: string): boolean => /(^|[.-])github([.:-]|$)/.test(host);
+
+/**
+ * The host that has the project's PRs: GitHub if any remote is there, or else the host of origin,
+ * or of the first remote. Null if that has none, as for a folder.
+ */
+export async function prHost(root: string): Promise<string | null> {
+  const remotes = [...(await git(root, "remote", "-v")).matchAll(/^(.+)\t(.+) \(fetch\)/gm)];
+  const hosts = remotes.map(([, , url]) => hostOf(url!));
+  const origin = remotes.findIndex(([, name]) => name === "origin");
+  return hosts.find((host) => host && isGitHub(host)) ?? hosts[Math.max(origin, 0)] ?? null;
+}
+
+function hostOf(url: string): string | null {
+  // The port of ssh is not that of the web address. The other form is user@host:path.
+  const host =
+    /^https?:\/\/(?:[^@/]*@)?([^/]+)/.exec(url)?.[1] ??
+    /^(?:ssh|git):\/\/(?:[^@/]*@)?([^:/]+)/.exec(url)?.[1] ??
+    /^(?:[^@/:]+@)?([^/:]+):(?!\/\/)/.exec(url)?.[1];
+  return host && /^[\w.-]+(:\d+)?$/.test(host) ? host.toLowerCase() : null;
 }
 
 const hasOrigin = async (root: string) =>

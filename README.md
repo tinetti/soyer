@@ -304,7 +304,13 @@ The setting only takes Soyer's own question away. Claude Code may still ask, dep
 - `gh`, logged in, to see pull requests. Without it, Soyer works but reports them as unknown
 - `glab` instead, logged in to the project's host, if the project is on GitLab
 
-Soyer looks at the host of the remote `origin`, or of the first remote if there is no `origin`. It uses `glab` if that host has `gitlab` as a part of its name, such as `gitlab.com` or `gitlab.example.com`, or if you have logged in to it with `glab auth login --hostname <host>`. For any other host it uses `gh`. An SSH alias from `~/.ssh/config` is not resolved, so it counts as a host of that name. What Soyer calls a PR is a merge request on GitLab.
+To tell where the PRs are, Soyer looks at the hosts that the project's remotes fetch from. What it calls a PR is a merge request on GitLab.
+
+- If any remote is on a host with `github` as a part of its name, such as `github.com` or `github.example.com`, it uses `gh`, even if `origin` is on GitLab. So if a project on GitLab has a mirror on GitHub, don't give that a remote of its own. Add it as another push address instead: `git remote set-url --add --push origin <url>`, once for each address, the first one too.
+- Otherwise the host of `origin` decides, or that of the first remote if there is no `origin`. Soyer uses `glab` if that host has `gitlab` as a part of its name, such as `gitlab.com` or `gitlab.example.com`, or if you have logged in to it with `glab auth login --hostname <host>`. For any other host it uses `gh`.
+- If it cannot tell, the PRs are unknown, and the warning says why.
+- An SSH alias from `~/.ssh/config` is not resolved, so it counts as a host of that name.
+- A GitLab whose SSH host has another name than its web address is not recognised, so its PRs stay unknown. Fetch from its web address instead. The one exception is `altssh.gitlab.com`, which counts as `gitlab.com`, but `glab` itself has to know it too: `glab config set ssh_host altssh.gitlab.com --host gitlab.com`.
 
 ## Install
 

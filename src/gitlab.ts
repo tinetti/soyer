@@ -1,4 +1,4 @@
-import { remoteHost } from "./git.ts";
+import { isGitHub, prHost } from "./git.ts";
 import type { PrLookup, PullRequest } from "./github.ts";
 import { run } from "./run.ts";
 import { quote } from "./shell.ts";
@@ -11,14 +11,23 @@ const STATES: Record<string, PullRequest["state"]> = {
   closed: "CLOSED",
 };
 
-/** The host of a project that is on GitLab, or null if it is not, or if that can't be told. */
-export async function gitlabHost(root: string): Promise<string | null> {
-  const host = await remoteHost(root);
-  if (!host || host === "github.com") return null;
+/** GitLab.com's SSH over port 443 has a host of its own, which has no API. */
+const WEB_HOSTS: Record<string, string> = { "altssh.gitlab.com": "gitlab.com" };
+
+/** The host of a project that is on GitLab, or null if it is not. Fails if that can't be told. */
+export async function gitlabHost(root: string, signal?: AbortSignal): Promise<string | null> {
+  const remote = await prHost(root);
+  if (!remote || isGitHub(remote)) return null;
+  const host = WEB_HOSTS[remote] ?? remote;
   if (/(^|[.-])gitlab([.:-]|$)/.test(host)) return host;
   // A self-hosted one can have any name. glab has this for the hosts that it was logged in to.
-  const known = await run(["glab", "config", "get", "api_host", "--host", host], { cwd: root });
-  return known.code === 0 && known.stdout.trim() ? host : null;
+  const args = ["config", "get", "api_host", "--host", host];
+  const known = await run(["glab", ...args], { cwd: root, signal });
+  if (known.code === 127) return null;
+  // It succeeds for a host that it does not know, and prints nothing.
+  if (known.code === 0) return known.stdout.trim() ? host : null;
+  const reason = known.timedOut ? "it timed out" : (boxed(known.stderr) ?? "it failed");
+  throw new Error(`glab cannot tell whether ${host} is a GitLab: ${reason}`);
 }
 
 /** What to do if glab has no access to a host. */
@@ -61,11 +70,13 @@ export async function findMr(
         : message,
     );
   }
-  if (Array.isArray(answer) && answer.length === 0) return { pr: "none" };
+  if (Array.isArray(answer) && answer.length === 0) return { pr: "none", gitlab: host };
   const mr = Array.isArray(answer) ? (answer[0] as Record<string, unknown> | null) : null;
   const state = STATES[String(mr?.state)];
-  if (state && typeof mr?.iid === "number" && typeof mr.web_url === "string")
-    return { pr: { number: mr.iid, state, url: mr.web_url } };
+  if (state && typeof mr?.iid === "number" && typeof mr.web_url === "string") {
+    const head = typeof mr.sha === "string" && { headRefOid: mr.sha };
+    return { pr: { number: mr.iid, state, url: mr.web_url, ...head }, gitlab: host };
+  }
   return unknown("glab gave an unexpected answer");
 }
 

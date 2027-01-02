@@ -6,7 +6,14 @@ import { prepareWorktree } from "../src/launch.ts";
 import { readProgress, refreshProgress } from "../src/progress.ts";
 import { deriveState } from "../src/state.ts";
 import { choice, efforts, project, start } from "./helpers/cook.ts";
-import { closeAll, createFixture, effort, type Fixture, TEST_TIMEOUT } from "./helpers/fixture.ts";
+import {
+  closeAll,
+  createFixture,
+  effort,
+  type Fixture,
+  TEST_TIMEOUT,
+  until,
+} from "./helpers/fixture.ts";
 
 setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
@@ -59,6 +66,82 @@ describe("a project is on GitLab if", () => {
   });
 });
 
+test("the web host is asked when git uses GitLab.com's SSH over port 443", async () => {
+  const fx = on("ssh://git@altssh.gitlab.com:443/team/app.git");
+  await findPr(fx.repo, "feat/a");
+  expect(fx.glabCalls().join()).toContain("GITLAB_HOST=gitlab.com mr list");
+});
+
+test.each(["git@github.com:team/app.git", "https://github.corp.test/team/app"])(
+  "a remote on GitHub has the PRs, even if origin is on GitLab: %s",
+  async (remote) => {
+    const fx = onGitLab();
+    fx.git(["remote", "add", "public", remote]);
+    fx.setPr("feat/a", "MERGED");
+    expect(await findPr(fx.repo, "feat/a")).toMatchObject({ pr: { state: "MERGED" } });
+  },
+);
+
+test("a mirror on GitHub that is only pushed to does not count as a remote there", async () => {
+  const fx = onGitLab();
+  const mirror = "git@github.com:team/app.git";
+  fx.git(["remote", "set-url", "--add", "--push", "origin", mirror]);
+  fx.setMr("feat/a", "opened");
+  expect(await findPr(fx.repo, "feat/a")).toMatchObject({ pr: { state: "OPEN" } });
+});
+
+describe("if it cannot be told whether a project is on GitLab", () => {
+  const SELF_HOSTED = "code.example.test";
+  const unsure = () => on(`git@${SELF_HOSTED}:team/app.git`);
+
+  test("its PRs are unknown, and gh is not asked", async () => {
+    const fx = unsure();
+    fx.failGlabConfig();
+    expect(await findPr(fx.repo, "feat/a")).toEqual({
+      pr: "unknown",
+      service: "The project's host",
+      reason: "glab cannot tell whether code.example.test is a GitLab: the config is broken",
+    });
+    expect(askedGh(fx)).toBe(false);
+  });
+
+  test("its PRs are unknown if git fails", async () => {
+    const fx = onGitLab();
+    writeFileSync(join(fx.repo, ".git", "config"), "[broken");
+    expect(await findPr(fx.repo, "feat/a")).toMatchObject({ pr: "unknown" });
+    expect(askedGh(fx)).toBe(false);
+  });
+
+  test("/soyer:soyer says so, and does not blame gh", () => {
+    const fx = unsure();
+    fx.failGlabConfig();
+    fx.failGh("You are not logged in");
+    const { code, stdout } = fx.cli(["orchestrator"]);
+    expect(code).toBe(0);
+    expect(stdout).toContain("the config is broken");
+    expect(stdout).not.toContain("gh auth login");
+  });
+
+  test("a project without glab still goes to gh", async () => {
+    const fx = unsure();
+    fx.setPr("feat/a", "OPEN");
+    fx.restrictPath(["gh"]);
+    expect(await findPr(fx.repo, "feat/a")).toMatchObject({ pr: { state: "OPEN" } });
+  });
+
+  test("a lookup that is stopped does not wait for glab", async () => {
+    const fx = unsure();
+    fx.hangGlabConfig();
+    const stop = new AbortController();
+    const lookup = findPr(fx.repo, "feat/a", stop.signal);
+    await until("glab is asked", () => existsSync(join(fx.root, "stub", "glab-calls")));
+    const stopped = Date.now();
+    stop.abort();
+    expect(await lookup).toMatchObject({ pr: "unknown" });
+    expect(Date.now() - stopped).toBeLessThan(5_000);
+  });
+});
+
 test.each(["git@github.com:team/gitlab.git", "https://github.corp.test/team/app", "/some/folder"])(
   "other projects still go to gh: %s",
   async (remote) => {
@@ -79,13 +162,16 @@ test.each([
   const fx = onGitLab();
   fx.setMr("feat/a", state);
   const url = `https://${HOST}/team/app/-/merge_requests/7`;
-  expect(await findPr(fx.repo, "feat/a")).toEqual({ pr: { number: 7, state: counts, url } });
+  expect(await findPr(fx.repo, "feat/a")).toEqual({
+    pr: { number: 7, state: counts, url },
+    gitlab: HOST,
+  });
   expect(fx.exec(["sh", "-c", prCheck("feat/a", HOST)]).code).toBe(passes ? 0 : 1);
 });
 
 test("no MR, and an answer that makes no sense", async () => {
   const fx = onGitLab();
-  expect(await findPr(fx.repo, "feat/a")).toEqual({ pr: "none" });
+  expect(await findPr(fx.repo, "feat/a")).toEqual({ pr: "none", gitlab: HOST });
   expect(fx.exec(["sh", "-c", prCheck("feat/a", HOST)]).code).toBe(1);
   fx.setMr("feat/a", "new" as "opened");
   expect(await findPr(fx.repo, "feat/a")).toMatchObject({ pr: "unknown", service: "GitLab" });
@@ -157,7 +243,9 @@ describe("/soyer:soyer warns on GitLab", () => {
     const fx = onGitLab();
     fx.failGh("You are not logged in");
     expect(warned(fx)).not.toContain("gh auth login");
-    expect(fx.glabCalls().join()).toContain(`auth status --hostname ${HOST}`);
+    expect(fx.glabCalls().join()).toContain(
+      `${fx.repo} GITLAB_HOST= auth status --hostname ${HOST}`,
+    );
     fx.failGlab("401 Unauthorized");
     const text = warned(fx);
     expect(text).toContain(LOGIN);
@@ -173,7 +261,8 @@ describe("/soyer:soyer warns on GitLab", () => {
   });
 });
 
-test("a cook's leg is done once its branch has an MR", async () => {
+/** A project with a live Soyer, whose origin is on a host that git can really fetch from. */
+async function projectOn(host: string) {
   const { fx, soyer } = await project();
   const origin = fx.addOrigin();
   // Git reaches the folder by ssh, as it would reach GitLab.
@@ -181,13 +270,27 @@ test("a cook's leg is done once its branch has an MR", async () => {
   writeFileSync(ssh, `#!/bin/sh\nexec git upload-pack '${origin}'\n`);
   chmodSync(ssh, 0o755);
   Object.assign(process.env, { GIT_SSH_COMMAND: ssh, GIT_SSH_VARIANT: "ssh" });
-  fx.git(["remote", "set-url", "origin", `git@${HOST}:team/app.git`]);
+  fx.git(["remote", "set-url", "origin", `git@${host}:team/app.git`]);
+  return { fx, soyer };
+}
+
+test("a cook's leg is done once its branch has an MR", async () => {
+  const { fx, soyer } = await projectOn(HOST);
   expect(start(fx, soyer, "fix it", choice("fix/it"))).toMatchObject({ code: 0 });
   const { check } = efforts(fx)[0]!.legs[0]!;
   expect(check).toBe(prCheck("fix/it", HOST));
   expect((await fx.workers(1))[0]!.args.at(-1)).toContain(
     "So open a merge request from this branch",
   );
+});
+
+test("a cook's check asks the host that its lookup used, even if that is not recognised later", async () => {
+  const host = "code.example.test";
+  const { fx, soyer } = await projectOn(host);
+  fx.glabKnows(host);
+  fx.failGlabConfig(1);
+  expect(start(fx, soyer, "fix it", choice("fix/it"))).toMatchObject({ code: 0 });
+  expect(efforts(fx)[0]!.legs[0]!.check).toBe(prCheck("fix/it", host));
 });
 
 test("the PR check is known on both, and only for its own branch", () => {

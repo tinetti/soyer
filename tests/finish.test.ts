@@ -126,7 +126,7 @@ test("another refusal by git is passed on without its hint to force it", () => {
 
 describe("the branch of a merged PR", () => {
   /** An effort whose PR was merged at the commit that its worktree has. */
-  function merged() {
+  function merged(service: "GitHub" | "GitLab" = "GitHub") {
     const fx = createFixture();
     fx.writeContract({ efforts: [effort("feat/a")] });
     const worktree = fx.addWorktree(effort("feat/a"));
@@ -134,7 +134,11 @@ describe("the branch of a merged PR", () => {
       fx.git(["commit", "-q", "--allow-empty", "-m", message], cwd);
     commit("work");
     const head = fx.git(["rev-parse", "HEAD"], worktree).trim();
-    fx.setPr("feat/a", "MERGED", head);
+    if (service === "GitHub") fx.setPr("feat/a", "MERGED", head);
+    else {
+      fx.git(["remote", "add", "origin", "git@gitlab.example.test:team/app.git"]);
+      fx.setMr("feat/a", "merged", head);
+    }
     const finish = () => {
       const result = fx.cli(["finish", "feat-a"]);
       expect(result).toMatchObject({ code: 0, stderr: "" });
@@ -144,15 +148,24 @@ describe("the branch of a merged PR", () => {
     return { fx, worktree, commit, finish };
   }
 
-  test("is kept without a remark when the PR has all of it", () => {
-    const { finish } = merged();
-    expect(finish()).not.toContain("unmerged");
-  });
+  test.each(["GitHub", "GitLab"] as const)(
+    "is kept without a remark when the PR on %s has all of it",
+    (service) => {
+      const { finish } = merged(service);
+      expect(finish()).not.toContain("unmerged");
+    },
+  );
 
-  test("is said to have the commits made after the merge", () => {
-    const one = merged();
-    one.commit("late");
-    expect(one.finish()).toContain("It has 1 unmerged commit, not in PR #7");
+  test.each(["GitHub", "GitLab"] as const)(
+    "is said to have a commit made after the merge on %s",
+    (service) => {
+      const { commit, finish } = merged(service);
+      commit("late");
+      expect(finish()).toContain("It has 1 unmerged commit, not in PR #7");
+    },
+  );
+
+  test("is said to have all the commits made after the merge", () => {
     const two = merged();
     two.commit("late");
     two.commit("later");

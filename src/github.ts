@@ -1,4 +1,4 @@
-import { remoteHost } from "./git.ts";
+import { prHost } from "./git.ts";
 import { findMr, gitlabHost, mrCheck } from "./gitlab.ts";
 import { run } from "./run.ts";
 import { quote } from "./shell.ts";
@@ -11,9 +11,10 @@ export interface PullRequest {
   headRefOid?: string;
 }
 
-/** `service` is what could not be reached. */
+/** `gitlab` is the host that was asked, if it is a GitLab. `service` is what could not be reached. */
 export type PrLookup =
-  { pr: PullRequest | "none" } | { pr: "unknown"; service: string; reason: string };
+  | { pr: PullRequest | "none"; gitlab?: string }
+  | { pr: "unknown"; service: string; reason: string };
 
 /** Looks up a branch's PR on GitHub, or its merge request on GitLab. */
 export async function findPr(
@@ -21,7 +22,14 @@ export async function findPr(
   branch: string,
   signal?: AbortSignal,
 ): Promise<PrLookup> {
-  const gitlab = await gitlabHost(root);
+  let gitlab: string | null;
+  try {
+    gitlab = await gitlabHost(root, signal);
+  } catch (error) {
+    // To ask gh instead could give "none" for a project that is on GitLab.
+    const reason = (error as Error).message;
+    return { pr: "unknown", service: "The project's host", reason };
+  }
   if (gitlab) return findMr(root, gitlab, branch, signal);
   const unknown = (reason: string): PrLookup => ({ pr: "unknown", service: "GitHub", reason });
   const fields = "number,state,url,headRefOid";
@@ -30,7 +38,7 @@ export async function findPr(
   if (result.timedOut) return unknown("gh timed out");
   if (result.code !== 0) {
     const reason = result.stderr.trim().split("\n")[0] || "gh failed";
-    const host = reason.includes("known GitHub host") ? await remoteHost(root) : null;
+    const host = reason.includes("known GitHub host") ? await prHost(root).catch(() => null) : null;
     if (!host || host === "github.com") return unknown(reason);
     const login = `auth login --hostname ${host}`;
     return {
@@ -49,7 +57,7 @@ export async function findPr(
 }
 
 /** A leg's check that passes once the branch has a PR that is open or merged. */
-export const prCheck = (branch: string, gitlab: string | null = null): string =>
+export const prCheck = (branch: string, gitlab?: string): string =>
   gitlab
     ? mrCheck(gitlab, branch)
     : `gh pr list --head ${quote(branch)} --state all --json state | grep -Eq '"state": *"(OPEN|MERGED)"'`;
