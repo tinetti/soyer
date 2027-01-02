@@ -1,3 +1,4 @@
+import { isAbsolute } from "node:path";
 import { locate, parseJson, update } from "./contract.ts";
 import { cook } from "./cook.ts";
 import { cookTree } from "./cooks.ts";
@@ -18,9 +19,20 @@ import { wait } from "./wait.ts";
 
 const CHECK_BUDGET_MS = 60_000;
 
+const FROM = "from=";
+const words = process.argv.slice(2);
+const from = words[0]?.startsWith(FROM) ? words.shift()!.slice(FROM.length) : "";
+const [name = "", ...args] = words;
+
+/** The folder that Soyer was called from. Bun itself runs in the plugin's, which is never meant. */
+function folder(): string {
+  if (!isAbsolute(from)) throw new Error(`put "${FROM}$PWD" before ${name}, to say which project`);
+  return from;
+}
+
 async function place() {
-  const found = await locate(process.cwd());
-  if (!found) throw new Error(`${process.cwd()} is not in a git repo`);
+  const found = await locate(folder());
+  if (!found) throw new Error(`${folder()} is not in a git repo`);
   return found;
 }
 
@@ -38,11 +50,11 @@ const launcher =
   };
 
 const commands: Record<string, (...args: string[]) => Promise<string | void>> = {
-  orchestrator(...args) {
+  async orchestrator(...args) {
     const [flag, ...panes] = args;
     if (flag !== undefined && (flag !== "--replace" || panes.length === 0))
       throw new Error(`usage: ${name} [--replace <pane>...]`);
-    return takeOver(process.cwd(), CHECK_BUDGET_MS, panes);
+    return takeOver(folder(), CHECK_BUDGET_MS, panes);
   },
   async apply() {
     const { root, path } = await place();
@@ -92,7 +104,7 @@ const internal: typeof commands = {
   // A block that fails would end the whole command, and Claude would not see why.
   async task() {
     try {
-      return await task(process.cwd(), await Bun.stdin.text());
+      return await task(folder(), await Bun.stdin.text());
     } catch (error) {
       return `No cook was started: ${error instanceof Error ? error.message : error}`;
     }
@@ -101,14 +113,13 @@ const internal: typeof commands = {
   board: (client = "", session = "") => popup(client, session),
 };
 
-const name = process.argv[2] ?? "";
 const command = [commands, internal].find((group) => Object.hasOwn(group, name))?.[name];
 if (!command) {
   console.error(`usage: soyer ${Object.keys(commands).join(" | ")}`);
   process.exitCode = 2;
 } else {
   try {
-    const output = await command(...process.argv.slice(3));
+    const output = await command(...args);
     if (output !== undefined) console.log(output);
   } catch (error) {
     console.error(`soyer: ${error instanceof Error ? error.message : error}`);

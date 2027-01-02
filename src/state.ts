@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type CheckResult, isOverdue, runCheck } from "./checks.ts";
 import { type Contract, type Effort, type Leg, load } from "./contract.ts";
-import { branches, type Worktree, worktrees } from "./git.ts";
+import { branches, uncommitted, type Worktree, worktrees } from "./git.ts";
 import { findPr, type PrLookup, type PullRequest } from "./github.ts";
 import { isLead, listPanes, type Pane } from "./tmux.ts";
 
@@ -26,6 +26,8 @@ export interface EffortView {
   pr: PullRequest | "none" | "unknown";
   /** Where its branch is checked out, which may be the main checkout. */
   worktree: Worktree | null;
+  /** Once its PR is merged: whether the worktree has, or may have, work that finish refuses to delete. */
+  uncommitted: boolean;
 }
 
 export interface ProjectView {
@@ -123,10 +125,18 @@ async function deriveEffort(
     ...(lead && { lead }),
     pr,
     worktree,
+    uncommitted: false,
   });
 
-  if (typeof pr === "object" && pr.state === "MERGED")
-    return { view: view("finished"), warnings: [] };
+  if (typeof pr === "object" && pr.state === "MERGED") {
+    const dirty =
+      worktree !== null &&
+      (await uncommitted(worktree.path).then(
+        (files) => files.length > 0,
+        () => true,
+      ));
+    return { view: { ...view("finished"), uncommitted: dirty }, warnings: [] };
+  }
   if (!worktree && !hasBranch) return { view: view("not-started", legs[0]), warnings: [] };
   if (!worktree)
     return {

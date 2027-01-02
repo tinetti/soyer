@@ -38,7 +38,7 @@ export async function isWaiting(root: string, led?: string): Promise<boolean> {
   const pid = holder(root, led);
   if (pid === null) return false;
   const { stdout } = await run(["ps", "-ww", "-o", "command=", "-p", String(pid)]);
-  return /src\/cli\.ts wait\s*$/.test(stdout);
+  return /src\/cli\.ts( from=.*)? wait\s*$/.test(stdout);
 }
 
 /** Ends a wait that belongs to an earlier session, because it can't wake this one. */
