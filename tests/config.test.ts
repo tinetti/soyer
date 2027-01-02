@@ -1,5 +1,5 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   closeAll,
@@ -71,6 +71,17 @@ test("Soyer is told to finish merged efforts itself only while the setting is on
   expect(next()).toContain("run finish feat-a without asking");
   fx.cli(["config", SETTING, "off"]);
   expect(next()).toContain("propose cleaning up with finish feat-a");
+});
+
+test("with uncommitted work, Soyer is told to ask instead, as finish would refuse", () => {
+  const fx = merged();
+  const draft = join(fx.repo, ".worktrees", "feat-a", "draft");
+  writeFileSync(draft, "");
+  const { stdout } = fx.cli(["status"]);
+  expect(stdout).not.toContain("without asking");
+  expect(stdout).toContain("may have uncommitted work");
+  rmSync(draft);
+  expect(fx.cli(["status"]).stdout).toContain("run finish feat-a without asking");
 });
 
 test("only the user can use /soyer:config", () => {

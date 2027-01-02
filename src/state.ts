@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { type CheckResult, isOverdue, runCheck } from "./checks.ts";
 import { type Contract, type Effort, type Leg, load } from "./contract.ts";
-import { branches, type Worktree, worktrees } from "./git.ts";
+import { branches, uncommitted, type Worktree, worktrees } from "./git.ts";
 import { findPr, type PrLookup, type PullRequest } from "./github.ts";
 import { isLead, listPanes, type Pane } from "./tmux.ts";
 
@@ -26,6 +26,8 @@ export interface EffortView {
   pr: PullRequest | "none" | "unknown";
   /** Where its branch is checked out, which may be the main checkout. */
   worktree: Worktree | null;
+  /** Once its PR is merged: whether the worktree has, or may have, work that finish refuses to delete. */
+  uncommitted: boolean;
 }
 
 export interface ProjectView {
@@ -35,9 +37,9 @@ export interface ProjectView {
 }
 
 /**
- * Works progress out afresh: from git, GitHub, tmux and the legs' checks. Everything that decides
- * something uses this, and only the board shows saved results. With `only`, the view has just that
- * effort.
+ * Works progress out afresh: from git, GitHub or GitLab, tmux and the legs' checks. Everything that
+ * decides something uses this, and only the board shows saved results. With `only`, the view has
+ * just that effort.
  */
 export async function deriveState(
   root: string,
@@ -68,7 +70,7 @@ export async function deriveState(
   return {
     contract,
     efforts: derived.map((item) => item.view),
-    warnings: [...githubWarning(efforts, lookups), ...derived.flatMap((item) => item.warnings)],
+    warnings: [...lookupWarning(efforts, lookups), ...derived.flatMap((item) => item.warnings)],
   };
 }
 
@@ -79,12 +81,12 @@ export function findEffort(view: ProjectView, id: string): EffortView {
   throw new Error(`there is no effort ${id}; the contract has ${known || "none yet"}`);
 }
 
-function githubWarning(efforts: Effort[], lookups: PrLookup[]): string[] {
-  const reason = lookups.flatMap((lookup) => ("reason" in lookup ? [lookup.reason] : []))[0];
-  if (reason === undefined) return [];
+function lookupWarning(efforts: Effort[], lookups: PrLookup[]): string[] {
+  const failed = lookups.find((lookup) => lookup.pr === "unknown");
+  if (!failed) return [];
   const ids = efforts.filter((_, index) => lookups[index]!.pr === "unknown");
   return [
-    `GitHub could not be reached (${reason}). PRs are unknown for ${ids.map((effort) => effort.id).join(", ")}, ` +
+    `${failed.service} could not be reached (${failed.reason}). PRs are unknown for ${ids.map((effort) => effort.id).join(", ")}, ` +
       `so an effort that was merged may look active or not started`,
   ];
 }
@@ -123,10 +125,18 @@ async function deriveEffort(
     ...(lead && { lead }),
     pr,
     worktree,
+    uncommitted: false,
   });
 
-  if (typeof pr === "object" && pr.state === "MERGED")
-    return { view: view("finished"), warnings: [] };
+  if (typeof pr === "object" && pr.state === "MERGED") {
+    const dirty =
+      worktree !== null &&
+      (await uncommitted(worktree.path).then(
+        (files) => files.length > 0,
+        () => true,
+      ));
+    return { view: { ...view("finished"), uncommitted: dirty }, warnings: [] };
+  }
   if (!worktree && !hasBranch) return { view: view("not-started", legs[0]), warnings: [] };
   if (!worktree)
     return {

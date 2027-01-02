@@ -18,12 +18,13 @@ import type { Contract, Effort, Leg } from "../../src/contract.ts";
 
 export const PLUGIN_ROOT = dirname(dirname(import.meta.dir));
 export const TEST_TIMEOUT = 30_000;
-/** How the shipped commands start the CLI. */
-export const CLI = [
+/** How the shipped commands start the CLI, from a folder. */
+export const cliFrom = (folder: string) => [
   "bun",
+  `--cwd=${PLUGIN_ROOT}`,
   `--config=${join(PLUGIN_ROOT, "bunfig.toml")}`,
-  `--tsconfig-override=${join(PLUGIN_ROOT, "tsconfig.json")}`,
   join(PLUGIN_ROOT, "src", "cli.ts"),
+  `from=${folder}`,
 ];
 
 // The suite may itself run inside tmux. Nothing here may ever reach that server.
@@ -46,6 +47,35 @@ case "$1 $2" in
     file="$stub/pr-$name.json"
     if [ -f "$file" ]; then cat "$file"; else echo "[]"; fi ;;
   *) echo "stub gh: unexpected $*" >&2; exit 1 ;;
+esac
+`;
+
+// Like the real one, it says why it failed in JSON, and shows people a box on stderr.
+const GLAB_STUB = `#!/bin/sh
+stub="$(dirname "$0")/../stub"
+echo "$PWD GITLAB_HOST=$GITLAB_HOST $*" >> "$stub/glab-calls"
+if [ "$1 $2 $3 $4" = "config get api_host --host" ]; then
+  [ -f "$stub/glab-config-hangs" ] && exec sleep 60
+  if [ -f "$stub/glab-config-answers" ]; then
+    left="$(cat "$stub/glab-config-answers")"
+    [ "$left" = 0 ] && { echo "the config is broken" >&2; exit 1; }
+    echo $((left - 1)) > "$stub/glab-config-answers"
+  fi
+  [ -f "$stub/glab-knows-$5" ] && echo "$5"
+  exit 0
+fi
+if [ -f "$stub/glab-fails" ]; then
+  [ "$1" = mr ] && ! grep -q "^Unknown flag" "$stub/glab-fails" && printf '{"error":{"message":"%s"}}\\n' "$(cat "$stub/glab-fails")"
+  printf '\\n   ERROR  \\n\\n  %s\\n' "$(cat "$stub/glab-fails")" >&2
+  exit 1
+fi
+case "$1 $2" in
+  "auth status") exit 0 ;;
+  "mr list")
+    while [ $# -gt 0 ]; do [ "$1" = --source-branch ] && source="$2"; shift; done
+    file="$stub/mr-$(printf %s "$source" | tr / -).json"
+    if [ -f "$file" ]; then cat "$file"; else echo "[]"; fi ;;
+  *) echo "stub glab: unexpected $*" >&2; exit 1 ;;
 esac
 `;
 
@@ -157,8 +187,19 @@ export interface Fixture {
   /** Creates `.worktrees/<id>` on the effort's branch, without launching anything. */
   addWorktree(effort: Effort): string;
   writeContract(contract: Partial<Contract>): void;
-  setPr(branch: string, state: "OPEN" | "MERGED" | "CLOSED"): void;
+  /** The head is the commit that the PR ends with. */
+  setPr(branch: string, state: "OPEN" | "MERGED" | "CLOSED", head?: string): void;
+  /** The same for a merge request, in GitLab's words. */
+  setMr(branch: string, state: "opened" | "merged" | "closed" | "locked", head?: string): void;
   ghCalls(): string[];
+  /** Each with its folder and the GITLAB_HOST that it was given. */
+  glabCalls(): string[];
+  /** Has glab know a host, as after glab auth login. */
+  glabKnows(host: string): void;
+  /** Makes glab config get fail, once it has answered this many times. */
+  failGlabConfig(answers?: number): void;
+  hangGlabConfig(): void;
+  failGlab(message: string): void;
   failGh(message: string | null): void;
   /** Makes gh hang when it is asked about a branch, or not. */
   hangGh(branch: string, hangs?: boolean): void;
@@ -310,7 +351,19 @@ export function told(output: Output): string | null {
 
 const shellQuote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
 
-const BASIC_TOOLS = ["sh", "bash", "git", "cat", "dirname", "tr", "rm", "sleep", "touch", "ps"];
+const BASIC_TOOLS = [
+  "sh",
+  "bash",
+  "git",
+  "cat",
+  "dirname",
+  "tr",
+  "rm",
+  "sleep",
+  "touch",
+  "ps",
+  "grep",
+];
 
 const open: Fixture[] = [];
 
@@ -336,6 +389,7 @@ export function createFixture(name = "demo"): Fixture {
   for (const dir of [repo, bin, stub]) mkdirSync(dir);
   for (const [file, text] of [
     ["gh", GH_STUB],
+    ["glab", GLAB_STUB],
     ["claude", CLAUDE_STUB],
   ] as const) {
     writeFileSync(join(bin, file), text);
@@ -501,10 +555,22 @@ export function createFixture(name = "demo"): Fixture {
       };
       writeFileSync(fixture.contractPath, JSON.stringify(full));
     },
-    setPr(branch, state) {
-      const pr = { number: 7, state, url: "https://example.test/pull/7" };
+    setPr(branch, state, headRefOid) {
+      const pr = { number: 7, state, url: "https://example.test/pull/7", headRefOid };
       writeFileSync(join(stub, `pr-${branch.replaceAll("/", "-")}.json`), JSON.stringify([pr]));
     },
+    setMr(branch, state, sha) {
+      const url = "https://gitlab.example.test/team/app/-/merge_requests/7";
+      // Its id is that of no MR in the project, and the author has a state too.
+      const mr = { id: 9001, iid: 7, state, web_url: url, sha, author: { state: "active" } };
+      writeFileSync(join(stub, `mr-${branch.replaceAll("/", "-")}.json`), JSON.stringify([mr]));
+    },
+    glabCalls: () => readFileSync(join(stub, "glab-calls"), "utf8").trim().split("\n"),
+    glabKnows: (host) => writeFileSync(join(stub, `glab-knows-${host}`), ""),
+    failGlabConfig: (answers = 0) =>
+      writeFileSync(join(stub, "glab-config-answers"), String(answers)),
+    hangGlabConfig: () => writeFileSync(join(stub, "glab-config-hangs"), ""),
+    failGlab: (message) => writeFileSync(join(stub, "glab-fails"), message),
     ghCalls: () => readFileSync(join(stub, "gh-calls"), "utf8").trim().split("\n"),
     slowGh: (seconds) => writeFileSync(join(stub, "gh-slow"), String(seconds)),
     failGh(message) {
@@ -535,9 +601,9 @@ export function createFixture(name = "demo"): Fixture {
       process.env.PATH = only;
     },
     exec,
-    cli: (args, options) => exec([...CLI, ...args], options),
+    cli: (args, options) => exec([...cliFrom(options?.cwd ?? repo), ...args], options),
     background(args, options = {}) {
-      const [command, ...rest] = [...CLI, ...args];
+      const [command, ...rest] = [...cliFrom(options.cwd ?? repo), ...args];
       const child = spawn(command!, rest, {
         cwd: options.cwd ?? repo,
         env: { ...process.env, ...(options.pane && { TMUX_PANE: options.pane }) },
@@ -651,7 +717,7 @@ export function createFixture(name = "demo"): Fixture {
     inside(target, args, input = "") {
       const file = join(stub, `fired-${++fired}`);
       writeFileSync(`${file}.in`, input);
-      const command = [...CLI, ...args].map(shellQuote).join(" ");
+      const command = [...cliFrom(repo), ...args].map(shellQuote).join(" ");
       const streams = `> ${shellQuote(`${file}.out`)} 2> ${shellQuote(`${file}.err`)}`;
       return collect(target, args.join(" "), file, [
         `${command} < ${shellQuote(`${file}.in`)} ${streams} || code=$?`,

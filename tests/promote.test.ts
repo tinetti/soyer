@@ -206,3 +206,46 @@ test("no command runs the project's code through bun's settings, or loads its .e
     expect(output).toContain("leg 2 of 2, build");
   }
 });
+
+test("bun adds nothing to the output, even if the project's tsconfig.json is broken", () => {
+  const fx = createFixture();
+  fx.writeContract({ efforts: [] });
+  for (const tsconfig of ["{}", "{ broken"]) {
+    writeFileSync(join(fx.repo, "tsconfig.json"), tsconfig);
+    const status = fx.exec(["bash", "-c", `${COMMAND} status`]);
+    expect(status).toMatchObject({ code: 0, stderr: "" });
+    // This one sends stderr to stdout.
+    expect(fx.exec(["bash", "-c", bangLine("status")]).stdout).toBe(status.stdout);
+  }
+});
+
+test("commands find the project from any folder in it, even one with spaces", () => {
+  const fx = createFixture();
+  const other = fx.addRepo("my other app");
+  const sub = join(other, "a folder");
+  const worktree = join(other, ".worktrees", "a tree");
+  mkdirSync(sub);
+  fx.git(["worktree", "add", "-q", "-b", "tree", worktree], other);
+  mkdirSync(join(other, ".soyer"));
+  const empty = { version: 1, project: "other", goal: "", efforts: [], decisions: [] };
+  writeFileSync(join(other, ".soyer", "contract.json"), JSON.stringify(empty));
+  const change = JSON.stringify({ goal: "Found it" });
+  const saved = fx.exec(["bash", "-c", `${COMMAND} apply`], { cwd: sub, input: change });
+  expect(saved.stdout).toContain(join(other, ".soyer", "contract.json"));
+  for (const cwd of [other, sub, worktree])
+    for (const command of [`${COMMAND} status`, bangLine("status")])
+      expect(fx.exec(["bash", "-c", command], { cwd }).stdout).toContain("Found it");
+});
+
+test("a command that needs the project does not guess it", () => {
+  const fx = createFixture();
+  const bare = COMMAND.replace(/ "from=.*/, "");
+  for (const from of ["", "from=", "from=.", "from=src"])
+    for (const name of ["orchestrator", "apply", "status", "start x", "finish x", "wait"])
+      expect(fx.exec(["bash", "-c", `${bare} ${from} ${name}`])).toMatchObject({
+        code: 1,
+        stdout: "",
+        stderr: expect.stringContaining('"from=$PWD"'),
+      });
+  expect(fx.exec(["bash", "-c", `${bare} task`]).stdout).toContain('"from=$PWD"');
+});

@@ -8,13 +8,12 @@ export interface Worktree {
   branch: string | null;
 }
 
-/** A bare repo or a submodule, where the folder above the git directory is not a checkout. */
-export class NoMainCheckout extends Error {}
-
 const NETWORK_LIMIT_MS = 60_000;
 const FETCH_ATTEMPTS = 5;
 /** Stopping git halfway through a large checkout would leave a partial worktree. */
 const CHECKOUT_LIMIT_MS = 600_000;
+/** Shows untracked files even if the project's settings hide them. */
+const SHOW_UNTRACKED = ["-c", "status.showUntrackedFiles=normal"];
 
 function git(cwd: string, ...args: string[]): Promise<string> {
   return gitWithin(undefined, cwd, ...args);
@@ -44,7 +43,7 @@ export async function mainCheckout(cwd: string): Promise<string | null> {
   const root = dirname(common.replace(/\n$/, ""));
   const top = await run(["git", "rev-parse", "--show-toplevel"], { cwd: root });
   if (top.code !== 0 || realpathSync(top.stdout.replace(/\n$/, "")) !== realpathSync(root))
-    throw new NoMainCheckout(
+    throw new Error(
       `cannot find a main checkout for ${cwd}; bare repos and submodules are not supported`,
     );
   return root;
@@ -138,10 +137,40 @@ export async function addWorktree(
   await gitWithin(CHECKOUT_LIMIT_MS, root, "worktree", "add", "-q", ...args);
 }
 
+/** The uncommitted changes and untracked files that keep a worktree from being removed. */
+export async function uncommitted(worktree: string): Promise<string[]> {
+  const args = ["status", "--porcelain", "--ignore-submodules=none"];
+  const found = await gitWithin(CHECKOUT_LIMIT_MS, worktree, ...SHOW_UNTRACKED, ...args);
+  return found.split("\n").filter(Boolean);
+}
+
 /** Fails if the worktree has uncommitted changes or untracked files, whatever its settings hide. */
 export async function removeWorktree(root: string, path: string): Promise<void> {
-  const shown = ["-c", "status.showUntrackedFiles=normal"];
-  await gitWithin(CHECKOUT_LIMIT_MS, root, ...shown, "worktree", "remove", path);
+  try {
+    await gitWithin(CHECKOUT_LIMIT_MS, root, ...SHOW_UNTRACKED, "worktree", "remove", path);
+  } catch (error) {
+    // Git's hint to force it would invite Claude to delete what this refuses to.
+    const text = error instanceof Error ? error.message : String(error);
+    throw new Error(text.replace(/,?[^,\n]*(?: -f\b|--force).*/g, "").trimEnd(), {
+      cause: error,
+    });
+  }
+}
+
+/**
+ * How many commits a branch has that are neither in its merged PR, which ended with the commit
+ * `merged`, nor on origin's default branch. Null if that cannot be told.
+ */
+export async function countUnmerged(
+  root: string,
+  branch: string,
+  merged: string,
+): Promise<number | null> {
+  // A pattern, because git fails on a name that does not exist.
+  const known = [merged, "--glob=refs/remotes/origin/HEAD*"];
+  const args = ["rev-list", "--count", `refs/heads/${branch}`, "--not", ...known];
+  const { code, stdout } = await run(["git", ...args], { cwd: root });
+  return code === 0 ? Number(stdout) : null;
 }
 
 /** The commit that new branches start from: origin's default branch as it is now. */
@@ -177,6 +206,29 @@ export async function hasOwnWork(cwd: string): Promise<boolean> {
   } catch {
     return true;
   }
+}
+
+/** Whether a host is called github, as GitHub's own and many of GitHub Enterprise are. */
+export const isGitHub = (host: string): boolean => /(^|[.-])github([.:-]|$)/.test(host);
+
+/**
+ * The host that has the project's PRs: GitHub if any remote is there, or else the host of origin,
+ * or of the first remote. Null if that has none, as for a folder.
+ */
+export async function prHost(root: string): Promise<string | null> {
+  const remotes = [...(await git(root, "remote", "-v")).matchAll(/^(.+)\t(.+) \(fetch\)/gm)];
+  const hosts = remotes.map(([, , url]) => hostOf(url!));
+  const origin = remotes.findIndex(([, name]) => name === "origin");
+  return hosts.find((host) => host && isGitHub(host)) ?? hosts[Math.max(origin, 0)] ?? null;
+}
+
+function hostOf(url: string): string | null {
+  // The port of ssh is not that of the web address. The other form is user@host:path.
+  const host =
+    /^https?:\/\/(?:[^@/]*@)?([^/]+)/.exec(url)?.[1] ??
+    /^(?:ssh|git):\/\/(?:[^@/]*@)?([^:/]+)/.exec(url)?.[1] ??
+    /^(?:[^@/:]+@)?([^/:]+):(?!\/\/)/.exec(url)?.[1];
+  return host && /^[\w.-]+(:\d+)?$/.test(host) ? host.toLowerCase() : null;
 }
 
 const hasOrigin = async (root: string) =>

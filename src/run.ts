@@ -2,6 +2,8 @@ import { spawn } from "node:child_process";
 
 export interface RunOptions {
   cwd?: string;
+  /** Added to the environment of this process. */
+  env?: Record<string, string>;
   timeoutMs?: number;
   /** Keep only about this much of the end of the output. */
   tailBytes?: number;
@@ -38,7 +40,15 @@ kill -s KILL -- "-$1" 2>/dev/null`;
 
 /** Runs a command in its own process group with stdin closed. Never throws. */
 export function run(argv: [string, ...string[]], options: RunOptions = {}): Promise<RunResult> {
-  const { cwd, timeoutMs = 10_000, tailBytes, killLeftovers = false, signal, graceS } = options;
+  const {
+    cwd,
+    env,
+    timeoutMs = 10_000,
+    tailBytes,
+    killLeftovers = false,
+    signal,
+    graceS,
+  } = options;
   const { keepOutput = graceS === undefined } = options;
   if (signal?.aborted)
     return Promise.resolve({ code: -1, stdout: "", stderr: "", timedOut: false });
@@ -47,7 +57,7 @@ export function run(argv: [string, ...string[]], options: RunOptions = {}): Prom
     const output = keepOutput ? "pipe" : "ignore";
     const child = spawn(command, args, {
       cwd,
-      env: process.env,
+      env: { ...process.env, ...env },
       detached: true,
       stdio: ["ignore", output, output],
     });
