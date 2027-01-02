@@ -152,6 +152,14 @@ test.each(["git@github.com:team/gitlab.git", "https://github.corp.test/team/app"
   },
 );
 
+// Without it, finish could not tell whether the kept branch has unmerged commits.
+test("gh is asked for the commit that a PR ends with", async () => {
+  const fx = on("git@github.com:team/app.git");
+  await findPr(fx.repo, "feat/a");
+  const [, fields = ""] = / --json (\S+)/.exec(fx.ghCalls().join("\n")) ?? [];
+  expect(fields.split(",")).toContain("headRefOid");
+});
+
 // Locked is what GitLab calls it while the merge runs, which can still fail.
 test.each([
   ["opened", "OPEN", true],

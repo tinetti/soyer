@@ -306,9 +306,13 @@ The setting only takes Soyer's own question away. Claude Code may still ask, dep
 
 To tell where the PRs are, Soyer looks at the hosts that the project's remotes fetch from. What it calls a PR is a merge request on GitLab.
 
-- If any remote is on a host with `github` as a part of its name, such as `github.com` or `github.example.com`, it uses `gh`, even if `origin` is on GitLab. So if a project on GitLab has a mirror on GitHub, don't give that a remote of its own. Add it as another push address instead: `git remote set-url --add --push origin <url>`, once for each address, the first one too.
+- If any remote is on a host with `github` as a part of its name, such as `github.com` or `github.example.com`, it uses `gh`, even if `origin` is on GitLab.
 - Otherwise the host of `origin` decides, or that of the first remote if there is no `origin`. Soyer uses `glab` if that host has `gitlab` as a part of its name, such as `gitlab.com` or `gitlab.example.com`, or if you have logged in to it with `glab auth login --hostname <host>`. For any other host it uses `gh`.
-- If it cannot tell, the PRs are unknown, and the warning says why.
+- If it cannot find out whether the host is a GitLab, the PRs are unknown, and the warning says why.
+- **If these rules pick the wrong service, there is no warning.** PRs look as if there were none, or are those of the other project. That happens in these cases:
+  - A project on GitLab has a mirror on GitHub that is a remote of its own. If you only push to the mirror, make it another push address of `origin` instead: `git remote set-url --add --push origin <url>`, once for each address, the first one too.
+  - A project on GitLab fetches from a remote on GitHub, such as an `upstream`. Soyer does not support this, and a push address does not help. `gh` can find a stranger's PR there whose branch has the same name. If that one is merged, the effort looks finished, so don't turn on `auto-finish-merged` in such a project.
+  - The PRs are on a GitHub Enterprise host without `github` in its name, while `origin` is on GitLab. Make the GitHub remote `origin`.
 - An SSH alias from `~/.ssh/config` is not resolved, so it counts as a host of that name.
 - A GitLab whose SSH host has another name than its web address is not recognised, so its PRs stay unknown. Fetch from its web address instead. The one exception is `altssh.gitlab.com`, which counts as `gitlab.com`, but `glab` itself has to know it too: `glab config set ssh_host altssh.gitlab.com --host gitlab.com`.
 
