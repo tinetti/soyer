@@ -8,7 +8,7 @@ You agree on the plan, and Soyer launches the cooks for it. When a cook stops, i
 
 - A plan has **efforts**, one per branch. Each effort has **legs**, done in order.
 - Each leg has a **check**: a shell command, run in the effort's worktree, that exits 0 once the leg is done. The current leg is the first one whose check does not pass.
-- The plan is stored in `.soyer/contract.json` in the main checkout, and git ignores it. Before Soyer decides anything, it works progress out afresh from git, GitHub, tmux and the checks, so it stays right when you merge a PR or close a pane yourself.
+- The plan is stored in `.soyer/contract.json` in the main checkout, and git ignores it. Before Soyer decides anything, it works progress out afresh from git, GitHub or GitLab, tmux and the checks, so it stays right when you merge a PR or close a pane yourself.
 - Soyer also keeps one **note** in the plan on where things stand, because `/clear`, compaction and a takeover lose what was only said. It holds what Soyer is waiting for, what it agreed with sessions that it did not launch, approvals you gave that it has not used yet, and questions that you still have to answer. Each new note replaces the last one, and its age is shown with it. Cooks and leads do not get it.
 - **What survives `/clear`:** the goal, the efforts and their legs, the decisions, the note, and progress, which is worked out afresh. Anything else that was only said in the conversation is lost, so ask Soyer to put it in the note if it matters.
 - The last result of each check and the last known PR of each effort are kept in `.soyer/progress/`, only so that [the plan and its cooks](#the-plan-and-its-cooks) show at once. They are refreshed when a cook stops and when you open that list. Deleting the folder is safe: the checks run again, and nothing else is lost.
@@ -104,7 +104,7 @@ If the prompt is a slash command, such as `/goal the tests pass`, the cook runs 
 
 If Claude asks you something first, Claude Code may ask you to approve the call that starts the cook after you answer.
 
-- **The check.** If Claude finds a command that shows when this work is done, and that fails in the new worktree, that is the leg's check. Otherwise the leg is done once its branch has a pull request that is open or merged. Without a working `gh`, you have to say how to tell that the work is done.
+- **The check.** If Claude finds a command that shows when this work is done, and that fails in the new worktree, that is the leg's check. Otherwise the leg is done once its branch has a pull request that is open or merged. Without a working `gh`, or `glab` on GitLab, you have to say how to tell that the work is done.
 - The name is taken if an effort, a branch here or on `origin`, a pull request or a folder in `.worktrees/` has it, or if git could not have both, such as `feat` and `feat/x`.
 - If the worktree or the cook cannot be started, the effort stays in the plan, and the reply says how to go on.
 
@@ -265,7 +265,7 @@ Soyer has the top row, and is in neither count. The cursor starts on the cook th
 - No check runs while a cook of that effort works, or shows you a prompt, because Claude Code doesn't tell when you have answered it. The cook's own check runs when it stops, and the list shows the result.
 - All checks of a refresh share 60 seconds. One that takes longer shows as `check did not finish`, unless it passed before: then that result stays, with its age.
 - These checks run with the environment of your tmux server, not that of the cook. If one fails only here, a tool may be missing from that `PATH`.
-- If GitHub, git or the plan cannot be read, the list says why and shows what it has.
+- If GitHub, GitLab, git or the plan cannot be read, the list says why and shows what it has.
 - **The key belongs to your whole tmux server.** It works in the tmux session of every Soyer. In the others it only says that Soyer is not running there.
 - If you use prefix `S` for something else, Soyer leaves it alone, and tells you the command that binds another key.
 - The key stays when Soyer exits or moves. To remove it, run `tmux unbind-key S`. Soyer binds it again when it next starts.
@@ -302,6 +302,19 @@ The setting only takes Soyer's own question away. Claude Code may still ask, dep
 
 - [bun](https://bun.sh), git 2.36 or later, tmux (tested with 3.6) and Claude Code
 - `gh`, logged in, to see pull requests. Without it, Soyer works but reports them as unknown
+- `glab` instead, logged in to the project's host, if the project is on GitLab
+
+To tell where the PRs are, Soyer looks at the hosts that the project's remotes fetch from. What it calls a PR is a merge request on GitLab.
+
+- If any remote is on a host with `github` as a part of its name, such as `github.com` or `github.example.com`, it uses `gh`, even if `origin` is on GitLab.
+- Otherwise the host of `origin` decides, or that of the first remote if there is no `origin`. Soyer uses `glab` if that host has `gitlab` as a part of its name, such as `gitlab.com` or `gitlab.example.com`, or if you have logged in to it with `glab auth login --hostname <host>`. For any other host it uses `gh`.
+- If it cannot find out whether the host is a GitLab, the PRs are unknown, and the warning says why.
+- **If these rules pick the wrong service, there is no warning.** PRs look as if there were none, or are those of the other project. That happens in these cases:
+  - A project on GitLab has a mirror on GitHub that is a remote of its own. If you only push to the mirror, make it another push address of `origin` instead: `git remote set-url --add --push origin <url>`, once for each address, the first one too.
+  - A project on GitLab fetches from a remote on GitHub, such as an `upstream`. Soyer does not support this, and a push address does not help. `gh` can find a stranger's PR there whose branch has the same name. If that one is merged, the effort looks finished, so don't turn on `auto-finish-merged` in such a project.
+  - The PRs are on a GitHub Enterprise host without `github` in its name, while `origin` is on GitLab. Make the GitHub remote `origin`.
+- An SSH alias from `~/.ssh/config` is not resolved, so it counts as a host of that name.
+- A GitLab whose SSH host has another name than its web address is not recognised, so its PRs stay unknown. Fetch from its web address instead. The one exception is `altssh.gitlab.com`, which counts as `gitlab.com`, but `glab` itself has to know it too: `glab config set ssh_host altssh.gitlab.com --host gitlab.com`.
 
 ## Install
 

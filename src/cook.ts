@@ -153,7 +153,6 @@ export async function cook(root: string, taskId: string, text: string): Promise<
   if (branch === undefined) throw new Error(`there is no branch: line; add one. ${CORRECT}`);
   const isUsers = task.name !== undefined;
   const lookup = await refuseName(root, contract, branch, isUsers);
-  const hasGitHub = lookup.pr !== "unknown";
   if (lookup.pr === "unknown" && !choice.check)
     throw new Error(
       `this project needs a specific check, because its pull requests cannot be looked up (${lookup.reason}). ` +
@@ -173,7 +172,7 @@ export async function cook(root: string, taskId: string, text: string): Promise<
         title: choice.goal,
         prompt: choice.prompt ?? task.text,
         // Safe to leave behind if this is cut off. Claude's check may pass already.
-        check: hasGitHub ? prCheck(branch) : choice.check!,
+        check: lookup.pr === "unknown" ? choice.check! : prCheck(branch, lookup.gitlab),
         ...(model && { model }),
         ...(reasoning && { reasoning }),
       },
@@ -293,7 +292,7 @@ const instead = (isUsers: boolean) =>
 const nameTaken = (branch: string, by: string, isUsers: boolean, cause?: unknown) =>
   new Error(`the name ${branch} is taken by ${by}. ${instead(isUsers)}`, { cause });
 
-/** Fails if the effort cannot have this branch. Returns what GitHub knows of the branch. */
+/** Fails if the effort cannot have this branch. Returns what is known of its PR. */
 async function refuseName(
   root: string,
   contract: Contract,
@@ -358,7 +357,7 @@ async function launch(
   const all = { ...view, efforts: [...view.efforts, item] };
   const { path: worktree, warnings } = await prepareWorktree(root, all, item, base);
 
-  const hasGitHub = lookup.pr !== "unknown";
+  const canFindPrs = lookup.pr !== "unknown";
   const leg = effort.legs[0]!;
   const passes =
     !!check && (await runCheck({ ...leg, check }, worktree, TRIAL_LIMIT_MS)).kind === "pass";
@@ -374,7 +373,7 @@ async function launch(
       text: `Soyer launched it already, in pane ${running.id}`,
       worktree,
       notes: [
-        ...(check && hasGitHub ? [`The check that you gave is not used: ${check}`] : []),
+        ...(check && canFindPrs ? [`The check that you gave is not used: ${check}`] : []),
         `Check: ${current}`,
         ...warnings,
       ],
@@ -387,7 +386,7 @@ async function launch(
   const notes: string[] = [];
   if (saved !== expected) notes.push(`Check, which the plan was given meanwhile: ${saved}`);
   else if (!check) notes.push("Check: the branch has a pull request, because no other was given");
-  else if (passes && hasGitHub)
+  else if (passes && canFindPrs)
     notes.push(
       "Check: the branch has a pull request. The check that was given passes already, before " +
         `any work, so it is not used: ${check}`,

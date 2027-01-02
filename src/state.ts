@@ -37,9 +37,9 @@ export interface ProjectView {
 }
 
 /**
- * Works progress out afresh: from git, GitHub, tmux and the legs' checks. Everything that decides
- * something uses this, and only the board shows saved results. With `only`, the view has just that
- * effort.
+ * Works progress out afresh: from git, GitHub or GitLab, tmux and the legs' checks. Everything that
+ * decides something uses this, and only the board shows saved results. With `only`, the view has
+ * just that effort.
  */
 export async function deriveState(
   root: string,
@@ -70,7 +70,7 @@ export async function deriveState(
   return {
     contract,
     efforts: derived.map((item) => item.view),
-    warnings: [...githubWarning(efforts, lookups), ...derived.flatMap((item) => item.warnings)],
+    warnings: [...lookupWarning(efforts, lookups), ...derived.flatMap((item) => item.warnings)],
   };
 }
 
@@ -81,12 +81,12 @@ export function findEffort(view: ProjectView, id: string): EffortView {
   throw new Error(`there is no effort ${id}; the contract has ${known || "none yet"}`);
 }
 
-function githubWarning(efforts: Effort[], lookups: PrLookup[]): string[] {
-  const reason = lookups.flatMap((lookup) => ("reason" in lookup ? [lookup.reason] : []))[0];
-  if (reason === undefined) return [];
+function lookupWarning(efforts: Effort[], lookups: PrLookup[]): string[] {
+  const failed = lookups.find((lookup) => lookup.pr === "unknown");
+  if (!failed) return [];
   const ids = efforts.filter((_, index) => lookups[index]!.pr === "unknown");
   return [
-    `GitHub could not be reached (${reason}). PRs are unknown for ${ids.map((effort) => effort.id).join(", ")}, ` +
+    `${failed.service} could not be reached (${failed.reason}). PRs are unknown for ${ids.map((effort) => effort.id).join(", ")}, ` +
       `so an effort that was merged may look active or not started`,
   ];
 }
