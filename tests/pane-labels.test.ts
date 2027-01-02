@@ -1,7 +1,7 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { closeAll, createFixture, effort, leg, TEST_TIMEOUT, until } from "./helpers/fixture.ts";
+import { closeAll, createFixture, leg, task, TEST_TIMEOUT, until } from "./helpers/fixture.ts";
 
 setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
@@ -10,8 +10,8 @@ afterEach(closeAll);
 async function launched(check?: string) {
   const fx = createFixture();
   const legs = [leg("plan", "true"), leg("tests", "true"), leg("build", check)];
-  fx.writeContract({ efforts: [effort("feat/a", legs)] });
-  fx.addWorktree(effort("feat/a"));
+  fx.writeContract({ tasks: [task("feat/a", legs)] });
+  fx.addWorktree(task("feat/a"));
   fx.cli(["orchestrator"]);
   expect(fx.cli(["launch", "feat-a"])).toMatchObject({ code: 0, stderr: "" });
   const { pane, cwd } = (await fx.workers(1))[0]!;

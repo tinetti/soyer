@@ -6,16 +6,16 @@ You agree on the plan, and Soyer launches the cooks for it. When a cook stops, i
 
 ## How it works
 
-- A plan has **efforts**, one per branch. Each effort has **legs**, done in order.
-- Each leg has a **check**: a shell command, run in the effort's worktree, that exits 0 once the leg is done. The current leg is the first one whose check does not pass.
+- A plan has **tasks**, one per branch. Each task has **legs**, done in order.
+- Each leg has a **check**: a shell command, run in the task's worktree, that exits 0 once the leg is done. The current leg is the first one whose check does not pass.
 - The plan is stored in `.soyer/contract.json` in the main checkout, and git ignores it. Before Soyer decides anything, it works progress out afresh from git, GitHub or GitLab, tmux and the checks, so it stays right when you merge a PR or close a pane yourself.
 - Soyer also keeps one **note** in the plan on where things stand, because `/clear`, compaction and a takeover lose what was only said. It holds what Soyer is waiting for, what it agreed with sessions that it did not launch, approvals you gave that it has not used yet, and questions that you still have to answer. Each new note replaces the last one, and its age is shown with it. Cooks and leads do not get it.
-- **What survives `/clear`:** the goal, the efforts and their legs, the decisions, the note, and progress, which is worked out afresh. Anything else that was only said in the conversation is lost, so ask Soyer to put it in the note if it matters.
-- The last result of each check and the last known PR of each effort are kept in `.soyer/progress/`, only so that [the plan and its cooks](#the-plan-and-its-cooks) show at once. They are refreshed when a cook stops and when you open that list. Deleting the folder is safe: the checks run again, and nothing else is lost.
+- **What survives `/clear`:** the goal, the tasks and their legs, the decisions, the note, and progress, which is worked out afresh. Anything else that was only said in the conversation is lost, so ask Soyer to put it in the note if it matters.
+- The last result of each check and the last known PR of each task are kept in `.soyer/progress/`, only so that [the plan and its cooks](#the-plan-and-its-cooks) show at once. They are refreshed when a cook stops and when you open that list. Deleting the folder is safe: the checks run again, and nothing else is lost.
 
 ## Cooks
 
-Every Claude session under Soyer is a **cook**. Some are launched by Soyer to do one leg of an effort, or to [lead](#lead-cooks) one. Any other Claude session in Soyer's tmux session, which you opened by hand, is a cook too. `/soyer:status` shows them as a tree:
+Every Claude session under Soyer is a **cook**. Some are launched by Soyer to do one leg of a task, or to [lead](#lead-cooks) one. Any other Claude session in Soyer's tmux session, which you opened by hand, is a cook too. `/soyer:status` shows them as a tree:
 
 ```
 Cooks:
@@ -47,18 +47,18 @@ After updating Soyer from a version without this, run `/soyer:soyer` once more i
 
 ## Launching
 
-Once you have agreed to the plan, Soyer runs these as it goes along. It asks you before `finish`, unless you [turned that off](#settings) for merged efforts, and before it relaunches a cook that exited:
+Once you have agreed to the plan, Soyer runs these as it goes along. It asks you before `finish`, unless you [turned that off](#settings) for merged tasks, and before it relaunches a cook that exited:
 
-| Action            | What it does                                                                                                                                         |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `start <effort>`  | Creates a worktree in `.worktrees/`, on a new branch from the remote's default branch, opens a tmux window for the effort and launches its first leg |
-| `launch <effort>` | Launches the current leg, or relaunches it in the same pane if its cook exited                                                                       |
-| `finish <effort>` | Removes the worktree and closes Soyer's panes, the lead's too. The branch is kept                                                                    |
+| Action          | What it does                                                                                                                                       |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `start <task>`  | Creates a worktree in `.worktrees/`, on a new branch from the remote's default branch, opens a tmux window for the task and launches its first leg |
+| `launch <task>` | Launches the current leg, or relaunches it in the same pane if its cook exited                                                                     |
+| `finish <task>` | Removes the worktree and closes Soyer's panes, the lead's too. The branch is kept                                                                  |
 
-- The newest cook is large on the left, and earlier legs stack on the right until the effort is finished. Close them yourself whenever you like. Soyer never closes a pane it did not create, and launching never moves your focus.
-- Launched cooks are named `<effort>/<number>-<leg>`, such as `feat-login/3-build`, with `.2` and so on for relaunches.
+- The newest cook is large on the left, and earlier legs stack on the right until the task is finished. Close them yourself whenever you like. Soyer never closes a pane it did not create, and launching never moves your focus.
+- Launched cooks are named `<task>/<number>-<leg>`, such as `feat-login/3-build`, with `.2` and so on for relaunches.
 - If a cook stays at `starting`, look at its pane. Claude Code may be asking whether you trust the new folder.
-- `start` warns when the effort plans to touch the same files as an unfinished one.
+- `start` warns when the task plans to touch the same files as an unfinished one.
 - `finish` stops if there are uncommitted changes or untracked files. Files that git ignores, such as `.env.local`, are deleted with the worktree.
 - `finish` also stops while a cook is still open, unless its leg is done. A lead that only waits for its legs does not stop it.
 
@@ -70,7 +70,7 @@ Once you have agreed to the plan, Soyer runs these as it goes along. It asks you
 /soyer:cook --opus --high send people back to the page they came from after they log in
 ```
 
-Claude picks a branch name, a goal, the files it will probably touch and perhaps a check, and starts an effort with one leg. Your prompt reaches the cook as you typed it. From then on it is an effort like any other, and Soyer hears of it. The cook starts from the remote's default branch, wherever you type the command.
+Claude picks a branch name, a goal, the files it will probably touch and perhaps a check, and starts a task with one leg. Your prompt reaches the cook as you typed it. From then on it is a task like any other, and Soyer hears of it. The cook starts from the remote's default branch, wherever you type the command.
 
 | Option                                            | What it does                                                      |
 | ------------------------------------------------- | ----------------------------------------------------------------- |
@@ -105,8 +105,8 @@ If the prompt is a slash command, such as `/goal the tests pass`, the cook runs 
 If Claude asks you something first, Claude Code may ask you to approve the call that starts the cook after you answer.
 
 - **The check.** If Claude finds a command that shows when this work is done, and that fails in the new worktree, that is the leg's check. Otherwise the leg is done once its branch has a pull request that is open or merged. Without a working `gh`, or `glab` on GitLab, you have to say how to tell that the work is done.
-- The name is taken if an effort, a branch here or on `origin`, a pull request or a folder in `.worktrees/` has it, or if git could not have both, such as `feat` and `feat/x`.
-- If the worktree or the cook cannot be started, the effort stays in the plan, and the reply says how to go on.
+- The name is taken if a task, a branch here or on `origin`, a pull request or a folder in `.worktrees/` has it, or if git could not have both, such as `feat` and `feat/x`.
+- If the worktree or the cook cannot be started, the task stays in the plan, and the reply says how to go on.
 
 It differs from `/tmux:pane` in a few ways:
 
@@ -122,28 +122,28 @@ Claude Code changes three things before Soyer sees your text. `!` directly befor
 
 ## Lead cooks
 
-An effort can have a **lead**: a cook that runs the effort instead of Soyer. It launches the legs, keeps watch over them and talks to you in its own pane. Soyer hears only about the lead, so its own context stays small when many efforts run. For an effort with one leg, a lead is not worth a second Claude session. Soyer offers one when an effort has more legs, and you decide.
+A task can have a **lead**: a cook that runs the task instead of Soyer. It launches the legs, keeps watch over them and talks to you in its own pane. Soyer hears only about the lead, so its own context stays small when many tasks run. For a task with one leg, a lead is not worth a second Claude session. Soyer offers one when a task has more legs, and you decide.
 
-- `start <effort> --lead` opens the lead instead of the first leg. `launch <effort> --lead` opens one for an effort that has started already, or relaunches one that exited. The effort always comes first.
-- A lead can launch the legs of its own effort only, except when you type `/soyer:cook` in its pane. Starting, finishing and changes to the plan stay with Soyer. While the lead is open, no other session can launch its legs.
+- `start <task> --lead` opens the lead instead of the first leg. `launch <task> --lead` opens one for a task that has started already, or relaunches one that exited. The task always comes first.
+- A lead can launch the legs of its own task only, except when you type `/soyer:cook` in its pane. Starting, finishing and changes to the plan stay with Soyer. While the lead is open, no other session can launch its legs.
 - A lead does no legs itself. It is told to only read in the worktree, because its legs work there.
-- If the lead exits, Soyer runs the effort again, and gets the news that the lead had not read. Relaunch the lead, or go on without one.
+- If the lead exits, Soyer runs the task again, and gets the news that the lead had not read. Relaunch the lead, or go on without one.
 - A takeover leaves leads and their waits alone.
-- The lead's pane is at the top right, beside the current leg and above the earlier ones. Its session is named `<effort>/lead`.
+- The lead's pane is at the top right, beside the current leg and above the earlier ones. Its session is named `<task>/lead`.
 
 ## Tidying up
 
 `/soyer:organize` puts every cook in the tmux session where it belongs. No session restarts, and the pane you are typing in keeps the focus. Any cook can run it, as long as Soyer is running in the session.
 
-| Window       | What it holds                                                                                        |
-| ------------ | ---------------------------------------------------------------------------------------------------- |
-| `Soyer`      | Soyer, alone                                                                                         |
-| one each     | The cooks of an effort: the current leg large on the left, the lead and the others stacked beside it |
-| `cooks`      | The cooks that you opened by hand, as tiles                                                          |
-| as they were | Everything else                                                                                      |
+| Window       | What it holds                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------------- |
+| `Soyer`      | Soyer, alone                                                                                      |
+| one each     | The cooks of a task: the current leg large on the left, the lead and the others stacked beside it |
+| `cooks`      | The cooks that you opened by hand, as tiles                                                       |
+| as they were | Everything else                                                                                   |
 
 - A cook that you opened by hand moves too, even out of a window that it shares with your editor or a server. Panes that do not run a cook stay where they are.
-- Another project's cooks stay, and so does a cook whose effort has its window in another tmux session.
+- Another project's cooks stay, and so does a cook whose task has its window in another tmux session.
 - A Claude session that has not registered yet stays, and is counted in a warning.
 - If a pane cannot be moved, for example because the terminal is too small, it stays where it was and the command names it.
 
@@ -167,8 +167,8 @@ A lead's pane has labels of its own:
 | `lead · working`              | Busy, or stopped a moment ago and Soyer is working out why                        |
 | `lead · waiting for its legs` | Idle, and its wait will wake it                                                   |
 | `! lead · needs attention`    | Waiting for your answer, or stopped with legs left and no wait that would wake it |
-| `✓ lead · every leg done`     | Every check of the effort passes                                                  |
-| `✗ lead · exited`             | Its session ended before the effort was done                                      |
+| `✓ lead · every leg done`     | Every check of the task passes                                                    |
+| `✗ lead · exited`             | Its session ended before the task was done                                        |
 
 If you type into a cook that is done, its label goes back to `working` at once.
 
@@ -181,7 +181,7 @@ When a launched cook stops, Soyer runs its leg's check, for up to 10 minutes. So
 - is started with [`/soyer:cook`](#starting-a-cook-yourself) outside Soyer's pane
 - has stopped, and its check is still running after 20 seconds
 
-A lead runs its own wait, which reports the legs of its effort. Soyer's wait then leaves those out, and reports the lead: when every leg is done, when it needs you, or when it exits.
+A lead runs its own wait, which reports the legs of its task. Soyer's wait then leaves those out, and reports the lead: when every leg is done, when it needs you, or when it exits.
 
 Soyer, or the lead, then tells you what happened, goes ahead with the next step and starts another wait. Nothing is lost while no wait is running: the news is kept in `.soyer/events/`, and the next wait or status shows it.
 
@@ -235,7 +235,7 @@ PLAN                                      checked 2m ago
   ✓ feat-export            PR #40 merged
 
 OTHER COOKS
-    old-effort / 1 plan    done
+    old-task / 1 plan      done
 
 OPENED BY HAND
     window notes           open
@@ -243,7 +243,7 @@ OPENED BY HAND
 Enter go to pane   s Soyer   r refresh   Esc close
 ```
 
-Soyer has the top row, and is in neither count. The cursor starts on the cook that has waited longest, so prefix, `S`, Enter takes you to it. If nothing needs you, it starts on Soyer. A cook that you have visited stays listed as `seen`, and no longer counts as needing you. Then comes the plan in its own order, with a lead on its effort's line. Cooks whose effort or leg is not in the plan any more, or whose effort is merged, are under `OTHER COOKS`. What the cooks do is up to date within a second or two.
+Soyer has the top row, and is in neither count. The cursor starts on the cook that has waited longest, so prefix, `S`, Enter takes you to it. If nothing needs you, it starts on Soyer. A cook that you have visited stays listed as `seen`, and no longer counts as needing you. Then comes the plan in its own order, with a lead on its task's line. Cooks whose task or leg is not in the plan any more, or whose task is merged, are under `OTHER COOKS`. What the cooks do is up to date within a second or two.
 
 | Mark | The leg                                                    |
 | ---- | ---------------------------------------------------------- |
@@ -262,7 +262,7 @@ Soyer has the top row, and is in neither count. The cursor starts on the cook th
 | Escape, `q`, `Ctrl-C` | Close the list, and stop the checks that it started. They get 5 seconds to clean up |
 
 - **The plan shows saved results first**, and `checked 2m ago` is the age of the oldest one on show. Opening the list looks up every PR, and runs a check again only if the leg's command or the worktree's commit has changed since, or if it has no result yet. A check that waits for a pull request runs again until there is one. `r` also runs the check of each current leg again. A leg that passed is not checked again before the next commit, so `/soyer:status`, which runs every check, may know better.
-- No check runs while a cook of that effort works, or shows you a prompt, because Claude Code doesn't tell when you have answered it. The cook's own check runs when it stops, and the list shows the result.
+- No check runs while a cook of that task works, or shows you a prompt, because Claude Code doesn't tell when you have answered it. The cook's own check runs when it stops, and the list shows the result.
 - All checks of a refresh share 60 seconds. One that takes longer shows as `check did not finish`, unless it passed before: then that result stays, with its age.
 - These checks run with the environment of your tmux server, not that of the cook. If one fails only here, a tool may be missing from that `PATH`.
 - If GitHub, GitLab, git or the plan cannot be read, the list says why and shows what it has.
@@ -275,12 +275,12 @@ Soyer has the top row, and is in neither count. The cursor starts on the cook th
 
 Soyer is told to ask you, in its own pane, before it:
 
-- finishes an effort, unless you [turned that off](#settings) and its PR is merged
+- finishes a task, unless you [turned that off](#settings) and its PR is merged
 - merges a pull request or deletes a worktree that you did not ask it to
 - relaunches a cook that exited
 - ends a running Soyer to take its place
 
-Starting an effort and launching its legs do not ask, because they delete nothing.
+Starting a task and launching its legs do not ask, because they delete nothing.
 
 **These are instructions, not a block.** Soyer adds no approval boxes of its own, so nothing stops a session that ignores them, and other sessions are not told them. What Claude Code asks depends on your permission mode and rules. To always be asked about a command, add a rule to `permissions.ask` in your Claude Code settings, such as `Bash(gh pr merge:*)`.
 
@@ -288,9 +288,9 @@ Starting an effort and launching its legs do not ask, because they delete nothin
 
 `/soyer:config` shows Soyer's settings, and `/soyer:config <setting> on` or `off` changes one. They hold in all your projects, and are stored in `~/.config/soyer/settings.json`, or under `$XDG_CONFIG_HOME` if you set that.
 
-| Setting              | While it is on                                                                                                |
-| -------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `auto-finish-merged` | Once an effort's PR is merged, Soyer finishes it without asking: it removes the worktree and closes its panes |
+| Setting              | While it is on                                                                                             |
+| -------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `auto-finish-merged` | Once a task's PR is merged, Soyer finishes it without asking: it removes the worktree and closes its panes |
 
 It is off until you turn it on. Even then, `finish` refuses if the worktree has uncommitted changes or untracked files, or has no branch checked out (a detached HEAD). Soyer is told to bring a refusal to you, and never to force it. If another branch is checked out there, `finish` closes the panes and leaves the worktree alone. Commits made after the merge stay on the branch, which is kept, and `finish` says how many there are.
 
@@ -311,7 +311,7 @@ To tell where the PRs are, Soyer looks at the hosts that the project's remotes f
 - If it cannot find out whether the host is a GitLab, the PRs are unknown, and the warning says why.
 - **If these rules pick the wrong service, there is no warning.** PRs look as if there were none, or are those of the other project. That happens in these cases:
   - A project on GitLab has a mirror on GitHub that is a remote of its own. If you only push to the mirror, make it another push address of `origin` instead: `git remote set-url --add --push origin <url>`, once for each address, the first one too.
-  - A project on GitLab fetches from a remote on GitHub, such as an `upstream`. Soyer does not support this, and a push address does not help. `gh` can find a stranger's PR there whose branch has the same name. If that one is merged, the effort looks finished, so don't turn on `auto-finish-merged` in such a project.
+  - A project on GitLab fetches from a remote on GitHub, such as an `upstream`. Soyer does not support this, and a push address does not help. `gh` can find a stranger's PR there whose branch has the same name. If that one is merged, the task looks finished, so don't turn on `auto-finish-merged` in such a project.
   - The PRs are on a GitHub Enterprise host without `github` in its name, while `origin` is on GitLab. Make the GitHub remote `origin`.
 - An SSH alias from `~/.ssh/config` is not resolved, so it counts as a host of that name.
 - A GitLab whose SSH host has another name than its web address is not recognised, so its PRs stay unknown. Fetch from its web address instead. The one exception is `altssh.gitlab.com`, which counts as `gitlab.com`, but `glab` itself has to know it too: `glab config set ssh_host altssh.gitlab.com --host gitlab.com`.
@@ -335,7 +335,7 @@ To get a new version, run `/plugin marketplace update tinetti` and `/plugin upda
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `/soyer:soyer`    | Makes this session Soyer in place of any other, names its tmux window `Soyer`, and turns the conversation so far into a plan |
 | `/soyer:cook`     | Starts a cook from a prompt, [in its own branch, worktree and window](#starting-a-cook-yourself)                             |
-| `/soyer:status`   | Shows every effort, its current leg, the next step, the note on where things stand, past decisions, all cooks and warnings   |
+| `/soyer:status`   | Shows every task, its current leg, the next step, the note on where things stand, past decisions, all cooks and warnings     |
 | `/soyer:organize` | Moves every cook in this tmux session to the window where it belongs                                                         |
 | `/soyer:config`   | Shows Soyer's [settings](#settings), or turns one on or off                                                                  |
 

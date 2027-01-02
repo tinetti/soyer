@@ -9,24 +9,24 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { apply, load, locate, save, update, validate, type Contract } from "../src/contract.ts";
-import { cliFrom, closeAll, createFixture, effort, leg, TEST_TIMEOUT } from "./helpers/fixture.ts";
+import { cliFrom, closeAll, createFixture, leg, task, TEST_TIMEOUT } from "./helpers/fixture.ts";
 
 setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
 
 const contract = (over: Partial<Contract> = {}): Contract => ({
-  version: 1,
+  version: 2,
   project: "demo",
   goal: "",
-  efforts: [],
+  tasks: [],
   decisions: [],
   ...over,
 });
 
 describe("validate", () => {
-  test("accepts zero, one and three efforts", () => {
+  test("accepts zero, one and three tasks", () => {
     for (const branches of [[], ["feat/a"], ["feat/a", "fix/b/c", "docs"]]) {
-      const value = contract({ efforts: branches.map((branch) => effort(branch)) });
+      const value = contract({ tasks: branches.map((branch) => task(branch)) });
       expect(validate(JSON.parse(JSON.stringify(value)))).toEqual(value);
     }
   });
@@ -36,48 +36,49 @@ describe("validate", () => {
     expect(validate(JSON.parse(JSON.stringify(value)))).toEqual(value);
   });
 
-  const good = effort("feat/a");
+  const good = task("feat/a");
   const cases: [string, unknown, string][] = [
     ["not an object", [], "contract must be an object"],
-    ["another version", { ...contract(), version: 2 }, "version must be 1"],
+    ["a plan from before 0.8", { ...contract(), version: 1 }, "made by an older version of Soyer"],
+    ["another version", { ...contract(), version: 3 }, "version must be 2"],
     ["a missing goal", { ...contract(), goal: undefined }, "goal must be a string"],
-    ["an unknown field", { ...contract(), effort: [] }, "effort is not a known field"],
-    ["efforts not a list", { ...contract(), efforts: {} }, "efforts must be a list"],
-    ["no legs", contract({ efforts: [{ ...good, legs: [] }] }), "efforts[0].legs"],
+    ["an unknown field", { ...contract(), task: [] }, "task is not a known field"],
+    ["tasks not a list", { ...contract(), tasks: {} }, "tasks must be a list"],
+    ["no legs", contract({ tasks: [{ ...good, legs: [] }] }), "tasks[0].legs"],
     [
       "an id that does not match",
-      contract({ efforts: [{ ...good, id: "a" }] }),
-      'efforts[0].id must be "feat-a"',
+      contract({ tasks: [{ ...good, id: "a" }] }),
+      'tasks[0].id must be "feat-a"',
     ],
     [
       "two branches with one id",
-      contract({ efforts: [effort("feat/a-b"), effort("feat-a/b")] }),
-      "efforts[1].id repeats",
+      contract({ tasks: [task("feat/a-b"), task("feat-a/b")] }),
+      "tasks[1].id repeats",
     ],
     [
       "ids that differ only in case",
-      contract({ efforts: [effort("feat/a"), effort("Feat/a")] }),
-      "efforts[1].id repeats",
+      contract({ tasks: [task("feat/a"), task("Feat/a")] }),
+      "tasks[1].id repeats",
     ],
     [
       "repeated leg ids",
-      contract({ efforts: [effort("feat/a", [leg("x"), leg("x")])] }),
-      "efforts[0].legs[1].id repeats",
+      contract({ tasks: [task("feat/a", [leg("x"), leg("x")])] }),
+      "tasks[0].legs[1].id repeats",
     ],
     [
       "a leg id that is not kebab-case",
-      contract({ efforts: [effort("feat/a", [leg("My Leg")])] }),
-      "efforts[0].legs[0].id",
+      contract({ tasks: [task("feat/a", [leg("My Leg")])] }),
+      "tasks[0].legs[0].id",
     ],
     [
       "an empty check",
-      contract({ efforts: [effort("feat/a", [leg("x", " ")])] }),
-      "efforts[0].legs[0].check",
+      contract({ tasks: [task("feat/a", [leg("x", " ")])] }),
+      "tasks[0].legs[0].check",
     ],
     [
       "an absolute file",
-      contract({ efforts: [{ ...good, files: ["src/", "/etc"] }] }),
-      "efforts[0].files[1]",
+      contract({ tasks: [{ ...good, files: ["src/", "/etc"] }] }),
+      "tasks[0].files[1]",
     ],
     [
       "a decision without a reason",
@@ -97,15 +98,15 @@ describe("validate", () => {
 
   for (const branch of ["-D", "a b", "a..b", "/a", "a/", "a//b", "a.lock", ".a", "a~1", "a/.b"])
     test(`rejects the branch ${branch}`, () =>
-      expect(() => validate(contract({ efforts: [effort(branch)] }))).toThrow(
-        "efforts[0].branch is not a valid branch name",
+      expect(() => validate(contract({ tasks: [task(branch)] }))).toThrow(
+        "tasks[0].branch is not a valid branch name",
       ));
 });
 
 describe("locate", () => {
   test("finds the main checkout from itself, a subfolder and a linked worktree", async () => {
     const fx = createFixture();
-    const worktree = fx.addWorktree(effort("feat/a"));
+    const worktree = fx.addWorktree(task("feat/a"));
     mkdirSync(join(fx.repo, "sub"));
     for (const cwd of [fx.repo, join(fx.repo, "sub"), worktree])
       expect(await locate(cwd)).toEqual({ root: fx.repo, path: fx.contractPath });
@@ -130,7 +131,7 @@ describe("locate", () => {
 describe("load and save", () => {
   test("round-trips, and leaves no temporary file", async () => {
     const fx = createFixture();
-    const value = contract({ efforts: [effort("feat/a")] });
+    const value = contract({ tasks: [task("feat/a")] });
     mkdirSync(dirname(fx.contractPath));
     save(fx.contractPath, value);
     expect(await load(fx.contractPath)).toEqual(value);
@@ -142,6 +143,18 @@ describe("load and save", () => {
     fx.writeContract({});
     writeFileSync(fx.contractPath, "{nope");
     await expect(load(fx.contractPath)).rejects.toThrow("not valid JSON");
+  });
+
+  test("an old plan is refused and left as it was", async () => {
+    const fx = createFixture();
+    fx.writeContract({});
+    const old = '{"version":1,"project":"demo","goal":"","efforts":[],"decisions":[]}';
+    writeFileSync(fx.contractPath, old);
+    await expect(load(fx.contractPath)).rejects.toThrow(
+      `${fx.contractPath}: it was made by an older version of Soyer`,
+    );
+    await expect(load(fx.contractPath)).rejects.toThrow("/soyer:soyer");
+    expect(readFileSync(fx.contractPath, "utf8")).toBe(old);
   });
 
   test("refuses a contract that git tracks", async () => {
@@ -172,22 +185,22 @@ describe("load and save", () => {
 });
 
 describe("apply", () => {
-  test("adds and replaces efforts, sets the goal and appends dated decisions", () => {
+  test("adds and replaces tasks, sets the goal and appends dated decisions", () => {
     const before = contract({
-      efforts: [effort("feat/a"), effort("feat/b")],
+      tasks: [task("feat/a"), task("feat/b")],
       decisions: [{ at: "2020-01-01", decision: "old", why: "x" }],
     });
     const snapshot = structuredClone(before);
-    const replacement = effort("feat/a", [leg("only")]);
+    const replacement = task("feat/a", [leg("only")]);
     const after = apply(before, {
       goal: "New goal",
-      efforts: [replacement, effort("feat/c")],
-      decisions: [{ decision: "new", why: "y", effort: "feat-a" }],
+      tasks: [replacement, task("feat/c")],
+      decisions: [{ decision: "new", why: "y", task: "feat-a" }],
     });
     expect(after.goal).toBe("New goal");
-    expect(after.efforts).toEqual([replacement, effort("feat/b"), effort("feat/c")]);
+    expect(after.tasks).toEqual([replacement, task("feat/b"), task("feat/c")]);
     expect(after.decisions).toHaveLength(2);
-    expect(after.decisions[1]).toMatchObject({ decision: "new", why: "y", effort: "feat-a" });
+    expect(after.decisions[1]).toMatchObject({ decision: "new", why: "y", task: "feat-a" });
     expect(after.decisions[1]!.at).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(before).toEqual(snapshot);
   });
@@ -219,23 +232,21 @@ describe("apply", () => {
     expect(() => apply(contract(), { decision: [] })).toThrow("decision is not a known field");
     for (const note of [null, 1, { at: "2020-01-01T00:00:00.000Z", text: "x" }])
       expect(() => apply(contract(), { note })).toThrow("note must be a string");
-    expect(() => apply(contract(), { efforts: "x" })).toThrow("efforts must be a list");
-    expect(() => apply(contract(), { efforts: [effort("a/b-c"), effort("a-b/c")] })).toThrow(
-      "repeats",
+    expect(() => apply(contract(), { tasks: "x" })).toThrow("tasks must be a list");
+    expect(() => apply(contract(), { tasks: [task("a/b-c"), task("a-b/c")] })).toThrow("repeats");
+    expect(() => apply(contract({ tasks: [task("a/b-c")] }), { tasks: [task("a-b/c")] })).toThrow(
+      "already used by branch a/b-c",
     );
-    expect(() =>
-      apply(contract({ efforts: [effort("a/b-c")] }), { efforts: [effort("a-b/c")] }),
-    ).toThrow("already used by branch a/b-c");
   });
 
   test("the command saves good input and leaves the file alone on bad input", () => {
     const fx = createFixture();
     fx.writeContract({});
-    const good = fx.cli(["apply"], { input: JSON.stringify({ efforts: [effort("feat/a")] }) });
+    const good = fx.cli(["apply"], { input: JSON.stringify({ tasks: [task("feat/a")] }) });
     expect(good.code).toBe(0);
     const saved = readFileSync(fx.contractPath, "utf8");
-    expect(JSON.parse(saved).efforts).toEqual([effort("feat/a")]);
-    for (const input of ["", "{nope", JSON.stringify({ efforts: [{ id: "x" }] })]) {
+    expect(JSON.parse(saved).tasks).toEqual([task("feat/a")]);
+    for (const input of ["", "{nope", JSON.stringify({ tasks: [{ id: "x" }] })]) {
       const bad = fx.cli(["apply"], { input });
       expect(bad.code).toBe(1);
       expect(bad.stderr).toStartWith("soyer: ");

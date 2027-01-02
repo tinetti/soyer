@@ -1,31 +1,31 @@
 import { expect } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Contract, Effort } from "../../src/contract.ts";
+import type { Contract, Task } from "../../src/contract.ts";
 import { createFixture, type Fixture, openOrchestrator, type Output } from "./fixture.ts";
 
 /** A project with a live Soyer. */
-export async function project(...efforts: Effort[]): Promise<{ fx: Fixture; soyer: string }> {
+export async function project(...tasks: Task[]): Promise<{ fx: Fixture; soyer: string }> {
   const fx = createFixture();
-  fx.writeContract({ efforts });
+  fx.writeContract({ tasks });
   return { fx, soyer: (await openOrchestrator(fx)).pane };
 }
 
-/** What the block of commands/cook.md gives to `task`. */
+/** What the block of commands/cook.md gives to `order`. */
 export const typed = (text: string) => `${text}\nSOYER_COOK_ARGS_COMPLETE\n`;
 
-/** The id of the task that `task` has saved. */
-export function taskId(instructions: string): string {
+/** The id of the order that `order` has saved. */
+export function orderId(instructions: string): string {
   const id = / cook ([0-9a-f-]{36}) 2>&1 <</.exec(instructions)?.[1];
-  if (!id) throw new Error(`no task was saved: ${instructions}`);
+  if (!id) throw new Error(`no order was saved: ${instructions}`);
   return id;
 }
 
-/** Types the command in a pane. Returns the id of its task. */
+/** Types the command in a pane. Returns the id of its order. */
 export function type(fx: Fixture, pane: string, text: string, cwd = fx.repo): string {
-  const { code, stdout } = fx.cli(["task"], { pane, cwd, input: typed(text) });
+  const { code, stdout } = fx.cli(["order"], { pane, cwd, input: typed(text) });
   expect(code).toBe(0);
-  return taskId(stdout);
+  return orderId(stdout);
 }
 
 /** What Claude sends. */
@@ -38,7 +38,7 @@ export const start = (fx: Fixture, pane: string, text: string, input: string): O
 
 export const contract = (fx: Fixture) =>
   JSON.parse(readFileSync(fx.contractPath, "utf8")) as Contract;
-export const efforts = (fx: Fixture) => contract(fx).efforts;
+export const tasks = (fx: Fixture) => contract(fx).tasks;
 
 /** Everything that must stay as it is when nothing was started. */
 export const state = (fx: Fixture) => ({

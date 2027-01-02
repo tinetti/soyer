@@ -2,7 +2,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BoardCook, CookStatus } from "../src/board.ts";
-import type { Effort } from "../src/contract.ts";
+import type { Task } from "../src/contract.ts";
 import type { PullRequest } from "../src/github.ts";
 import { cooksIn, oldest, type PlanFacts, planView } from "../src/plan.ts";
 import { type Results, saveCheck, type SavedCheck, savePr } from "../src/progress.ts";
@@ -19,10 +19,10 @@ import {
   type Client,
   closeAll,
   createFixture,
-  effort,
   type Fixture,
   leg,
   openOrchestrator,
+  task,
   TEST_TIMEOUT,
   until,
 } from "./helpers/fixture.ts";
@@ -49,18 +49,18 @@ const cook = (
   status = working,
   values: Parameters<typeof pane>[1] = {},
 ): BoardCook => ({
-  pane: pane(id, { root: "/r", effort: name, leg: legId, number: "1", ...values }),
+  pane: pane(id, { root: "/r", task: name, leg: legId, number: "1", ...values }),
   kind: "leg",
   status,
 });
 const lead = (id: string, name: string, status = working): BoardCook => ({
-  pane: pane(id, { root: "/r", effort: name, role: "lead" }),
+  pane: pane(id, { root: "/r", task: name, role: "lead" }),
   kind: "lead",
   status,
 });
 
-const plan = (name: string, ...ids: string[]): Effort =>
-  effort(
+const plan = (name: string, ...ids: string[]): Task =>
+  task(
     name,
     ids.map((id) => ({ ...leg(id), title: id })),
   );
@@ -69,8 +69,8 @@ const pull = (number: number, state: PullRequest["state"]): PullRequest => ({
 });
 
 type Kind = SavedCheck["result"] | "";
-/** Results of an effort's legs in order, each found a minute before the last. */
-const results = (item: Effort, kinds: Kind[], pr?: PullRequest | "none"): [string, Results] => [
+/** Results of a task's legs in order, each found a minute before the last. */
+const results = (item: Task, kinds: Kind[], pr?: PullRequest | "none"): [string, Results] => [
   item.id,
   {
     ...(pr && { pr: { pr, at: (NOW - 30) * 1000 } }),
@@ -89,17 +89,17 @@ const results = (item: Effort, kinds: Kind[], pr?: PullRequest | "none"): [strin
   },
 ];
 
-/** Every effort has a branch and a worktree, except those in `without`. */
+/** Every task has a branch and a worktree, except those in `without`. */
 function facts(
-  efforts: Effort[],
+  tasks: Task[],
   known: [string, Results][] = [],
   cooks: BoardCook[] = [],
   without: { worktree?: string[]; branch?: string[] } = {},
 ): PlanFacts {
   const has = (kind: "worktree" | "branch") =>
-    efforts.filter(({ id }) => !without[kind]?.includes(id));
+    tasks.filter(({ id }) => !without[kind]?.includes(id));
   return {
-    ...{ root: "/r", efforts, cooks, results: new Map(known) },
+    ...{ root: "/r", tasks, cooks, results: new Map(known) },
     git: {
       branches: new Set(has("branch").map(({ branch }) => branch)),
       worktrees: has("worktree").map(({ id, branch }) => ({
@@ -202,7 +202,7 @@ describe("the popup's rows", () => {
         results(cache, ["pass"], pull(42, "OPEN")),
         results(exported, [], pull(40, "MERGED")),
       ],
-      [needy, cook("%2", "fix-cache", "tests"), cook("%3", "old-effort", "plan", done), notes],
+      [needy, cook("%2", "fix-cache", "tests"), cook("%3", "old-task", "plan", done), notes],
       { worktree: ["feat-search"], branch: ["feat-search"] },
     );
     expect(draw(rowsOf(given), "%1", 56).split("\n")).toEqual([
@@ -223,7 +223,7 @@ describe("the popup's rows", () => {
       "  ✓ feat-export            PR #40 merged",
       "",
       "OTHER COOKS",
-      "    old-effort / 1 plan    done",
+      "    old-task / 1 plan      done",
       "",
       "OPENED BY HAND",
       "    window notes           open",
@@ -253,7 +253,7 @@ describe("the popup's rows", () => {
     expect(line("fail", asked(true))).toBe("▸ 1 repro asked a question · seen");
   });
 
-  test("show a cook of a leg that is to come, and a lead on its effort's line", () => {
+  test("show a cook of a leg that is to come, and a lead on its task's line", () => {
     const given = facts(
       [cache],
       [results(cache, ["fail", "pass"])],
@@ -268,7 +268,7 @@ describe("the popup's rows", () => {
     expect(draw(rowsOf(calling), "%2")).toMatch(/^ {2}! fix-cache +PR unknown · lead asked/m);
   });
 
-  test("list a merged effort's cooks, and a second one on a leg, under OTHER COOKS", () => {
+  test("list a merged task's cooks, and a second one on a leg, under OTHER COOKS", () => {
     const given = facts(
       [exported, cache],
       [results(exported, [], pull(40, "MERGED"))],
@@ -291,7 +291,7 @@ describe("the popup's rows", () => {
     const text = draw(rowsOf(given, { problems }));
     expect(text).toContain("  GitHub could not be reached: [31mno way");
     expect(text).toContain("fix-cache");
-    expect(draw(rowsOf(facts([])))).toContain("The plan has no efforts yet");
+    expect(draw(rowsOf(facts([])))).toContain("The plan has no tasks yet");
   });
 
   test("are the cooks by themselves if the plan cannot be read, with the reason", () => {
@@ -303,9 +303,9 @@ describe("the popup's rows", () => {
   });
 });
 
-describe("a plan with 10 efforts of 6 legs", () => {
-  const efforts = Array.from({ length: 10 }, (_, i) =>
-    plan(`effort-${i}`, ...["a", "b", "c", "d", "e", "f"]),
+describe("a plan with 10 tasks of 6 legs", () => {
+  const tasks = Array.from({ length: 10 }, (_, i) =>
+    plan(`task-${i}`, ...["a", "b", "c", "d", "e", "f"]),
   );
   const HEIGHT = 17;
 
@@ -327,14 +327,14 @@ describe("a plan with 10 efforts of 6 legs", () => {
     return { seen, cursors, position };
   }
 
-  const needy = cook("%1", "effort-4", "c", asked());
+  const needy = cook("%1", "task-4", "c", asked());
   test.each<[string, BoardCook[]]>([
     ["no cooks", []],
-    ["one cook", [cook("%1", "effort-0", "a")]],
-    ["cooks far apart", [cook("%1", "effort-1", "a"), cook("%2", "effort-8", "f")]],
-    ["one that needs the user", [needy, cook("%2", "effort-8", "f"), cook("%3", "old", "a")]],
+    ["one cook", [cook("%1", "task-0", "a")]],
+    ["cooks far apart", [cook("%1", "task-1", "a"), cook("%2", "task-8", "f")]],
+    ["one that needs the user", [needy, cook("%2", "task-8", "f"), cook("%3", "old", "a")]],
   ])("can be read and walked through from end to end with %s", (_, cooks) => {
-    const rows = rowsOf(facts(efforts, [], cooks));
+    const rows = rowsOf(facts(tasks, [], cooks));
     const panes = rows.flatMap((row) => row.pane ?? []);
     expect(new Set(panes).size).toBe(panes.length);
     const all = draw(rows, undefined, 62, 200).split("\n");
@@ -347,7 +347,7 @@ describe("a plan with 10 efforts of 6 legs", () => {
   });
 
   test("knows when the cursor has scrolled out of view", () => {
-    const rows = rowsOf(facts(efforts, [], [cook("%1", "effort-0", "a")]));
+    const rows = rowsOf(facts(tasks, [], [cook("%1", "task-0", "a")]));
     let position: Position = { cursor: "%1", scroll: 0 };
     expect(seesCursor(rows, HEIGHT, position)).toBe(true);
     for (let i = 0; i < 4; i++) position = move(rows, HEIGHT, position, 1);
@@ -378,9 +378,9 @@ describe("in a real popup", () => {
     const fx = createFixture();
     const pidFile = join(fx.root, "pid");
     const hangs = `sleep 60 & echo $! > "${pidFile}.tmp"; mv "${pidFile}.tmp" "${pidFile}"; wait`;
-    const a = effort("feat/a", [leg("plan", "true"), leg("build", hangs)]);
-    const b = effort("feat/b");
-    const c = effort("feat/c");
+    const a = task("feat/a", [leg("plan", "true"), leg("build", hangs)]);
+    const b = task("feat/b");
+    const c = task("feat/c");
     fx.writeContract({});
     const worktree = fx.addWorktree(a);
     const at = Date.now() - 150_000;
@@ -393,7 +393,7 @@ describe("in a real popup", () => {
     // Soyer's own status waits for both, so they hang only from here on.
     await openOrchestrator(fx);
     fx.hangGh("feat/b");
-    fx.writeContract({ efforts: [a, b, c] });
+    fx.writeContract({ tasks: [a, b, c] });
 
     const client = fx.attachClient();
     client.keys("C-b", "S");
@@ -420,11 +420,11 @@ describe("in a real popup", () => {
     const script = join(fx.root, "check.sh");
     const trap = `trap 'sleep 1; echo bye; echo bye; touch "${clean}"; exit' TERM`;
     writeFileSync(script, `${trap}\ntouch "${began}"\nwhile :; do sleep 0.05; done\n`);
-    const item = effort("feat/a", [leg("plan", `sh "${script}"; true`)]);
+    const item = task("feat/a", [leg("plan", `sh "${script}"; true`)]);
     fx.writeContract({});
     fx.addWorktree(item);
     await openOrchestrator(fx);
-    fx.writeContract({ efforts: [item] });
+    fx.writeContract({ tasks: [item] });
     const client = fx.attachClient();
     client.keys("C-b", "S");
     await until("the check runs", () => existsSync(began));
@@ -436,8 +436,8 @@ describe("in a real popup", () => {
 
   test("a gh that fails leaves the old PR, its age and the reason", async () => {
     const fx = createFixture();
-    fx.writeContract({ efforts: [effort("feat/a", [leg("plan", "false")])] });
-    fx.addWorktree(effort("feat/a"));
+    fx.writeContract({ tasks: [task("feat/a", [leg("plan", "false")])] });
+    fx.addWorktree(task("feat/a"));
     savePr(fx.repo, "feat-a", { pr: pull(41, "OPEN"), at: Date.now() - 200_000 });
     fx.failGh("HTTP 502: it is down");
     const client = await openPopup(fx);
@@ -457,8 +457,8 @@ describe("in a real popup", () => {
   test("r checks the current leg again, but not beside a working cook, and says why", async () => {
     const fx = createFixture();
     const ok = join(fx.root, "ok");
-    const item = effort("feat/a", [leg("plan", `test -f "${ok}"`)]);
-    fx.writeContract({ efforts: [item] });
+    const item = task("feat/a", [leg("plan", `test -f "${ok}"`)]);
+    fx.writeContract({ tasks: [item] });
     fx.addWorktree(item);
     const client = await openPopup(fx);
     await shows(client, /▸ 1 The plan leg +check failed/);
@@ -466,7 +466,7 @@ describe("in a real popup", () => {
 
     writeFileSync(ok, "");
     const busy = fx.newWindow("feat-a");
-    const tags = { root: fx.repo, effort: "feat-a", leg: "plan", number: "1", state: "working" };
+    const tags = { root: fx.repo, task: "feat-a", leg: "plan", number: "1", state: "working" };
     fx.tag(busy, tags);
     await shows(client, /▸ 1 The plan leg +working/);
     client.keys("r");
@@ -490,7 +490,7 @@ describe("in a real popup", () => {
     const good = readFileSync(fx.contractPath, "utf8");
     writeFileSync(fx.contractPath, "{nope");
     fx.tag(fx.newWindow("feat-a"), {
-      ...{ root: fx.repo, effort: "feat-a", leg: "plan", number: "1", state: "working" },
+      ...{ root: fx.repo, task: "feat-a", leg: "plan", number: "1", state: "working" },
     });
     const client = fx.attachClient();
     client.keys("C-b", "S");
@@ -498,14 +498,14 @@ describe("in a real popup", () => {
     expect(client.screen()).toMatch(/feat-a \/ 1 plan +working/);
     writeFileSync(fx.contractPath, good);
     client.keys("r");
-    await shows(client, "The plan has no efforts yet");
+    await shows(client, "The plan has no tasks yet");
     await shows(client, "OTHER COOKS");
   });
 
   test("deleting what was saved gives the same view after the refresh", async () => {
     const fx = createFixture();
-    const item = effort("feat/a", [leg("plan", "true"), leg("build", "false"), leg("ship")]);
-    fx.writeContract({ efforts: [item, effort("feat/b")] });
+    const item = task("feat/a", [leg("plan", "true"), leg("build", "false"), leg("ship")]);
+    fx.writeContract({ tasks: [item, task("feat/b")] });
     fx.addWorktree(item);
     const client = await openPopup(fx);
     const settled = async () => {

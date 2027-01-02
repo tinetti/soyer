@@ -66,7 +66,7 @@ export async function takeOver(
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(join(dirname(path), ".gitignore"), "*\n");
   if (!existsSync(path))
-    save(path, { version: 1, project: basename(root), goal: "", efforts: [], decisions: [] });
+    save(path, { version: 2, project: basename(root), goal: "", tasks: [], decisions: [] });
 
   // A later claude in this pane does not have the role of the earlier one.
   const isOther = held === root && claude !== "" && own.orchestrator !== claude;
@@ -125,11 +125,11 @@ async function ownClaude(own: Pane): Promise<string> {
   return String(above ?? (claudes.length === 1 ? claudes[0] : ""));
 }
 
-/** A launched cook would abandon its leg, and its pane belongs to an effort. */
+/** A launched cook would abandon its leg, and its pane belongs to a task. */
 async function refuseLaunched(panes: Pane[], id: string | null): Promise<void> {
   const own = panes.find((pane) => pane.id === id);
   const launched = own && !own.dead && isLaunched(own);
-  if (!process.env.SOYER_EFFORT && !launched) return;
+  if (!process.env.SOYER_TASK && !launched) return;
   const root = launched ? own.root : (process.env.SOYER_ROOT ?? "");
   const table = await processes().catch(() => null);
   const holder = panes.find((pane) => pane.root === root && isLive(pane, table));

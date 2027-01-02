@@ -60,8 +60,8 @@ test("in Soyer's pane, it is only told to start a wait if none runs", async () =
   await wait.done;
 });
 
-test("the news still makes sense once the effort has left the plan", () => {
-  const event = { kind: "started", effort: "gone", leg: "work", pane: "%9" } as const;
+test("the news still makes sense once the task has left the plan", () => {
+  const event = { kind: "started", task: "gone", leg: "work", pane: "%9" } as const;
   expect(renderEvent({ ...event, detail: "in pane %5" }, null)).toBe(
     "gone/work was started by the user with /soyer:cook in pane %5. It runs in pane %9. " +
       "Next: nothing; the next wait will report on it",

@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { cookStatus, mayWork } from "./board.ts";
 import { runCheck } from "./checks.ts";
-import { type Effort, type Leg, load } from "./contract.ts";
+import { type Leg, load, type Task } from "./contract.ts";
 import { branches, headOf, type Worktree, worktrees } from "./git.ts";
 import { findPr, isPrCheck, isPullRequest, type PullRequest } from "./github.ts";
 import { findWorktree } from "./state.ts";
@@ -29,23 +29,23 @@ export interface SavedPr {
   at: number;
 }
 
-/** What is known of one effort. Its checks are by leg. */
+/** What is known of one task. Its checks are by leg. */
 export interface Results {
   pr?: SavedPr;
   checks: Map<string, SavedCheck>;
 }
 
 const folder = (root: string) => join(root, ".soyer", "progress");
-const checkFile = (root: string, effort: string, leg: string) =>
-  join(folder(root), "checks", effort, `${leg}.json`);
-const prFile = (root: string, effort: string) => join(folder(root), "prs", `${effort}.json`);
+const checkFile = (root: string, task: string, leg: string) =>
+  join(folder(root), "checks", task, `${leg}.json`);
+const prFile = (root: string, task: string) => join(folder(root), "prs", `${task}.json`);
 
 /** Saves a check's result. Nothing depends on that, so a failure to save is ignored. */
-export const saveCheck = (root: string, effort: string, leg: string, saved: SavedCheck): void =>
-  write(root, checkFile(root, effort, leg), saved);
+export const saveCheck = (root: string, task: string, leg: string, saved: SavedCheck): void =>
+  write(root, checkFile(root, task, leg), saved);
 
-export const savePr = (root: string, effort: string, saved: SavedPr): void =>
-  write(root, prFile(root, effort), saved);
+export const savePr = (root: string, task: string, saved: SavedPr): void =>
+  write(root, prFile(root, task), saved);
 
 function write(root: string, file: string, value: SavedCheck | SavedPr): void {
   const temporary = join(dirname(file), `${crypto.randomUUID()}.tmp`);
@@ -72,15 +72,15 @@ function makeFolder(root: string, path: string): void {
   }
 }
 
-export function readCheck(root: string, effort: string, leg: string): SavedCheck | undefined {
-  const { check, commit, result, at } = read(checkFile(root, effort, leg));
+export function readCheck(root: string, task: string, leg: string): SavedCheck | undefined {
+  const { check, commit, result, at } = read(checkFile(root, task, leg));
   const known = RESULTS.find((kind) => kind === result);
   if (!known || typeof check !== "string" || typeof commit !== "string" || !isTime(at)) return;
   return { check, commit, result: known, at };
 }
 
-export function readPr(root: string, effort: string): SavedPr | undefined {
-  const { pr, at } = read(prFile(root, effort));
+export function readPr(root: string, task: string): SavedPr | undefined {
+  const { pr, at } = read(prFile(root, task));
   if ((pr !== "none" && !isPullRequest(pr)) || !isTime(at)) return;
   return { pr, at };
 }
@@ -100,16 +100,16 @@ const newer = <T extends { at: number }>(a: T | undefined, b: T | undefined) =>
   a && b ? (b.at > a.at ? b : a) : (a ?? b);
 
 /**
- * Reads the saved results of some efforts. Of `known`, which may hold what could not be saved, the
+ * Reads the saved results of some tasks. Of `known`, which may hold what could not be saved, the
  * newer results stay.
  */
 export function readResults(
   root: string,
-  efforts: Effort[],
+  tasks: Task[],
   known?: Map<string, Results>,
 ): Map<string, Results> {
   return new Map(
-    efforts.map(({ id, legs }) => {
+    tasks.map(({ id, legs }) => {
       const before = known?.get(id);
       const pr = newer(before?.pr, readPr(root, id));
       const checks = legs.flatMap((leg) => {
@@ -124,7 +124,7 @@ export function readResults(
 /** What the board shows of a project's plan. */
 export interface Progress {
   project: string;
-  efforts: Effort[];
+  tasks: Task[];
   results: Map<string, Results>;
   /** Null if git could not tell. */
   git: { branches: Set<string>; worktrees: Worktree[] } | null;
@@ -134,7 +134,7 @@ export interface Progress {
 
 /** Reads the plan and what was saved of it, without running a check, gh or glab. */
 export async function readProgress(root: string, known?: Map<string, Results>): Promise<Progress> {
-  const { project, efforts } = await load(join(root, ".soyer", "contract.json"));
+  const { project, tasks } = await load(join(root, ".soyer", "contract.json"));
   const problems = new Set<string>();
   const git = await Promise.all([branches(root), worktrees(root)]).then(
     ([branches, worktrees]) => ({ branches, worktrees }),
@@ -143,7 +143,7 @@ export async function readProgress(root: string, known?: Map<string, Results>): 
       return null;
     },
   );
-  return { project, efforts, results: readResults(root, efforts, known), git, problems };
+  return { project, tasks, results: readResults(root, tasks, known), git, problems };
 }
 
 export interface RefreshOptions {
@@ -154,8 +154,8 @@ export interface RefreshOptions {
   budgetMs?: number;
   /** Called after each change to the progress. */
   changed?: () => void;
-  /** Called for an effort whose check has to wait, because a cook may be working there. */
-  busy?: (effort: string) => void;
+  /** Called for a task whose check has to wait, because a cook may be working there. */
+  busy?: (task: string) => void;
 }
 
 /** Looks up every PR and runs the checks whose results are out of date. */
@@ -167,7 +167,7 @@ export async function refreshProgress(
   const { results, git, problems } = progress;
   let deadline: number | undefined;
 
-  const lookUp = async ({ id, branch }: Effort, found: Results) => {
+  const lookUp = async ({ id, branch }: Task, found: Results) => {
     const lookup = await findPr(root, branch, signal);
     if (signal.aborted) return;
     if (lookup.pr === "unknown")
@@ -181,15 +181,15 @@ export async function refreshProgress(
 
   /** Runs one check, unless a cook may be working there. Returns its result, or null if it has none. */
   const check = async (
-    effort: Effort,
+    task: Task,
     leg: Leg,
     worktree: string,
     commit: string,
     before: SavedCheck | undefined,
   ) => {
     // At the last moment, because a cook may have started since the popup opened.
-    if (await mayHaveWorkingCook(root, effort.id)) {
-      busy?.(effort.id);
+    if (await mayHaveWorkingCook(root, task.id)) {
+      busy?.(task.id);
       return null;
     }
     const started = Date.now();
@@ -199,31 +199,29 @@ export async function refreshProgress(
     const { kind } = await runCheck(leg, worktree, deadline - started, signal);
     if (signal.aborted) return null;
     const at = Date.now();
-    const other = readCheck(root, effort.id, leg.id);
+    const other = readCheck(root, task.id, leg.id);
     // A cook that has stopped since had its own check, which saw more of its work.
     if (other && other.at > started && other.at <= at) return other;
     // Running out of this short time says nothing against a pass, which had longer.
     if (kind === "timeout" && before?.result === "pass" && before.check === leg.check) {
-      problems.add(
-        `${effort.id}: the check of ${leg.id} took too long, so this is its last result`,
-      );
+      problems.add(`${task.id}: the check of ${leg.id} took too long, so this is its last result`);
       return before;
     }
     const saved: SavedCheck = { check: leg.check, commit, result: kind, at };
-    saveCheck(root, effort.id, leg.id, saved);
+    saveCheck(root, task.id, leg.id, saved);
     return saved;
   };
 
-  const checkLegs = async (effort: Effort, found: Results, worktree: string) => {
-    for (const leg of effort.legs) {
+  const checkLegs = async (task: Task, found: Results, worktree: string) => {
+    for (const leg of task.legs) {
       const commit = await headOf(worktree);
       if (signal.aborted) return;
-      let saved = newer(found.checks.get(leg.id), readCheck(root, effort.id, leg.id));
+      let saved = newer(found.checks.get(leg.id), readCheck(root, task.id, leg.id));
       // A PR can be opened without a new commit.
-      const passing = saved?.result === "pass" || !isPrCheck(leg.check, effort.branch);
+      const passing = saved?.result === "pass" || !isPrCheck(leg.check, task.branch);
       const fresh = saved?.check === leg.check && saved.commit === commit && passing;
       if (!saved || !fresh || (again && saved.result !== "pass")) {
-        const result = await check(effort, leg, worktree, commit, saved);
+        const result = await check(task, leg, worktree, commit, saved);
         if (!result) return;
         saved = result;
       }
@@ -234,28 +232,28 @@ export async function refreshProgress(
   };
 
   await Promise.all(
-    progress.efforts.map(async (effort) => {
-      const found = results.get(effort.id)!;
-      // First, because a merged effort needs no checks.
-      await lookUp(effort, found);
+    progress.tasks.map(async (task) => {
+      const found = results.get(task.id)!;
+      // First, because a merged task needs no checks.
+      await lookUp(task, found);
       const { pr } = found.pr ?? {};
       if (signal.aborted || !git || (typeof pr === "object" && pr.state === "MERGED")) return;
-      const worktree = findWorktree(root, effort, git.worktrees);
+      const worktree = findWorktree(root, task, git.worktrees);
       if (!worktree) return;
       try {
-        await checkLegs(effort, found, worktree.path);
+        await checkLegs(task, found, worktree.path);
       } catch (error) {
-        problems.add(`${effort.id} was not checked: ${reasonOf(error)}`);
+        problems.add(`${task.id} was not checked: ${reasonOf(error)}`);
         changed();
       }
     }),
   );
 }
 
-async function mayHaveWorkingCook(root: string, effort: string): Promise<boolean> {
+async function mayHaveWorkingCook(root: string, task: string): Promise<boolean> {
   const now = Date.now() / 1000;
   return (await listPanes()).some(
-    (pane) => pane.root === root && pane.effort === effort && mayWork(cookStatus(pane, now)),
+    (pane) => pane.root === root && pane.task === task && mayWork(cookStatus(pane, now)),
   );
 }
 

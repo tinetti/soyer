@@ -9,10 +9,10 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { clashes, mainCheckout, trackedDotPaths } from "./git.ts";
-import { effortId } from "./names.ts";
+import { taskId } from "./names.ts";
 
 export const MODELS = ["opus", "sonnet", "haiku", "fable"] as const;
-/** What claude's --effort accepts. That word already means something else here. */
+/** What claude's --effort accepts. */
 export const REASONING = ["low", "medium", "high", "xhigh", "max"] as const;
 
 export interface Leg {
@@ -26,7 +26,7 @@ export interface Leg {
   reasoning?: (typeof REASONING)[number];
 }
 
-export interface Effort {
+export interface Task {
   /** The branch with slashes turned into dashes; also the window name. */
   id: string;
   branch: string;
@@ -40,7 +40,7 @@ export interface Decision {
   at: string;
   decision: string;
   why: string;
-  effort?: string;
+  task?: string;
 }
 
 /** What Soyer would otherwise only know from its conversation. */
@@ -51,10 +51,10 @@ export interface Note {
 }
 
 export interface Contract {
-  version: 1;
+  version: 2;
   project: string;
   goal: string;
-  efforts: Effort[];
+  tasks: Task[];
   decisions: Decision[];
   note?: Note;
 }
@@ -105,43 +105,43 @@ export function save(path: string, contract: Contract): void {
 export const update = (path: string, change: unknown, waitMs?: number): Promise<Contract> =>
   locked(path, (contract) => apply(contract, change), waitMs);
 
-/** An effort that was saved meanwhile keeps a new one from using its branch. */
+/** A task that was saved meanwhile keeps a new one from using its branch. */
 export class TakenError extends Error {
   constructor(
     branch: string,
-    readonly effort: string,
+    readonly task: string,
   ) {
-    super(`${branch} is taken by the effort ${effort}`);
+    super(`${branch} is taken by the task ${task}`);
   }
 }
 
-/** Adds an effort to the saved contract, and never replaces one. */
-export const addEffort = (path: string, effort: Effort): Promise<Contract> =>
+/** Adds a task to the saved contract, and never replaces one. */
+export const addTask = (path: string, task: Task): Promise<Contract> =>
   locked(path, (contract) => {
-    const taken = effortTaking(contract, effort.branch);
-    if (taken) throw new TakenError(effort.branch, taken.id);
-    return apply(contract, { efforts: [effort] });
+    const taken = taskTaking(contract, task.branch);
+    if (taken) throw new TakenError(task.branch, taken.id);
+    return apply(contract, { tasks: [task] });
   });
 
 /** Replaces a leg's check in the saved contract, unless it is no longer the one that is expected. */
 export const replaceCheck = (
   path: string,
-  { effort, leg, from, to }: { effort: string; leg: string; from: string; to: string },
+  { task, leg, from, to }: { task: string; leg: string; from: string; to: string },
 ): Promise<Contract> =>
   locked(path, (contract) => {
-    const saved = contract.efforts.find(({ id }) => id === effort);
+    const saved = contract.tasks.find(({ id }) => id === task);
     if (!saved) return contract;
     const legs = saved.legs.map((item) =>
       item.id === leg && item.check === from ? { ...item, check: to } : item,
     );
-    return apply(contract, { efforts: [{ ...saved, legs }] });
+    return apply(contract, { tasks: [{ ...saved, legs }] });
   });
 
-/** The effort that keeps a new one from using this branch. */
-export const effortTaking = ({ efforts }: Contract, branch: string): Effort | undefined =>
-  efforts.find(
-    (effort) =>
-      effort.id.toLowerCase() === effortId(branch).toLowerCase() || clashes(effort.branch, branch),
+/** The task that keeps a new one from using this branch. */
+export const taskTaking = ({ tasks }: Contract, branch: string): Task | undefined =>
+  tasks.find(
+    (task) =>
+      task.id.toLowerCase() === taskId(branch).toLowerCase() || clashes(task.branch, branch),
   );
 
 /** Changes the saved contract, one process at a time. */
@@ -191,22 +191,22 @@ export function parseJson(text: string): unknown {
 }
 
 /**
- * Adds or replaces efforts by id, appends decisions dated today, and may set the goal. A note
+ * Adds or replaces tasks by id, appends decisions dated today, and may set the goal. A note
  * replaces the earlier one, and an empty one removes it.
  */
 export function apply(contract: Contract, change: unknown): Contract {
-  const fields = object(change, "the change", ["goal", "efforts", "decisions", "note"]);
-  const efforts = [...contract.efforts];
-  if (fields.efforts !== undefined) {
-    for (const [index, effort] of effortList(fields.efforts).entries()) {
-      const at = efforts.findIndex((existing) => existing.id === effort.id);
-      const taken = efforts[at];
-      if (taken && taken.branch !== effort.branch)
+  const fields = object(change, "the change", ["goal", "tasks", "decisions", "note"]);
+  const tasks = [...contract.tasks];
+  if (fields.tasks !== undefined) {
+    for (const [index, task] of taskList(fields.tasks).entries()) {
+      const at = tasks.findIndex((existing) => existing.id === task.id);
+      const taken = tasks[at];
+      if (taken && taken.branch !== task.branch)
         throw new Error(
-          `efforts[${index}].id "${effort.id}" is already used by branch ${taken.branch}`,
+          `tasks[${index}].id "${task.id}" is already used by branch ${taken.branch}`,
         );
-      if (taken) efforts[at] = effort;
-      else efforts.push(effort);
+      if (taken) tasks[at] = task;
+      else tasks.push(task);
     }
   }
   const added =
@@ -214,7 +214,7 @@ export function apply(contract: Contract, change: unknown): Contract {
       ? []
       : list(fields.decisions, "decisions").map((value, index) => {
           const path = `decisions[${index}]`;
-          const decision = object(value, path, ["decision", "why", "effort"]);
+          const decision = object(value, path, ["decision", "why", "task"]);
           return { at: today(), ...decision };
         });
   if (fields.note !== undefined && typeof fields.note !== "string")
@@ -228,7 +228,7 @@ export function apply(contract: Contract, change: unknown): Contract {
   return validate({
     ...contract,
     goal: fields.goal ?? contract.goal,
-    efforts,
+    tasks,
     decisions: [...contract.decisions, ...added],
     note,
   });
@@ -241,42 +241,48 @@ function today(): string {
 }
 
 export function validate(value: unknown): Contract {
+  // First, because its fields are not known any more either.
+  if ((value as { version?: unknown } | null)?.version === 1)
+    throw new Error(
+      "it was made by an older version of Soyer, and plans are not converted. Move the file away, " +
+        "then run /soyer:soyer to start a new one",
+    );
   const fields = object(value, "contract", [
     "version",
     "project",
     "goal",
-    "efforts",
+    "tasks",
     "decisions",
     "note",
   ]);
-  if (fields.version !== 1) throw new Error("version must be 1");
+  if (fields.version !== 2) throw new Error("version must be 2");
   if (typeof fields.goal !== "string") throw new Error("goal must be a string");
   return {
-    version: 1,
+    version: 2,
     project: text(fields.project, "project"),
     goal: fields.goal,
-    efforts: effortList(fields.efforts),
+    tasks: taskList(fields.tasks),
     decisions: list(fields.decisions, "decisions").map(decisionAt),
     ...(fields.note === undefined ? {} : { note: savedNote(fields.note) }),
   };
 }
 
-function effortList(value: unknown): Effort[] {
-  const efforts = list(value, "efforts").map(effortAt);
+function taskList(value: unknown): Task[] {
+  const tasks = list(value, "tasks").map(taskAt);
   // Ids become folder names, which many file systems compare without case.
   refuseRepeats(
-    efforts.map((effort) => effort.id.toLowerCase()),
-    "efforts",
+    tasks.map((task) => task.id.toLowerCase()),
+    "tasks",
   );
-  return efforts;
+  return tasks;
 }
 
-function effortAt(value: unknown, index: number): Effort {
-  const path = `efforts[${index}]`;
+function taskAt(value: unknown, index: number): Task {
+  const path = `tasks[${index}]`;
   const fields = object(value, path, ["id", "branch", "goal", "files", "legs"]);
   const branch = text(fields.branch, `${path}.branch`);
   if (!isBranchName(branch)) throw new Error(`${path}.branch is not a valid branch name`);
-  const id = effortId(branch);
+  const id = taskId(branch);
   if (fields.id !== id) throw new Error(`${path}.id must be "${id}" to match its branch`);
   const legs = list(fields.legs, `${path}.legs`).map((leg, at) =>
     legAt(leg, `${path}.legs[${at}]`),
@@ -319,14 +325,14 @@ function legAt(value: unknown, path: string): Leg {
 
 function decisionAt(value: unknown, index: number): Decision {
   const path = `decisions[${index}]`;
-  const fields = object(value, path, ["at", "decision", "why", "effort"]);
+  const fields = object(value, path, ["at", "decision", "why", "task"]);
   const at = text(fields.at, `${path}.at`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(at)) throw new Error(`${path}.at must be a date (YYYY-MM-DD)`);
   return {
     at,
     decision: text(fields.decision, `${path}.decision`),
     why: text(fields.why, `${path}.why`),
-    ...(fields.effort === undefined ? {} : { effort: text(fields.effort, `${path}.effort`) }),
+    ...(fields.task === undefined ? {} : { task: text(fields.task, `${path}.task`) }),
   };
 }
 

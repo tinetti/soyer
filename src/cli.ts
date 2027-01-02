@@ -7,6 +7,7 @@ import { readEvents } from "./events.ts";
 import { finish } from "./finish.ts";
 import { launch, start } from "./launch.ts";
 import { ledByCaller, refuseLead, settleLead } from "./lead.ts";
+import { order } from "./order.ts";
 import { organize } from "./organize.ts";
 import { takeOver } from "./orchestrator.ts";
 import { popup } from "./popup.ts";
@@ -14,7 +15,6 @@ import { renderStatus } from "./render.ts";
 import { settle } from "./settle.ts";
 import { config } from "./settings.ts";
 import { deriveState } from "./state.ts";
-import { task } from "./task.ts";
 import { wait } from "./wait.ts";
 
 const CHECK_BUDGET_MS = 60_000;
@@ -42,7 +42,7 @@ const launcher =
   async (...args: string[]) => {
     const [id, flag] = args;
     if (!id || id.startsWith("-") || args.length > 2 || (flag !== undefined && flag !== "--lead"))
-      throw new Error(`usage: ${command} <effort> [--lead]`);
+      throw new Error(`usage: ${command} <task> [--lead]`);
     const { root } = await place();
     const lead = flag !== undefined;
     await refuseLead(root, command === "launch" && !lead ? id : undefined);
@@ -60,7 +60,7 @@ const commands: Record<string, (...args: string[]) => Promise<string | void>> = 
     const { root, path } = await place();
     await refuseLead(root);
     const changed = await update(path, parseJson(await Bun.stdin.text()));
-    return `Saved ${path}: ${changed.efforts.length} efforts, ${changed.decisions.length} decisions`;
+    return `Saved ${path}: ${changed.tasks.length} tasks, ${changed.decisions.length} decisions`;
   },
   async status() {
     const { root } = await place();
@@ -78,14 +78,14 @@ const commands: Record<string, (...args: string[]) => Promise<string | void>> = 
   },
   async cook(...args) {
     const [id] = args;
-    if (!id || args.length > 1) throw new Error("usage: cook <task>, which /soyer:cook gives");
+    if (!id || args.length > 1) throw new Error("usage: cook <order>, which /soyer:cook gives");
     return cook((await place()).root, id, await Bun.stdin.text());
   },
   start: launcher("start", start),
   launch: launcher("launch", launch),
   async finish(...args) {
     const [id] = args;
-    if (!id || args.length > 1) throw new Error("usage: finish <effort>");
+    if (!id || args.length > 1) throw new Error("usage: finish <task>");
     const { root } = await place();
     await refuseLead(root);
     return finish(root, id);
@@ -97,14 +97,14 @@ const commands: Record<string, (...args: string[]) => Promise<string | void>> = 
 
 /** Started by the worker hooks, by tmux and by the block in commands/cook.md, never by people. */
 const internal: typeof commands = {
-  settle: (root = "", effort = "", leg = "", pane = "", attempt = "", turn = "") =>
-    settle({ root, effort, leg, pane, attempt, turn }),
-  "settle-lead": (root = "", effort = "", pane = "", attempt = "", turn = "") =>
-    settleLead({ root, effort, pane, attempt, turn }),
+  settle: (root = "", task = "", leg = "", pane = "", attempt = "", turn = "") =>
+    settle({ root, task, leg, pane, attempt, turn }),
+  "settle-lead": (root = "", task = "", pane = "", attempt = "", turn = "") =>
+    settleLead({ root, task, pane, attempt, turn }),
   // A block that fails would end the whole command, and Claude would not see why.
-  async task() {
+  async order() {
     try {
-      return await task(folder(), await Bun.stdin.text());
+      return await order(folder(), await Bun.stdin.text());
     } catch (error) {
       return `No cook was started: ${error instanceof Error ? error.message : error}`;
     }

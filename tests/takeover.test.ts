@@ -6,10 +6,10 @@ import {
   becomeSoyer,
   closeAll,
   createFixture,
-  effort,
   type Fixture,
   openOrchestrator,
   orchestrators,
+  task,
   TEST_TIMEOUT,
 } from "./helpers/fixture.ts";
 
@@ -171,7 +171,7 @@ test("warns about a project whose cooks are left without an orchestrator", async
   const other = fx.addRepo("other");
   const old = await openOrchestrator(fx);
   const cook = fx.newWindow("feat-a");
-  fx.tag(cook, { root: fx.repo, effort: "feat-a", leg: "plan", state: "working" });
+  fx.tag(cook, { root: fx.repo, task: "feat-a", leg: "plan", state: "working" });
   const own = await openOrchestrator(fx, { cwd: other });
   expect(alive(old.pid)).toBe(false);
   expect(own.stdout).toContain(
@@ -184,7 +184,7 @@ test("warns about a project whose cooks are left without an orchestrator", async
 
 test("an old orchestrator that is gone, tags and all, does not matter", async () => {
   const fx = createFixture();
-  fx.writeContract({ goal: "Keep me", efforts: [effort("feat/a")] });
+  fx.writeContract({ goal: "Keep me", tasks: [task("feat/a")] });
   const old = await openOrchestrator(fx);
   fx.tmux("kill-pane", "-t", old.pane);
   const own = await openOrchestrator(fx);

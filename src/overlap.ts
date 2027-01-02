@@ -1,4 +1,4 @@
-import type { EffortView, ProjectView } from "./state.ts";
+import type { ProjectView, TaskView } from "./state.ts";
 
 const normalise = (path: string) => path.replace(/\/{2,}/g, "/").replace(/^(\.\/)+|^\.$/, "");
 
@@ -19,15 +19,15 @@ export function sharedFiles(mine: string[], theirs: string[]): string[] {
   return [...shared];
 }
 
-const UNFINISHED: EffortView["phase"][] = ["active", "legs-done", "worktree-missing"];
+const UNFINISHED: TaskView["phase"][] = ["active", "legs-done", "worktree-missing"];
 
-/** One line for each unfinished effort that plans to touch the same files. */
+/** One line for each unfinished task that plans to touch the same files. */
 export function overlapWarnings(view: ProjectView, id: string): string[] {
-  const mine = view.efforts.find((item) => item.effort.id === id)?.effort.files ?? [];
-  return view.efforts
-    .filter((item) => item.effort.id !== id && UNFINISHED.includes(item.phase))
-    .flatMap(({ effort }) => {
-      const shared = sharedFiles(mine, effort.files);
-      return shared.length > 0 ? [`Overlaps ${effort.id}: ${shared.join(", ")}`] : [];
+  const mine = view.tasks.find((item) => item.task.id === id)?.task.files ?? [];
+  return view.tasks
+    .filter((item) => item.task.id !== id && UNFINISHED.includes(item.phase))
+    .flatMap(({ task }) => {
+      const shared = sharedFiles(mine, task.files);
+      return shared.length > 0 ? [`Overlaps ${task.id}: ${shared.join(", ")}`] : [];
     });
 }

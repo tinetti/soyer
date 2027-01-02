@@ -1,5 +1,5 @@
 import { countUnmerged, removeWorktree, uncommitted } from "./git.ts";
-import { deriveState, type EffortView, findEffort } from "./state.ts";
+import { deriveState, findTask, type TaskView } from "./state.ts";
 import { isLead, listPanes, type Pane, tmux } from "./tmux.ts";
 import { releaseWait } from "./wait.ts";
 
@@ -10,11 +10,11 @@ const isBusy = (pane: Pane) =>
 const USER_DECIDES = "Tell the user why finish refused. Only the user decides what happens next";
 const MOST_FILES = 5;
 
-/** Removes an effort's worktree, then closes Soyer's panes. The branch is kept. */
+/** Removes a task's worktree, then closes Soyer's panes. The branch is kept. */
 export async function finish(root: string, id: string): Promise<string> {
-  const { effort, worktree, pr } = findEffort(await deriveState(root, { checkBudgetMs: 0 }), id);
+  const { task, worktree, pr } = findTask(await deriveState(root, { checkBudgetMs: 0 }), id);
   const ownPanes = async () =>
-    (await listPanes()).filter((pane) => pane.root === root && pane.effort === id);
+    (await listPanes()).filter((pane) => pane.root === root && pane.task === id);
 
   const panes = await ownPanes();
   const busy = panes.find(isBusy);
@@ -24,11 +24,11 @@ export async function finish(root: string, id: string): Promise<string> {
         `Let it finish, or close it first`,
     );
   if (worktree?.path === root)
-    throw new Error(`${effort.branch} is checked out in the main checkout, which is never removed`);
+    throw new Error(`${task.branch} is checked out in the main checkout, which is never removed`);
   if (worktree && worktree.branch === null)
     throw new Error(
       `${worktree.path} is not on its branch, so commits could be lost. ` +
-        `Finish the rebase, or check out ${effort.branch} there`,
+        `Finish the rebase, or check out ${task.branch} there`,
     );
   if (!worktree && panes.length === 0)
     throw new Error(`${id} has no worktree and no panes, so there is nothing to finish`);
@@ -52,7 +52,7 @@ export async function finish(root: string, id: string): Promise<string> {
         { cause: error },
       );
     }
-    const kept = `The branch ${effort.branch} is kept${await unmerged(root, effort.branch, pr)}`;
+    const kept = `The branch ${task.branch} is kept${await unmerged(root, task.branch, pr)}`;
     done.push(`Removed the worktree ${worktree.path}. ${kept}`);
   }
   releaseWait(root, id);
@@ -70,7 +70,7 @@ export async function finish(root: string, id: string): Promise<string> {
 }
 
 /** What to add about commits on the kept branch that its merged PR does not have. */
-async function unmerged(root: string, branch: string, pr: EffortView["pr"]): Promise<string> {
+async function unmerged(root: string, branch: string, pr: TaskView["pr"]): Promise<string> {
   if (pr === "none" || (pr !== "unknown" && pr.state !== "MERGED")) return "";
   const head = pr === "unknown" ? undefined : pr.headRefOid;
   const count = head ? await countUnmerged(root, branch, head) : null;

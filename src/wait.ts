@@ -18,7 +18,7 @@ import {
 
 const INTERVAL_MS = 1000;
 
-/** A lead's wait has its own file, named after its effort. */
+/** A lead's wait has its own file, named after its task. */
 const pidFile = (root: string, led?: string) =>
   join(root, ".soyer", led === undefined ? "wait.pid" : `wait-${led}.pid`);
 
@@ -31,7 +31,7 @@ function holder(root: string, led?: string): number | null {
 }
 
 /**
- * Whether the orchestrator's wait is running, or that of an effort's lead. The pid may since belong
+ * Whether the orchestrator's wait is running, or that of a task's lead. The pid may since belong
  * to another program.
  */
 export async function isWaiting(root: string, led?: string): Promise<boolean> {
@@ -48,7 +48,7 @@ export function releaseWait(root: string, led?: string): void {
 
 /**
  * Waits for news about workers and prints it. Claude Code then wakes the session that ran it. In a
- * lead's pane it is limited to the legs of that effort, which the orchestrator's wait leaves out.
+ * lead's pane it is limited to the legs of that task, which the orchestrator's wait leaves out.
  */
 export async function wait(root: string, print: (text: string) => Promise<unknown>): Promise<void> {
   const contractPath = join(root, ".soyer", "contract.json");
@@ -56,7 +56,7 @@ export async function wait(root: string, print: (text: string) => Promise<unknow
   const before = await listPanes();
   const own = before.find((pane) => pane.id === ownPane());
   const lead = own && isLead(own) && !own.dead && own.root === root ? own : undefined;
-  const led = lead?.effort;
+  const led = lead?.task;
   const owner = lead ?? before.find((pane) => isOrchestrator(pane, root));
   if (!owner)
     throw new Error(
@@ -68,7 +68,7 @@ export async function wait(root: string, print: (text: string) => Promise<unknow
         `Soyer is in pane ${owner.id}`,
     );
   if (await isWaiting(root, led)) {
-    const what = lead ? "this effort" : "this project";
+    const what = lead ? "this task" : "this project";
     await print(`Soyer is already waiting for ${what}, so there is no need for another wait.`);
     return;
   }
@@ -79,11 +79,11 @@ export async function wait(root: string, print: (text: string) => Promise<unknow
   const isOwner = (pane: Pane) =>
     pane.id === owner.id &&
     (lead
-      ? isLead(pane) && !pane.dead && pane.effort === led && pane.attempt === lead.attempt
+      ? isLead(pane) && !pane.dead && pane.task === led && pane.attempt === lead.attempt
       : isOrchestrator(pane, root));
   // Worked out at each look, because leads come and go.
   const isMine = (cook: Parameters<typeof listener>[0], panes: Pane[]) =>
-    listener(cook, root, panes)?.effort === led;
+    listener(cook, root, panes)?.task === led;
   const news = (panes: Pane[]) => readEvents(root).filter(({ event }) => isMine(event, panes));
 
   // Whoever wrote the file last is the one that waits.
@@ -104,7 +104,7 @@ export async function wait(root: string, print: (text: string) => Promise<unknow
           return;
         }
         for (const pane of unique(panes))
-          if (pane.root === root && pane.effort && isMine(about(pane), panes))
+          if (pane.root === root && pane.task && isMine(about(pane), panes))
             await inspect(root, pane);
         if (news(panes).length > 0) {
           // Workers often stop together.

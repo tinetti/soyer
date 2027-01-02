@@ -1,7 +1,7 @@
 #!/bin/sh
 # Keeps the state of a session that was opened by hand current, for the count of cooks: hand.sh <event>
 # It must never print or fail, which could disturb the session. run.sh already says when bun is missing.
-[ -z "$SOYER_EFFORT" ] && [ -n "$TMUX" ] && [ -n "$TMUX_PANE" ] || exit 0
+[ -z "$SOYER_TASK" ] && [ -n "$TMUX" ] && [ -n "$TMUX_PANE" ] || exit 0
 case $1 in
   PostToolUse*)
     # These come with every tool call, so start bun only if there is something to change. Soyer's own

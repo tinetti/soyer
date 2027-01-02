@@ -1,6 +1,6 @@
 import { type BoardCook, REASONS, type SoyerPlace } from "./board.ts";
 import { byPlace } from "./cooks.ts";
-import { cooksIn, type LegState, oldest, type PlanEffort, type PlanLeg } from "./plan.ts";
+import { cooksIn, type LegState, oldest, type PlanLeg, type PlanTask } from "./plan.ts";
 import { isLead } from "./tmux.ts";
 
 export interface BoardRow {
@@ -45,7 +45,7 @@ export function age(since: number, now: number): string {
 /** What the board shows of the plan. */
 export interface PlanSection {
   /** Undefined if the plan cannot be read. Then the cooks are listed by themselves. */
-  plan?: PlanEffort[];
+  plan?: PlanTask[];
   checking?: boolean;
   /** Why something is missing or out of date. */
   problems?: Iterable<string>;
@@ -93,7 +93,7 @@ export function boardRows(
   const at = plan && oldest(plan);
   const checked = at === undefined ? "" : age(at / 1000, now);
   const notes = [...problems].map((problem) => ({ text: `  ${clean(problem)}` }));
-  if (plan?.length === 0) notes.push({ text: "  The plan has no efforts yet" });
+  if (plan?.length === 0) notes.push({ text: "  The plan has no tasks yet" });
   const noCooks = [{ text: "There are no cooks." }, { text: "Plan: /soyer:status" }];
 
   const sections: { heading?: string; age?: string; notes?: BoardRow[]; entries: Entry[] }[] = [
@@ -110,7 +110,7 @@ export function boardRows(
       heading: "PLAN",
       age: checking ? "checking…" : checked && `checked ${checked} ago`,
       notes,
-      entries: (plan ?? []).flatMap(effortEntries),
+      entries: (plan ?? []).flatMap(taskEntries),
     },
     { heading: plan ? "OTHER COOKS" : "COOKS", entries: launched.map(cookEntry) },
     { heading: "OPENED BY HAND", entries: byHand.map(cookEntry) },
@@ -149,14 +149,14 @@ const calls = (cook: BoardCook | undefined) => cook?.status.need?.seen === false
 
 const MARKS: Record<LegState, string> = { done: "✓", current: "▸", "to-come": "○", unknown: "?" };
 
-function effortEntries(effort: PlanEffort): Entry[] {
-  const { id, phase, lead, legs } = effort;
+function taskEntries(task: PlanTask): Entry[] {
+  const { id, phase, lead, legs } = task;
   const mark = phase === "merged" ? "✓ " : calls(lead) ? "! " : "";
   return [
     {
       ...paneOf(lead),
       name: `${mark}${cut(clean(id), NAME_WIDTH)}`,
-      text: [progressOf(effort), ...(lead ? [`lead ${wordsOf(lead)}`] : [])].join(" · "),
+      text: [progressOf(task), ...(lead ? [`lead ${wordsOf(lead)}`] : [])].join(" · "),
     },
     ...legs.map((leg) => ({
       ...paneOf(leg.cook),
@@ -166,7 +166,7 @@ function effortEntries(effort: PlanEffort): Entry[] {
   ];
 }
 
-function progressOf({ phase, pr }: PlanEffort): string {
+function progressOf({ phase, pr }: PlanTask): string {
   if (phase === "not-started") return "not started";
   const about =
     typeof pr === "object"
@@ -194,7 +194,7 @@ function legWords({ state, result, cook }: PlanLeg): string {
 }
 
 const placeOf = ({ pane }: BoardCook) => ({
-  effort: pane.effort,
+  task: pane.task,
   lead: isLead(pane),
   number: pane.number,
 });
@@ -202,8 +202,8 @@ const placeOf = ({ pane }: BoardCook) => ({
 function nameOf({ pane, kind }: BoardCook): string {
   if (kind === "hand") return cut(`window ${clean(pane.window)}`, NAME_WIDTH);
   const leg = kind === "lead" ? "lead" : cut(clean(`${pane.number} ${pane.leg}`), LEG_WIDTH);
-  // The leg stays whole, because it tells the cooks of one effort apart.
-  return `${cut(clean(pane.effort), NAME_WIDTH - 3 - Bun.stringWidth(leg))} / ${leg}`;
+  // The leg stays whole, because it tells the cooks of one task apart.
+  return `${cut(clean(pane.task), NAME_WIDTH - 3 - Bun.stringWidth(leg))} / ${leg}`;
 }
 
 /** Where the user is in the list. */

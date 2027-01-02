@@ -6,9 +6,9 @@ import { listPanes, type Pane } from "../src/tmux.ts";
 import {
   closeAll,
   createFixture,
-  effort,
   type Fixture,
   leg,
+  task,
   TEST_TIMEOUT,
   until,
 } from "./helpers/fixture.ts";
@@ -22,7 +22,7 @@ const START_LIMIT = 20;
 const SETTLE_LIMIT = 660;
 
 const ago = (seconds: number) => String(NOW - seconds);
-const legCook = (values: Partial<Pane>) => pane("%1", { root: "/p", effort: "a", ...values });
+const legCook = (values: Partial<Pane>) => pane("%1", { root: "/p", task: "a", ...values });
 const lead = (values: Partial<Pane>) => legCook({ role: "lead", ...values });
 const byHand = (values: Partial<Pane>) => pane("%1", { cook: String(process.pid), ...values });
 
@@ -88,7 +88,7 @@ describe.each([
     ["check-slow", "check did not finish"],
     ["check-broken", "check could not run"],
     ["no-wait", "stopped, and nothing will wake it"],
-    ["lost", "its effort's state is unknown"],
+    ["lost", "its task's state is unknown"],
     ["overdue", "its check result never came"],
   ])("that needs attention for %s", (need, text) => {
     expectNeed(cook({ state: "attention", need, since: ago(7) }), need, text, NOW - 7);
@@ -155,11 +155,11 @@ describe("the board", () => {
   const gone = { cook: "99999999" };
 
   test("has the project's launched cooks, in any tmux session", () => {
-    const elsewhere = { root: "/p", effort: "a", sessionId: "$7", session: "7" };
+    const elsewhere = { root: "/p", task: "a", sessionId: "$7", session: "7" };
     expect(
       list(pane("%1", elsewhere), pane("%2", { ...elsewhere, role: "lead", dead: true })),
     ).toEqual(["leg %1", "lead %2"]);
-    expect(list(pane("%1", { root: "/q", effort: "a" }))).toEqual([]);
+    expect(list(pane("%1", { root: "/q", task: "a" }))).toEqual([]);
   });
 
   test("has the live sessions opened by hand in its tmux session", () => {
@@ -245,7 +245,7 @@ describe("the real hooks", () => {
   /** A project with a cook on its first leg, or a lead. */
   async function working(check?: string, ...flags: string[]) {
     const fx = createFixture();
-    fx.writeContract({ efforts: [effort("feat/a", [leg("plan", check)])] });
+    fx.writeContract({ tasks: [task("feat/a", [leg("plan", check)])] });
     expect(fx.cli(["orchestrator"]).code).toBe(0);
     expect(fx.cli(["start", "feat-a", ...flags])).toMatchObject({ code: 0 });
     const id = (await fx.workers(1))[0]!.pane;
@@ -299,7 +299,7 @@ describe("the real hooks", () => {
     isNow(since);
 
     const job: Job = {
-      ...{ root: fx.repo, effort: "feat-a", leg: "plan", pane: id },
+      ...{ root: fx.repo, task: "feat-a", leg: "plan", pane: id },
       attempt: fx.option(id, "@soyer_attempt"),
       turn: fx.option(id, "@soyer_turn"),
     };

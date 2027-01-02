@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { closeAll, createFixture, effort, TEST_TIMEOUT } from "./helpers/fixture.ts";
+import { closeAll, createFixture, task, TEST_TIMEOUT } from "./helpers/fixture.ts";
 
 setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
 
-/** An effort with a worker on each of its two legs, both idle. */
+/** A task with a worker on each of its two legs, both idle. */
 async function running() {
   const fx = createFixture();
-  fx.writeContract({ efforts: [effort("feat/a")] });
+  fx.writeContract({ tasks: [task("feat/a")] });
   fx.cli(["orchestrator"]);
   fx.cli(["start", "feat-a"]);
   const { cwd: worktree } = (await fx.workers(1))[0]!;
@@ -91,8 +91,8 @@ test("never touches the main checkout, or a worktree that is not on its branch",
 
 test("finish keeps untracked files that the project's git settings hide", () => {
   const fx = createFixture();
-  fx.writeContract({ efforts: [effort("feat/a")] });
-  const worktree = fx.addWorktree(effort("feat/a"));
+  fx.writeContract({ tasks: [task("feat/a")] });
+  const worktree = fx.addWorktree(task("feat/a"));
   fx.git(["config", "status.showUntrackedFiles", "no"]);
   writeFileSync(join(worktree, "new"), "");
   const { code, stderr } = fx.cli(["finish", "feat-a"]);
@@ -103,8 +103,8 @@ test("finish keeps untracked files that the project's git settings hide", () => 
 
 test("a long list of uncommitted files is cut short", () => {
   const fx = createFixture();
-  fx.writeContract({ efforts: [effort("feat/a")] });
-  const worktree = fx.addWorktree(effort("feat/a"));
+  fx.writeContract({ tasks: [task("feat/a")] });
+  const worktree = fx.addWorktree(task("feat/a"));
   for (let i = 1; i <= 7; i++) writeFileSync(join(worktree, `new-${i}`), "");
   const { stderr } = fx.cli(["finish", "feat-a"]);
   expect(stderr).toContain("?? new-5, and 2 more");
@@ -113,8 +113,8 @@ test("a long list of uncommitted files is cut short", () => {
 
 test("another refusal by git is passed on without its hint to force it", () => {
   const fx = createFixture();
-  fx.writeContract({ efforts: [effort("feat/a")] });
-  const worktree = fx.addWorktree(effort("feat/a"));
+  fx.writeContract({ tasks: [task("feat/a")] });
+  const worktree = fx.addWorktree(task("feat/a"));
   fx.git(["worktree", "lock", "--reason", "on a disk", worktree]);
   const { code, stderr } = fx.cli(["finish", "feat-a"]);
   expect(code).toBe(1);
@@ -125,11 +125,11 @@ test("another refusal by git is passed on without its hint to force it", () => {
 });
 
 describe("the branch of a merged PR", () => {
-  /** An effort whose PR was merged at the commit that its worktree has. */
+  /** A task whose PR was merged at the commit that its worktree has. */
   function merged(service: "GitHub" | "GitLab" = "GitHub") {
     const fx = createFixture();
-    fx.writeContract({ efforts: [effort("feat/a")] });
-    const worktree = fx.addWorktree(effort("feat/a"));
+    fx.writeContract({ tasks: [task("feat/a")] });
+    const worktree = fx.addWorktree(task("feat/a"));
     const commit = (message: string, cwd = worktree) =>
       fx.git(["commit", "-q", "--allow-empty", "-m", message], cwd);
     commit("work");

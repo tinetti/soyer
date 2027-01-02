@@ -17,8 +17,8 @@ export interface Worker {
   tags: Record<string, string>;
 }
 
-/** An effort of a project, as its window and panes are tagged. */
-export interface EffortKey {
+/** A task of a project, as its window and panes are tagged. */
+export interface TaskKey {
   root: string;
   id: string;
 }
@@ -61,44 +61,40 @@ const start = ({ cwd, env }: Worker) => [
   ...Object.entries(env).flatMap(([name, value]) => ["-e", `${name}=${value}`]),
 ];
 
-/** Opens an effort's window after another one, with a worker in it. Returns the worker's pane. */
-export async function openWindow(
-  after: string,
-  effort: EffortKey,
-  worker: Worker,
-): Promise<string> {
+/** Opens a task's window after another one, with a worker in it. Returns the worker's pane. */
+export async function openWindow(after: string, task: TaskKey, worker: Worker): Promise<string> {
   const pane = await create(worker, [
-    ...["new-window", "-d", "-a", "-t", after, "-n", literal(effort.id)],
+    ...["new-window", "-d", "-a", "-t", after, "-n", literal(task.id)],
   ]);
-  await tmuxAll(...effortCommands(pane, effort));
+  await tmuxAll(...taskCommands(pane, task));
   return pane;
 }
 
-/** The commands that set up the window of a pane for an effort, apart from its name. */
-export const effortCommands = (pane: string, effort: EffortKey): string[][] =>
+/** The commands that set up the window of a pane for a task, apart from its name. */
+export const taskCommands = (pane: string, task: TaskKey): string[][] =>
   Object.entries({
     "automatic-rename": "off",
     "pane-border-status": "top",
     "pane-border-format": BORDER,
-    // Not @soyer_root and @soyer_effort: panes without their own value would inherit those.
-    "@soyer_window_root": effort.root,
-    "@soyer_window_effort": effort.id,
+    // Not @soyer_root and @soyer_task: panes without their own value would inherit those.
+    "@soyer_window_root": task.root,
+    "@soyer_window_task": task.id,
   }).map(([name, value]) => ["set-option", "-w", "-t", pane, name, value]);
 
 /** The commands that undo this when the window gets another purpose. */
-export const clearEffortCommands = (pane: string): string[][] =>
+export const clearTaskCommands = (pane: string): string[][] =>
   [
     ...["pane-border-status", "pane-border-format", "main-pane-width"],
-    ...["@soyer_window_root", "@soyer_window_effort"],
+    ...["@soyer_window_root", "@soyer_window_task"],
   ].map((name) => ["set-option", "-w", "-u", "-t", pane, name]);
 
 /**
- * The order of the panes in an effort's window: first the current leg's, then the lead, then the
+ * The order of the panes in a task's window: first the current leg's, then the lead, then the
  * other legs downwards, then the rest. The current leg is the one just launched, if any, or else the
  * live one with the highest number, or else the highest dead one.
  */
-export function orderPanes(effort: EffortKey, panes: Pane[], launched?: string): Pane[] {
-  const isOurs = (pane: Pane) => pane.root === effort.root && pane.effort === effort.id;
+export function orderPanes(task: TaskKey, panes: Pane[], launched?: string): Pane[] {
+  const isOurs = (pane: Pane) => pane.root === task.root && pane.task === task.id;
   const id = (pane: Pane) => Number(pane.id.slice(1));
   // Two panes can have the same leg, or both be leads, and must not change places each time.
   const newest = (a: Pane, b: Pane) => Number(b.attempt) - Number(a.attempt) || id(b) - id(a);
@@ -126,14 +122,14 @@ export async function reorder(window: string, wanted: string[]): Promise<void> {
   }
 }
 
-/** Adds a worker to an effort's window, in its place there. Returns its pane. */
-export function addPane(window: string, effort: EffortKey, worker: Worker): Promise<string> {
+/** Adds a worker to a task's window, in its place there. Returns its pane. */
+export function addPane(window: string, task: TaskKey, worker: Worker): Promise<string> {
   return keepingZoom(window, async () => {
     // The main pane has the window's full height, so once arranged there is room to split it.
     await arrange(window);
     const { first } = await survey(window);
     const pane = await create(worker, ["split-window", "-d", "-v", "-t", first]);
-    await putInOrder(window, effort, pane);
+    await putInOrder(window, task, pane);
     return pane;
   });
 }
@@ -141,7 +137,7 @@ export function addPane(window: string, effort: EffortKey, worker: Worker): Prom
 /** Starts a worker in a pane whose process has exited. */
 export async function reusePane(
   window: string,
-  effort: EffortKey,
+  task: TaskKey,
   pane: string,
   worker: Worker,
 ): Promise<void> {
@@ -151,7 +147,7 @@ export async function reusePane(
     ...["respawn-pane", "-t", pane, ...start(worker), "--"],
     ...worker.command,
   ]);
-  await keepingZoom(window, () => putInOrder(window, effort, pane));
+  await keepingZoom(window, () => putInOrder(window, task, pane));
 }
 
 async function create(worker: Worker, command: string[]): Promise<string> {
@@ -185,13 +181,13 @@ async function survey(window: string) {
   };
 }
 
-async function putInOrder(window: string, effort: EffortKey, launched: string): Promise<void> {
+async function putInOrder(window: string, task: TaskKey, launched: string): Promise<void> {
   const panes = unique(await listPanes()).filter((pane) => pane.windowId === window);
   // An earlier version of Soyer may have opened the window, without the labels of today.
-  await tmuxAll(...effortCommands(launched, effort));
+  await tmuxAll(...taskCommands(launched, task));
   await reorder(
     window,
-    orderPanes(effort, panes, launched).map((pane) => pane.id),
+    orderPanes(task, panes, launched).map((pane) => pane.id),
   );
   await arrange(window);
 }

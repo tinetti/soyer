@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import type { Effort } from "../src/contract.ts";
+import type { Task } from "../src/contract.ts";
 import { sharedFiles } from "../src/overlap.ts";
-import { closeAll, createFixture, effort, TEST_TIMEOUT } from "./helpers/fixture.ts";
+import { closeAll, createFixture, task, TEST_TIMEOUT } from "./helpers/fixture.ts";
 
 setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
@@ -27,12 +27,12 @@ describe("sharedFiles", () => {
     });
 });
 
-const touching = (branch: string, ...files: string[]): Effort => ({ ...effort(branch), files });
+const touching = (branch: string, ...files: string[]): Task => ({ ...task(branch), files });
 
 function project() {
   const fx = createFixture();
   const nav = touching("fix/nav", "src/nav.ts");
-  fx.writeContract({ efforts: [touching("feat/login", "src/"), nav] });
+  fx.writeContract({ tasks: [touching("feat/login", "src/"), nav] });
   fx.cli(["orchestrator"]);
   const warning = () => {
     const { code, stdout } = fx.cli(["start", "feat-login"]);
@@ -42,13 +42,13 @@ function project() {
   return { fx, nav, warning };
 }
 
-test("start names an unfinished effort that it overlaps", () => {
+test("start names an unfinished task that it overlaps", () => {
   const { fx, nav, warning } = project();
   fx.addWorktree(nav);
   expect(warning()).toContain("Overlaps fix-nav: src/nav.ts");
 });
 
-test("an effort that has not started does not count", () => {
+test("a task that has not started does not count", () => {
   expect(project().warning()).not.toContain("Overlaps");
 });
 
@@ -58,7 +58,7 @@ test("a branch whose worktree is gone still counts", () => {
   expect(warning()).toContain("Overlaps fix-nav");
 });
 
-test("a finished effort does not count", () => {
+test("a finished task does not count", () => {
   const { fx, nav, warning } = project();
   fx.addWorktree(nav);
   fx.setPr("fix/nav", "MERGED");

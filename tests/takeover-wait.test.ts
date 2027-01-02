@@ -6,9 +6,9 @@ import { releaseWait } from "../src/wait.ts";
 import {
   closeAll,
   createFixture,
-  effort,
   type Fixture,
   openOrchestrator,
+  task,
   TEST_TIMEOUT,
   until,
 } from "./helpers/fixture.ts";
@@ -25,11 +25,11 @@ const ids = ["feat-before", "feat-during", "feat-after"];
 
 function project(): Fixture {
   const fx = createFixture();
-  fx.writeContract({ efforts: ids.map((id) => effort(id.replace("-", "/"))) });
+  fx.writeContract({ tasks: ids.map((id) => task(id.replace("-", "/"))) });
   return fx;
 }
 const done = (fx: Fixture, id: string) =>
-  writeEvent(fx.repo, { kind: "done", effort: id, leg: "plan", pane: "%99" });
+  writeEvent(fx.repo, { kind: "done", task: id, leg: "plan", pane: "%99" });
 
 test("the old wait ends, a new one starts, and every event is reported once", async () => {
   const fx = project();

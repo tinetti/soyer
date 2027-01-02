@@ -7,7 +7,7 @@ allowed-tools: Bash(bun:*), Bash(echo:*)
 
 !`bun "--cwd=${CLAUDE_PLUGIN_ROOT}" "--config=${CLAUDE_PLUGIN_ROOT}/bunfig.toml" "${CLAUDE_PLUGIN_ROOT}/src/cli.ts" "from=$PWD" organize 2>&1 || echo "exited $?"`
 
-## Task
+## What to do
 
 Tell me in a few words which windows changed, and give me every warning, using only the block above.
 Do not move, close or rename anything yourself.

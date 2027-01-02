@@ -101,7 +101,7 @@ export async function popup(client: string, sessionId: string): Promise<void> {
   const planSection = ({ root, cooks }: Look): PlanSection | undefined => {
     if (!progress) return unreadable === undefined ? undefined : { problems: [unreadable] };
     // From the files each time, because a cook may have stopped and had its check since.
-    const results = readResults(root, progress.efforts, progress.results);
+    const results = readResults(root, progress.tasks, progress.results);
     const plan = planView({ ...progress, root, results, cooks });
     return { plan, checking: updating, problems: progress.problems };
   };
@@ -166,9 +166,9 @@ export async function popup(client: string, sessionId: string): Promise<void> {
         again,
         signal: updates.signal,
         changed: draw,
-        busy(effort) {
+        busy(task) {
           if (!again) return;
-          waiting.push(effort);
+          waiting.push(task);
           message = `Not checked while a cook may be working there: ${waiting.join(", ")}`;
           draw();
         },

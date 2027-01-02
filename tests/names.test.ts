@@ -1,29 +1,29 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import { effortId, leadName, sessionName } from "../src/names.ts";
-import { closeAll, createFixture, effort, leg, TEST_TIMEOUT } from "./helpers/fixture.ts";
+import { leadName, sessionName, taskId } from "../src/names.ts";
+import { closeAll, createFixture, leg, task, TEST_TIMEOUT } from "./helpers/fixture.ts";
 
 setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
 
-test("an effort's id is its branch with dashes for slashes", () => {
-  expect(effortId("feat/login")).toBe("feat-login");
-  expect(effortId("fix/a/b")).toBe("fix-a-b");
+test("a task's id is its branch with dashes for slashes", () => {
+  expect(taskId("feat/login")).toBe("feat-login");
+  expect(taskId("fix/a/b")).toBe("fix-a-b");
 });
 
-test("a session name has the effort, the leg's place and id, and later attempts", () => {
-  const item = effort("feat/login", [leg("plan"), leg("test"), leg("build")]);
+test("a session name has the task, the leg's place and id, and later attempts", () => {
+  const item = task("feat/login", [leg("plan"), leg("test"), leg("build")]);
   expect(sessionName(item, 3, 1)).toBe("feat-login/3-build");
   expect(sessionName(item, 3, 2)).toBe("feat-login/3-build.2");
   expect(leadName("feat-login", 1)).toBe("feat-login/lead");
   expect(leadName("feat-login", 2)).toBe("feat-login/lead.2");
 });
 
-test("workers get those names, and the window has the effort part", async () => {
+test("workers get those names, and the window has the task part", async () => {
   const fx = createFixture();
-  const efforts = [effort("feat/login"), effort("fix/a/b")];
-  fx.writeContract({ efforts });
+  const tasks = [task("feat/login"), task("fix/a/b")];
+  fx.writeContract({ tasks });
   fx.cli(["orchestrator"]);
-  for (const item of efforts) expect(fx.cli(["start", item.id])).toMatchObject({ code: 0 });
+  for (const item of tasks) expect(fx.cli(["start", item.id])).toMatchObject({ code: 0 });
   const started = await fx.workers(2);
   expect(started.map((worker) => worker.args.slice(0, 2)).sort()).toEqual([
     ["--name", "feat-login/1-plan"],
@@ -37,7 +37,7 @@ test("workers get those names, and the window has the effort part", async () => 
 
 test("a relaunch counts up, and starts again once the pane is closed", async () => {
   const fx = createFixture();
-  fx.writeContract({ efforts: [effort("feat/login")] });
+  fx.writeContract({ tasks: [task("feat/login")] });
   fx.cli(["orchestrator"]);
   fx.claudeExits(true);
   fx.cli(["start", "feat-login"]);

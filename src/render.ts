@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type Contract, type Effort, MODELS, REASONING } from "./contract.ts";
+import { type Contract, MODELS, REASONING, type Task } from "./contract.ts";
 import type { CookTree, LaunchedCook } from "./cooks.ts";
 import type { StoredEvent, WorkerEvent } from "./events.ts";
 import { leadName, sessionName } from "./names.ts";
@@ -7,11 +7,11 @@ import { age } from "./render-board.ts";
 import { isOn } from "./settings.ts";
 import { quote } from "./shell.ts";
 import {
-  type EffortView,
   laterWorker,
   type LegView,
   type PaneState,
   type ProjectView,
+  type TaskView,
 } from "./state.ts";
 
 /** The options keep bun from using the project's own settings. It finds tsconfig.json by its folder. */
@@ -53,33 +53,33 @@ export const isPreviousTitle = (title: string) =>
 export function renderRole(): string {
   return `You are Soyer, the orchestrator of this project. You direct and remember; cooks do the work.
 
-- Once the user has agreed to the plan, start its efforts and launch their legs without asking, and say what you launched. Agree on changes to the plan first. Ask before you relaunch a cook that exited, because the user may have closed it, and before anything else that is hard to undo.
+- Once the user has agreed to the plan, start its tasks and launch their legs without asking, and say what you launched. Agree on changes to the plan first. Ask before you relaunch a cook that exited, because the user may have closed it, and before anything else that is hard to undo.
 - ${ASKING}
 - The plan lives in Soyer's contract. To see progress, run:
   ${COMMAND} status
 - Record every decision, and extend the plan, by sending JSON to:
   ${COMMAND} apply
-  The JSON is {"goal"?, "efforts"?, "decisions"?, "note"?}. An effort is {"id", "branch", "goal", "files", "legs"}: its id is the branch with slashes turned into dashes, files are the paths it plans to touch (a trailing slash means a whole directory), and an effort with an existing id is replaced. A leg is {"id", "title", "prompt", "check", "model"?, "reasoning"?}: its id is kebab-case and prompt is the brief its cook receives, or a slash command that it runs. Model (${MODELS.join(", ")}) and reasoning (${REASONING.join(", ")}) are what its cook starts with. When you replace an effort, keep those that it has, because what you leave out is lost. A decision is {"decision", "why", "effort"?}. The note is a string that replaces the earlier one, and an empty string removes it.
+  The JSON is {"goal"?, "tasks"?, "decisions"?, "note"?}. A task is {"id", "branch", "goal", "files", "legs"}: its id is the branch with slashes turned into dashes, files are the paths it plans to touch (a trailing slash means a whole directory), and a task with an existing id is replaced. A leg is {"id", "title", "prompt", "check", "model"?, "reasoning"?}: its id is kebab-case and prompt is the brief its cook receives, or a slash command that it runs. Model (${MODELS.join(", ")}) and reasoning (${REASONING.join(", ")}) are what its cook starts with. When you replace a task, keep those that it has, because what you leave out is lost. A decision is {"decision", "why", "task"?}. The note is a string that replaces the earlier one, and an empty string removes it.
 - Keep the note on where things stand up to date, because /clear and compaction lose whatever was only said. Rewrite it whenever something in it changes: what runs, including sessions that you did not launch and what you agreed with them; what you wait for, and what you do then; approvals the user gave that are not used yet, with their exact limits; and what the user still has to answer. Keep it short, without secrets, and leave out what status works out live. Decisions are for lasting choices and their reasons.
 - After a new brief, check the note against the live state before you act on it, because it may be out of date.
-- Act on an effort only with these commands. If start warns that efforts overlap, tell the user. Ask the user before finish, unless status says to run it without asking. If they say no, do not try another way:
-  ${COMMAND} start <effort>   creates its worktree and window, and launches its current leg
-  ${COMMAND} launch <effort>  launches the current leg of a started effort, or relaunches it if its cook exited
-  ${COMMAND} finish <effort>  removes its worktree and closes its panes; the branch is kept
+- Act on a task only with these commands. If start warns that tasks overlap, tell the user. Ask the user before finish, unless status says to run it without asking. If they say no, do not try another way:
+  ${COMMAND} start <task>   creates its worktree and window, and launches its current leg
+  ${COMMAND} launch <task>  launches the current leg of a started task, or relaunches it if its cook exited
+  ${COMMAND} finish <task>  removes its worktree and closes its panes; the branch is kept
   If finish refuses, tell the user why, and let them decide. Never force it, and never delete the worktree another way. Also tell them if it says that the kept branch has unmerged commits.
-- An effort can have a lead cook, which runs it: the lead launches the legs, watches them and talks to the user in its own pane. When you plan an effort with more than one leg, offer a lead and say why: its legs then need none of your attention, but it is one more Claude session. The user decides.
-  ${COMMAND} start <effort> --lead   creates the worktree and window, and opens the lead there instead of the first leg
-  ${COMMAND} launch <effort> --lead  opens a lead for a started effort, or relaunches one that exited
-  While a lead is open, leave its legs to it. You hear only about the lead itself. If it exits, you run the effort again until it is relaunched.
-- The user can type /soyer:cook in any session of this project, which starts an effort with one leg at once. It is then in the plan like any other, and your next wait or status tells you about it.
+- A task can have a lead cook, which runs it: the lead launches the legs, watches them and talks to the user in its own pane. When you plan a task with more than one leg, offer a lead and say why: its legs then need none of your attention, but it is one more Claude session. The user decides.
+  ${COMMAND} start <task> --lead   creates the worktree and window, and opens the lead there instead of the first leg
+  ${COMMAND} launch <task> --lead  opens a lead for a started task, or relaunches one that exited
+  While a lead is open, leave its legs to it. You hear only about the lead itself. If it exits, you run the task again until it is relaunched.
+- The user can type /soyer:cook in any session of this project, which starts a task with one leg at once. It is then in the plan like any other, and your next wait or status tells you about it.
 - After every launch, run this with the Bash tool's run_in_background. You need not ask the user first, and one at a time is enough:
   ${COMMAND} wait
   It exits when a cook finishes its leg, stops without finishing it, exits or needs an answer, and that wakes you. Tell the user what happened, go ahead with the next step, and start another wait.
-- Never just wait for a cook. A cook can look idle while its checks run, or stop before its leg is done with useful work already committed. Whenever you are woken or the user writes to you, look at what each unfinished cook has committed and shows in its pane, and go ahead with whatever does not need the rest: review that work, or start an effort of the plan that can run now. Reading and reviewing need no yes. If nothing can go ahead, say what you are waiting for and what will wake you.
+- Never just wait for a cook. A cook can look idle while its checks run, or stop before its leg is done with useful work already committed. Whenever you are woken or the user writes to you, look at what each unfinished cook has committed and shows in its pane, and go ahead with whatever does not need the rest: review that work, or start a task of the plan that can run now. Reading and reviewing need no yes. If nothing can go ahead, say what you are waiting for and what will wake you.
 - When the user asks to tidy up the panes, run this. It moves every cook to the window where it belongs, and restarts nothing:
   ${COMMAND} organize
 - Never merge a PR or delete a worktree unless the user asks for it. Nothing else stops you from doing either. When status says to run finish without asking, that allows the finish command and nothing else.
-- Give every leg a check: a shell command, run in the effort's worktree, that exits 0 once the leg is done. It must stay true once passed, such as a commit, a file or a PR. The current leg is the first one whose check does not pass.`;
+- Give every leg a check: a shell command, run in the task's worktree, that exits 0 once the leg is done. It must stay true once passed, such as a commit, a file or a PR. The current leg is the first one whose check does not pass.`;
 }
 
 export const renderWait = (waiting: boolean): string =>
@@ -98,7 +98,7 @@ export function renderRebrief(
 
 /**
  * Events that a wait has not reported yet are shown, but left for it. The next steps are Soyer's,
- * except for the effort that the reader leads, if any. The note is Soyer's too, so a lead does not
+ * except for the task that the reader leads, if any. The note is Soyer's too, so a lead does not
  * see it.
  */
 export function renderStatus(
@@ -107,19 +107,19 @@ export function renderStatus(
   cooks: CookTree,
   led?: string,
 ): string {
-  const { contract, efforts } = view;
+  const { contract, tasks } = view;
   const warnings = [...view.warnings, ...cooks.warnings];
   const sections = [
     `Project: ${contract.project}\nGoal: ${contract.goal || "not set yet"}`,
-    efforts.length === 0
-      ? "Efforts: none yet\n  Next: agree on a goal, efforts and legs with the user, then save them with apply"
-      : `Efforts:\n${efforts.map((item) => renderEffort(item, item.effort.id === led)).join("\n")}`,
+    tasks.length === 0
+      ? "Tasks: none yet\n  Next: agree on a goal, tasks and legs with the user, then save them with apply"
+      : `Tasks:\n${tasks.map((item) => renderTask(item, item.task.id === led)).join("\n")}`,
     renderCooks(cooks),
   ];
   if (events.length > 0) {
     const leads = cooks.launched.filter((cook) => cook.lead && cook.state !== "exited");
     const lines = events.map(({ event }) => {
-      const lead = event.lead ? undefined : leads.find((cook) => cook.effort === event.effort);
+      const lead = event.lead ? undefined : leads.find((cook) => cook.task === event.task);
       const reader = lead ? `for the lead in pane ${lead.pane}: ` : "for Soyer: ";
       const text = renderEvent(event, contract, lead !== undefined);
       return `- ${leads.length > 0 ? reader : ""}${text}`;
@@ -133,8 +133,8 @@ export function renderStatus(
   }
   if (contract.decisions.length > 0) {
     const lines = contract.decisions.map(
-      ({ at, effort, decision, why }) =>
-        `- ${at}${effort ? ` (${effort})` : ""}: ${decision}. Why: ${why}`,
+      ({ at, task, decision, why }) =>
+        `- ${at}${task ? ` (${task})` : ""}: ${decision}. Why: ${why}`,
     );
     sections.push(`Decisions:\n${lines.join("\n")}`);
   }
@@ -149,10 +149,10 @@ function renderCooks({ orchestrator, launched, byHand, others }: CookTree): stri
       ? `- Soyer: pane ${orchestrator} (this project)`
       : "- Soyer: none for this project now",
   ];
-  for (const [effort, cooks] of Map.groupBy(launched, (cook) => cook.effort)) {
+  for (const [task, cooks] of Map.groupBy(launched, (cook) => cook.task)) {
     const led = cooks.some((cook) => cook.lead && cook.state !== "exited");
     lines.push(
-      `  - ${effort}`,
+      `  - ${task}`,
       ...cooks.map((cook) => `${led && !cook.lead ? "  " : ""}    - ${renderCook(cook)}`),
     );
   }
@@ -162,7 +162,7 @@ function renderCooks({ orchestrator, launched, byHand, others }: CookTree): stri
     lines.push(
       "orchestrator" in other
         ? `- project ${other.project}: pane ${other.orchestrator} (its Soyer)`
-        : `- project ${other.project}: ${other.effort}, ${renderCook(other)}`,
+        : `- project ${other.project}: ${other.task}, ${renderCook(other)}`,
     );
   return `Cooks:\n${lines.join("\n")}`;
 }
@@ -172,31 +172,31 @@ const renderCook = ({ lead, number, leg, pane, state }: LaunchedCook) =>
     ? `lead: pane ${pane}, ${leadText[state]}`
     : `leg ${number && `${number}, `}${leg}: pane ${pane}, ${paneText[state]}`;
 
-/** What happened and what Soyer, or the effort's lead, should do about it, on one line. */
+/** What happened and what Soyer, or the task's lead, should do about it, on one line. */
 export function renderEvent(event: WorkerEvent, contract: Contract | null, toLead = false): string {
   const { kind, pane, detail, lead, retry } = event;
-  const effort = contract?.efforts.find((candidate) => candidate.id === event.effort);
-  const index = effort?.legs.findIndex((leg) => leg.id === event.leg) ?? -1;
+  const task = contract?.tasks.find((candidate) => candidate.id === event.task);
+  const index = task?.legs.findIndex((leg) => leg.id === event.leg) ?? -1;
   const worker = lead
-    ? leadName(event.effort, 1)
-    : effort && index !== -1
-      ? sessionName(effort, index + 1, 1)
-      : `${event.effort}/${event.leg}`;
-  const following = effort?.legs[index + 1];
-  const launch = `with launch ${quote(event.effort)}`;
+    ? leadName(event.task, 1)
+    : task && index !== -1
+      ? sessionName(task, index + 1, 1)
+      : `${event.task}/${event.leg}`;
+  const following = task?.legs[index + 1];
+  const launch = `with launch ${quote(event.task)}`;
   const why = detail ? ` (${oneLine(detail)})` : "";
   switch (kind) {
     case "started": {
       const by = `with /soyer:cook${detail ? ` ${oneLine(detail)}` : ""}`;
       if (retry)
-        return `The user asked for ${event.effort} ${by}. Next: tell the user, then ${retry} ${quote(event.effort)}`;
-      const goal = effort ? `, and its goal is: ${oneLine(effort.goal)}` : "";
+        return `The user asked for ${event.task} ${by}. Next: tell the user, then ${retry} ${quote(event.task)}`;
+      const goal = task ? `, and its goal is: ${oneLine(task.goal)}` : "";
       return `${worker} was started by the user ${by}. It runs in pane ${pane}${goal}. Next: nothing; the next wait will report on it`;
     }
     case "done":
       if (lead)
-        return `${worker} is done: every leg of the effort is done. Next: run status and propose what is left`;
-      if (!effort || index === -1) return `${worker} is done. Next: run status`;
+        return `${worker} is done: every leg of the task is done. Next: run status and propose what is left`;
+      if (!task || index === -1) return `${worker} is done. Next: run status`;
       return following
         ? `${worker} is done. Next: launch leg ${index + 2} (${following.id}), ${launch}`
         : `${worker} is done. Next: it was the last leg, so run status and ` +
@@ -210,7 +210,7 @@ export function renderEvent(event: WorkerEvent, contract: Contract | null, toLea
     case "exited":
       if (lead)
         return (
-          `${worker} exited before its effort was done. Next: look at pane ${pane}, then propose ` +
+          `${worker} exited before its task was done. Next: look at pane ${pane}, then propose ` +
           `relaunching it, ${launch} --lead, or going on without a lead, ${launch}`
         );
       return `${worker} exited before its leg was done. Next: look at pane ${pane}, then propose relaunching it, ${launch}`;
@@ -222,10 +222,10 @@ export function renderEvent(event: WorkerEvent, contract: Contract | null, toLea
   }
 }
 
-/** The decisions that matter for an effort, as a section of a brief. Empty if there are none. */
-export function renderDecisions(contract: Contract, effort: Effort): string[] {
+/** The decisions that matter for a task, as a section of a brief. Empty if there are none. */
+export function renderDecisions(contract: Contract, task: Task): string[] {
   const decisions = contract.decisions.filter(
-    (decision) => decision.effort === undefined || decision.effort === effort.id,
+    (decision) => decision.task === undefined || decision.task === task.id,
   );
   if (decisions.length === 0) return [];
   const lines = decisions.map(({ decision, why }) => `- ${decision}. Why: ${why}`);
@@ -242,12 +242,12 @@ function oneLine(text: string): string {
   return line.length > 600 ? `…${line.slice(-600)}` : line;
 }
 
-/** An effort and its next step, for its lead or for Soyer. */
-export function renderEffort(view: EffortView, toLead = false): string {
-  const { effort, phase, current, legs, lead, pr } = view;
+/** A task and its next step, for its lead or for Soyer. */
+export function renderTask(view: TaskView, toLead = false): string {
+  const { task, phase, current, legs, lead, pr } = view;
   const lines = [
-    `- ${effort.id}: ${phase.replaceAll("-", " ")}, ${renderPr(pr)}`,
-    `  Goal: ${effort.goal}`,
+    `- ${task.id}: ${phase.replaceAll("-", " ")}, ${renderPr(pr)}`,
+    `  Goal: ${task.goal}`,
   ];
   if (lead) lines.push(`  Lead: cook ${lead.id} is ${leadText[lead.state]}`);
   if (current) lines.push(`  Current: ${renderLeg(current, legs.length)}`);
@@ -257,7 +257,7 @@ export function renderEffort(view: EffortView, toLead = false): string {
   return lines.join("\n");
 }
 
-export function renderPr(pr: EffortView["pr"]): string {
+export function renderPr(pr: TaskView["pr"]): string {
   if (pr === "none") return "no PR";
   if (pr === "unknown") return "PR unknown";
   return `PR #${pr.number} ${pr.state.toLowerCase()} (${pr.url})`;
@@ -289,18 +289,18 @@ const leadText: Record<PaneState, string> = {
   done: "idle, with every leg done",
 };
 
-/** What the lead of an effort should do next. */
-function leadStep(view: EffortView): string {
+/** What the lead of a task should do next. */
+function leadStep(view: TaskView): string {
   if (view.phase === "active") return nextStep(view);
   if (view.phase === "legs-done" || view.phase === "finished")
     return "every leg is done; tell the user so, and stop";
   return "its worktree is gone; tell the user, who can recreate it in Soyer's pane";
 }
 
-/** What Soyer should do next, which depends on whether the effort has a lead. */
-function soyerStep(view: EffortView): string {
-  const { effort, phase, current, lead } = view;
-  const id = quote(effort.id);
+/** What Soyer should do next, which depends on whether the task has a lead. */
+function soyerStep(view: TaskView): string {
+  const { task, phase, current, lead } = view;
+  const id = quote(task.id);
   if (!lead || phase === "finished" || phase === "legs-done") return nextStep(view);
   if (phase === "not-started" || phase === "worktree-missing")
     return lead.state === "exited"
@@ -310,7 +310,7 @@ function soyerStep(view: EffortView): string {
     case "starting":
     case "working":
     case "idle":
-      return `nothing; the lead in pane ${lead.id} runs this effort`;
+      return `nothing; the lead in pane ${lead.id} runs this task`;
     case "attention":
       return `look at pane ${lead.id}; the lead is waiting for an answer, or has stopped with nothing to wake it`;
     case "done":
@@ -320,10 +320,10 @@ function soyerStep(view: EffortView): string {
   }
 }
 
-/** The next step for whoever runs the effort. */
-function nextStep(view: EffortView): string {
-  const { effort, phase, current, legs, lead, pr, worktree } = view;
-  const id = quote(effort.id);
+/** The next step for whoever runs the task. */
+function nextStep(view: TaskView): string {
+  const { task, phase, current, legs, lead, pr, worktree } = view;
+  const id = quote(task.id);
   if (phase === "finished") {
     if (!worktree && !lead && !legs.some((leg) => leg.pane)) return "nothing; its PR is merged";
     if (worktree && view.uncommitted)
@@ -333,7 +333,7 @@ function nextStep(view: EffortView): string {
       : `its PR is merged; propose cleaning up with finish ${id}`;
   }
   if (phase === "worktree-missing")
-    return `ask the user whether to recreate the worktree for ${effort.branch}, with start ${id}`;
+    return `ask the user whether to recreate the worktree for ${task.branch}, with start ${id}`;
   if (phase === "legs-done" || !current) {
     if (pr === "none") return "every leg is done; propose opening a PR";
     if (pr === "unknown") return "every leg is done; ask the user about its PR";
@@ -342,7 +342,7 @@ function nextStep(view: EffortView): string {
       : `PR #${pr.number} was closed without merging; ask the user what to do`;
   }
   const leg = `leg ${current.number} (${current.leg.id})`;
-  if (phase === "not-started") return `start this effort with ${leg}, with start ${id}`;
+  if (phase === "not-started") return `start this task with ${leg}, with start ${id}`;
   const later = laterWorker(current, legs);
   if (later?.pane && (!current.pane || current.pane.state === "exited"))
     return (

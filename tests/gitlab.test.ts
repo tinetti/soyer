@@ -5,12 +5,12 @@ import { findPr, isPrCheck, prCheck } from "../src/github.ts";
 import { prepareWorktree } from "../src/launch.ts";
 import { readProgress, refreshProgress } from "../src/progress.ts";
 import { deriveState } from "../src/state.ts";
-import { choice, efforts, project, start } from "./helpers/cook.ts";
+import { choice, project, start, tasks } from "./helpers/cook.ts";
 import {
   closeAll,
   createFixture,
-  effort,
   type Fixture,
+  task,
   TEST_TIMEOUT,
   until,
 } from "./helpers/fixture.ts";
@@ -23,7 +23,7 @@ const LOGIN = `glab auth login --hostname ${HOST}`;
 
 function on(remote: string, name = "origin"): Fixture {
   const fx = createFixture();
-  fx.writeContract({ efforts: [effort("feat/a")] });
+  fx.writeContract({ tasks: [task("feat/a")] });
   fx.git(["remote", "add", name, remote]);
   return fx;
 }
@@ -185,11 +185,11 @@ test("no MR, and an answer that makes no sense", async () => {
   expect(await findPr(fx.repo, "feat/a")).toMatchObject({ pr: "unknown", service: "GitLab" });
 });
 
-test("a merged MR finishes its effort", async () => {
+test("a merged MR finishes its task", async () => {
   const fx = onGitLab();
   fx.setMr("feat/a", "merged");
   const view = await deriveState(fx.repo, { checkBudgetMs: 0 });
-  expect(view).toMatchObject({ efforts: [{ phase: "finished" }], warnings: [] });
+  expect(view).toMatchObject({ tasks: [{ phase: "finished" }], warnings: [] });
 });
 
 describe("when glab fails, the reason is told, and GitHub is not blamed", () => {
@@ -200,7 +200,7 @@ describe("when glab fails, the reason is told, and GitHub is not blamed", () => 
       signal: new AbortController().signal,
     });
     const view = await deriveState(fx.repo, { checkBudgetMs: 0 });
-    const { warnings } = await prepareWorktree(fx.repo, view, view.efforts[0]!, "HEAD");
+    const { warnings } = await prepareWorktree(fx.repo, view, view.tasks[0]!, "HEAD");
     const all = [...view.warnings, ...progress.problems, ...warnings];
     expect(all).toHaveLength(3);
     expect(all.join("\n")).not.toContain("GitHub");
@@ -285,7 +285,7 @@ async function projectOn(host: string) {
 test("a cook's leg is done once its branch has an MR", async () => {
   const { fx, soyer } = await projectOn(HOST);
   expect(start(fx, soyer, "fix it", choice("fix/it"))).toMatchObject({ code: 0 });
-  const { check } = efforts(fx)[0]!.legs[0]!;
+  const { check } = tasks(fx)[0]!.legs[0]!;
   expect(check).toBe(prCheck("fix/it", HOST));
   expect((await fx.workers(1))[0]!.args.at(-1)).toContain(
     "So open a merge request from this branch",
@@ -298,7 +298,7 @@ test("a cook's check asks the host that its lookup used, even if that is not rec
   fx.glabKnows(host);
   fx.failGlabConfig(1);
   expect(start(fx, soyer, "fix it", choice("fix/it"))).toMatchObject({ code: 0 });
-  expect(efforts(fx)[0]!.legs[0]!.check).toBe(prCheck("fix/it", host));
+  expect(tasks(fx)[0]!.legs[0]!.check).toBe(prCheck("fix/it", host));
 });
 
 test("the PR check is known on both, and only for its own branch", () => {

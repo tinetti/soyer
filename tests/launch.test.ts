@@ -6,9 +6,9 @@ import { ASKING } from "../src/render.ts";
 import {
   closeAll,
   createFixture,
-  effort,
   type Fixture,
   leg,
+  task,
   TEST_TIMEOUT,
 } from "./helpers/fixture.ts";
 
@@ -17,7 +17,7 @@ afterEach(closeAll);
 
 function project(contract: Partial<Contract> = {}, name?: string): Fixture {
   const fx = createFixture(name);
-  fx.writeContract({ efforts: [effort("feat/a")], ...contract });
+  fx.writeContract({ tasks: [task("feat/a")], ...contract });
   expect(fx.cli(["orchestrator"]).code).toBe(0);
   return fx;
 }
@@ -53,7 +53,7 @@ test("start creates the worktree, the window and the first worker", async () => 
     cwd: worktree,
     nesting: "unsetunset",
     root: fx.repo,
-    effort: "feat-a",
+    task: "feat-a",
     leg: "plan",
   });
   expect(worker!.args.slice(0, 3)).toEqual(["--name", "feat-a/1-plan", "--"]);
@@ -65,7 +65,7 @@ test("start creates the worktree, the window and the first worker", async () => 
   expect(fx.tmux("show-options", "-w", "-v", "-t", pane, "automatic-rename")).toBe("off");
   expect(fx.option(pane, "remain-on-exit")).toBe("on");
   expect(fx.option(pane, "@soyer_root")).toBe(fx.repo);
-  expect(fx.option(pane, "@soyer_effort")).toBe("feat-a");
+  expect(fx.option(pane, "@soyer_task")).toBe("feat-a");
   expect(fx.option(pane, "@soyer_leg")).toBe("plan");
   expect(fx.option(pane, "@soyer_state")).toBe("starting");
   expect(Number(fx.option(pane, "@soyer_started_at"))).toBeGreaterThanOrEqual(before);
@@ -74,11 +74,11 @@ test("start creates the worktree, the window and the first worker", async () => 
 
 test("the brief holds the goal, prompt, check and relevant decisions", async () => {
   const fx = project({
-    efforts: [effort("feat/a"), effort("feat/b")],
+    tasks: [task("feat/a"), task("feat/b")],
     decisions: [
       { at: "2026-01-02", decision: "Use bun", why: "It is fast" },
-      { at: "2026-01-02", decision: "Only for A", why: "Reasons", effort: "feat-a" },
-      { at: "2026-01-02", decision: "Only for B", why: "Reasons", effort: "feat-b" },
+      { at: "2026-01-02", decision: "Only for A", why: "Reasons", task: "feat-a" },
+      { at: "2026-01-02", decision: "Only for B", why: "Reasons", task: "feat-b" },
     ],
   });
   fx.cli(["start", "feat-a"]);
@@ -94,9 +94,9 @@ test("the brief holds the goal, prompt, check and relevant decisions", async () 
 
 test("nothing in a brief is run or changed on the way", async () => {
   const prompt = `it's "quoted" $(touch ran) \`touch ran\` #{pane_id} # é\n\nlast line;`;
-  const item = effort("feat/a", [{ ...leg("plan"), prompt, check: "true;" }]);
+  const item = task("feat/a", [{ ...leg("plan"), prompt, check: "true;" }]);
   item.legs[0]!.check = 'test "$(echo a)" = b;';
-  const fx = project({ efforts: [item] });
+  const fx = project({ tasks: [item] });
   fx.cli(["start", "feat-a"]);
   const worker = (await fx.workers(1))[0]!;
   expect(worker.args[3]).toContain(prompt);
@@ -106,14 +106,14 @@ test("nothing in a brief is run or changed on the way", async () => {
 
 test("handles project and branch names that tmux or a shell would misread", async () => {
   const branch = "feat/#12-$HOME;";
-  const fx = project({ efforts: [effort(branch)] }, "it's #{pane_id} é;");
+  const fx = project({ tasks: [task(branch)] }, "it's #{pane_id} é;");
   const id = "feat-#12-$HOME;";
   expect(fx.cli(["start", id])).toMatchObject({ code: 0, stderr: "" });
   const worker = (await fx.workers(1))[0]!;
   expect(worker).toMatchObject({
     cwd: join(fx.repo, ".worktrees", id),
     root: fx.repo,
-    effort: id,
+    task: id,
   });
   expect(worker.args[1]).toBe(`${id}/1-plan`);
   expect(windows(fx)).toEqual(["Soyer*", id]);
@@ -154,7 +154,7 @@ test("refuses when the remote cannot be reached, and creates nothing", () => {
 });
 
 test("ignores .worktrees/ in git's own file, once, and never in .gitignore", () => {
-  const fx = project({ efforts: [effort("feat/a"), effort("feat/b")] });
+  const fx = project({ tasks: [task("feat/a"), task("feat/b")] });
   const exclude = join(fx.repo, ".git", "info", "exclude");
   writeFileSync(exclude, "*.log");
   fx.cli(["start", "feat-a"]);
@@ -171,14 +171,14 @@ test("ignores .worktrees/ in git's own file, once, and never in .gitignore", () 
   expect(existsSync(join(ignored.repo, ".git", "info", "exclude"))).toBe(false);
 });
 
-test("start refuses an unknown, started or finished effort, and one without an orchestrator", () => {
+test("start refuses an unknown, started or finished task, and one without an orchestrator", () => {
   const fx = createFixture();
-  fx.writeContract({ efforts: [effort("feat/a"), effort("feat/b")] });
+  fx.writeContract({ tasks: [task("feat/a"), task("feat/b")] });
   refused(fx, ["start", "feat-a"], "/soyer:soyer");
   expect(existsSync(join(fx.repo, ".worktrees"))).toBe(false);
   fx.cli(["orchestrator"]);
   refused(fx, ["start", "nope"], "nope", "feat-a");
-  refused(fx, ["start"], "start <effort>");
+  refused(fx, ["start"], "start <task>");
   expect(fx.cli(["start", "feat-a"]).code).toBe(0);
   refused(fx, ["start", "feat-a"], "already started");
   fx.setPr("feat/b", "MERGED");
@@ -201,7 +201,7 @@ test("start uses a branch that has no worktree, at its current leg", async () =>
 
 test("start replaces a worktree whose folder was deleted by hand", async () => {
   const fx = project();
-  rmSync(fx.addWorktree(effort("feat/a")), { recursive: true });
+  rmSync(fx.addWorktree(task("feat/a")), { recursive: true });
   expect(fx.cli(["start", "feat-a"])).toMatchObject({ code: 0, stderr: "" });
   expect((await fx.workers(1))[0]!.leg).toBe("plan");
 });
@@ -256,7 +256,7 @@ test("launch refuses while a later leg has a live worker", async () => {
   refused(fx, ["launch", "feat-a"], pane("build"));
 });
 
-test("launch refuses an effort without a worktree, pointing at start", () => {
+test("launch refuses a task without a worktree, pointing at start", () => {
   const fx = project();
   refused(fx, ["launch", "feat-a"], "start feat-a");
   fx.git(["branch", "feat/a"]);
@@ -298,7 +298,7 @@ test("a window that is gone is recreated after the orchestrator's", async () => 
   expect(windows(fx)).toEqual(["Soyer*", "feat-a", "last"]);
 });
 
-test("a window that only shares the effort's name is not used", async () => {
+test("a window that only shares the task's name is not used", async () => {
   const fx = project();
   const mine = fx.newWindow("feat-a");
   fx.cli(["start", "feat-a"]);

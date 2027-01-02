@@ -3,8 +3,8 @@ import { claudesIn, processes, type ProcessTable } from "./processes.ts";
 import { paneState, type PaneState } from "./state.ts";
 import { isLead, isOrchestrator, listPanes, ownPane, type Pane } from "./tmux.ts";
 
-/** A cook that Soyer launched belongs to its effort. Any other was opened by hand. */
-export const isLaunched = (pane: Pane) => pane.root !== "" && pane.effort !== "";
+/** A cook that Soyer launched belongs to its task. Any other was opened by hand. */
+export const isLaunched = (pane: Pane) => pane.root !== "" && pane.task !== "";
 
 /** tmux lists a pane once for each session that its window is linked to. */
 export const sessionsOf = (id: string | null, panes: Pane[]) =>
@@ -76,13 +76,13 @@ export function placeText(
   const here = launched ? "your project" : "this tmux session";
   const scope = launched || orchestrator.session === cook.session ? here : `the project ${root}`;
   const leg = `${cook.number && `leg ${cook.number}, `}${short(cook.leg)}`;
-  const effort = `${short(cook.effort)}${lead ? ` > lead in pane ${lead.id}` : ""}`;
-  const place = launched ? `${effort} > ${leg}` : "opened by hand";
+  const task = `${short(cook.task)}${lead ? ` > lead in pane ${lead.id}` : ""}`;
+  const place = launched ? `${task} > ${leg}` : "opened by hand";
   return [
     whereText(orchestrator, scope),
     `You are a cook: Soyer > ${place}.`,
     "Anything earlier in this conversation that made you Soyer, or named another session as Soyer, no longer applies.",
-    "Do not start, launch or finish efforts, unless the user types /soyer:cook.",
+    "Do not start, launch or finish Soyer's tasks, unless the user types /soyer:cook.",
     launched
       ? "Do only your leg. When it is done, or if you are stuck, say so and stop."
       : `If the user asks for work that may clash with the plan of ${root}, check it from that folder with: ${command} status`,
@@ -92,22 +92,22 @@ export function placeText(
 const whereText = ({ id, window }: Pane, scope: string) =>
   `Soyer, the orchestrator of ${scope}, is now the Claude session in pane ${id} (window ${short(window)}).`;
 
-/** A lead goes on running its effort, whoever the orchestrator is. */
-function leadPlaceText({ effort }: Pane, orchestrator: Pane | null): string {
-  const id = short(effort);
+/** A lead goes on running its task, whoever the orchestrator is. */
+function leadPlaceText({ task }: Pane, orchestrator: Pane | null): string {
+  const id = short(task);
   if (!orchestrator)
     return `Soyer: your project has no Soyer now. You are still the lead cook of ${id}: go on with it as usual.`;
   return [
     whereText(orchestrator, "your project"),
     `You are a lead cook: Soyer > ${id} > lead.`,
     "Anything earlier in this conversation that named another session as Soyer no longer applies.",
-    `Go on running ${id}, and launch only its legs, unless the user types /soyer:cook. Other efforts, finishing and changes to the plan belong in Soyer's pane.`,
+    `Go on running ${id}, and launch only its legs, unless the user types /soyer:cook. Other tasks, finishing and changes to the plan belong in Soyer's pane.`,
   ].join(" ");
 }
 
 export interface LaunchedCook {
-  effort: string;
-  /** Whether it leads the effort. Then it has no leg. */
+  task: string;
+  /** Whether it leads the task. Then it has no leg. */
   lead: boolean;
   leg: string;
   number: string;
@@ -178,7 +178,7 @@ export function unregisteredWarning(panes: Pane[], table: ProcessTable): string[
 }
 
 const launchedCook = (pane: Pane): LaunchedCook => ({
-  effort: pane.effort,
+  task: pane.task,
   lead: isLead(pane),
   leg: pane.leg,
   number: pane.number,
@@ -186,10 +186,10 @@ const launchedCook = (pane: Pane): LaunchedCook => ({
   state: paneState(pane),
 });
 
-type Place = Pick<LaunchedCook, "effort" | "lead" | "number">;
+type Place = Pick<LaunchedCook, "task" | "lead" | "number">;
 
-/** By effort, with the lead first and then the newest leg. */
+/** By task, with the lead first and then the newest leg. */
 export const byPlace = (a: Place, b: Place) =>
-  a.effort.localeCompare(b.effort) ||
+  a.task.localeCompare(b.task) ||
   Number(b.lead) - Number(a.lead) ||
   Number(b.number) - Number(a.number);

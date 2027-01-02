@@ -5,9 +5,9 @@ import {
   alive,
   closeAll,
   createFixture,
-  effort,
   type Fixture,
   openOrchestrator,
+  task,
   TEST_TIMEOUT,
   until,
 } from "./helpers/fixture.ts";
@@ -17,7 +17,7 @@ afterEach(closeAll);
 
 async function launched(options: Parameters<typeof openOrchestrator>[1] = {}) {
   const fx = createFixture();
-  fx.writeContract({ efforts: [effort("feat/a")] });
+  fx.writeContract({ tasks: [task("feat/a")] });
   const soyer = await openOrchestrator(fx, options);
   expect(fx.cli(["start", "feat-a"], { pane: soyer.pane }).code).toBe(0);
   const [cook] = await fx.workers(1);
@@ -27,7 +27,7 @@ async function launched(options: Parameters<typeof openOrchestrator>[1] = {}) {
 const state = (fx: Fixture) => [
   fx.tmux(
     ...["list-panes", "-a", "-F"],
-    "#{pane_id} #{pane_pid} #{window_name} #{@soyer_role} #{@soyer_root} #{@soyer_effort} " +
+    "#{pane_id} #{pane_pid} #{window_name} #{@soyer_role} #{@soyer_root} #{@soyer_task} " +
       "#{@soyer_leg} #{@soyer_state} #{@soyer_news}",
   ),
   readFileSync(fx.contractPath, "utf8"),
@@ -45,7 +45,7 @@ test("a launched cook is refused, whether its tags or its variables say so", asy
     }
   });
   const before = state(fx);
-  const env = { SOYER_ROOT: fx.repo, SOYER_EFFORT: "feat-a", SOYER_LEG: "plan" };
+  const env = { SOYER_ROOT: fx.repo, SOYER_TASK: "feat-a", SOYER_LEG: "plan" };
   for (const options of [{ pane: cook }, { pane: cook, env }, { pane: fx.pane, env }]) {
     const result = fx.cli(["orchestrator"], options);
     expect(result).toMatchObject({ code: 1, stdout: "" });

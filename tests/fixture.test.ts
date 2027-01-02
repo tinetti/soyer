@@ -25,7 +25,7 @@ test("a suite that runs inside a cook's session does not inherit its settings", 
   const script =
     `await import(${JSON.stringify(join(PLUGIN_ROOT, "tests/helpers/fixture.ts"))});` +
     `console.log(Object.keys(process.env).filter((key) => /^(SOYER_|TMUX)/.test(key)).join());`;
-  const cook = { SOYER_ROOT: "/x", SOYER_EFFORT: "a", SOYER_LEG: "b", SOYER_LEAD: "", TMUX: "x" };
+  const cook = { SOYER_ROOT: "/x", SOYER_TASK: "a", SOYER_LEG: "b", SOYER_LEAD: "", TMUX: "x" };
   const { stdout, exitCode } = Bun.spawnSync([process.execPath, "-e", script], {
     env: { ...process.env, ...cook },
   });

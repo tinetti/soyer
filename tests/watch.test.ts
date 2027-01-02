@@ -1,16 +1,16 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Effort } from "../src/contract.ts";
+import type { Task } from "../src/contract.ts";
 import { readEvents, writeEvent } from "../src/events.ts";
 import { settle } from "../src/settle.ts";
 import {
   closeAll,
   createFixture,
-  effort,
   type Fixture,
   leg,
   PLUGIN_ROOT,
+  task,
   TEST_TIMEOUT,
   until,
 } from "./helpers/fixture.ts";
@@ -20,21 +20,20 @@ afterEach(closeAll);
 
 const LIMIT_MS = 30_000;
 
-/** A project whose efforts each have a worker on their first leg, by effort id. */
-async function working(...efforts: Effort[]) {
-  const { fx, panes } = await launched(...efforts);
+/** A project whose tasks each have a worker on their first leg, by task id. */
+async function working(...tasks: Task[]) {
+  const { fx, panes } = await launched(...tasks);
   for (const pane of Object.values(panes)) await begin(fx, pane);
   return { fx, panes };
 }
 
-async function launched(...efforts: Effort[]) {
+async function launched(...tasks: Task[]) {
   const fx = createFixture();
-  fx.writeContract({ efforts });
+  fx.writeContract({ tasks });
   expect(fx.cli(["orchestrator"]).code).toBe(0);
-  for (const { id } of efforts)
-    expect(fx.cli(["start", id])).toMatchObject({ code: 0, stderr: "" });
-  const workers = await fx.workers(efforts.length);
-  const panes = Object.fromEntries(workers.map((worker) => [worker.effort, worker.pane]));
+  for (const { id } of tasks) expect(fx.cli(["start", id])).toMatchObject({ code: 0, stderr: "" });
+  const workers = await fx.workers(tasks.length);
+  const panes = Object.fromEntries(workers.map((worker) => [worker.task, worker.pane]));
   return { fx, panes };
 }
 
@@ -77,7 +76,7 @@ test("every event that changes a worker's state is registered", () => {
 });
 
 test("a finished leg wakes the wait, which names it and the next one", async () => {
-  const { fx, panes } = await working(effort("feat/a"));
+  const { fx, panes } = await working(task("feat/a"));
   const pane = panes["feat-a"]!;
   const wait = fx.background(["wait"]);
   await waiting(fx, wait.pid);
@@ -104,8 +103,8 @@ test("a finished leg wakes the wait, which names it and the next one", async () 
 });
 
 test("two workers that stop together are reported together", async () => {
-  const failing = effort("feat/b", [leg("plan", "echo first; echo 'no plan yet'; exit 4")]);
-  const { fx, panes } = await working(effort("feat/a"), failing);
+  const failing = task("feat/b", [leg("plan", "echo first; echo 'no plan yet'; exit 4")]);
+  const { fx, panes } = await working(task("feat/a"), failing);
   const wait = fx.background(["wait"]);
   await waiting(fx, wait.pid);
   pass(fx, "feat-a");
@@ -120,7 +119,7 @@ test("two workers that stop together are reported together", async () => {
 });
 
 test("an event with no wait running is kept, and shown until a wait reports it", async () => {
-  const { fx, panes } = await working(effort("feat/a"));
+  const { fx, panes } = await working(task("feat/a"));
   pass(fx, "feat-a");
   await fx.fire(panes["feat-a"]!, "Stop");
   await until("there is an event", () => readEvents(fx.repo).length === 1);
@@ -132,14 +131,14 @@ test("an event with no wait running is kept, and shown until a wait reports it",
 
 test("an event file that cannot be read is skipped", () => {
   const fx = createFixture();
-  fx.writeContract({ efforts: [effort("feat/a")] });
+  fx.writeContract({ tasks: [task("feat/a")] });
   fx.cli(["orchestrator"]);
   const events = join(fx.repo, ".soyer", "events");
   mkdirSync(events);
   writeFileSync(join(events, "1.json"), "{nope");
   writeFileSync(join(events, "2.json"), '{"kind":"nope"}');
   writeFileSync(join(events, "3.json.tmp"), "{");
-  writeEvent(fx.repo, { kind: "done", effort: "gone", leg: "left-the-plan", pane: "%9" });
+  writeEvent(fx.repo, { kind: "done", task: "gone", leg: "left-the-plan", pane: "%9" });
   expect(readEvents(fx.repo)).toHaveLength(1);
   expect(fx.cli(["wait"])).toMatchObject({ code: 0, stderr: "" });
   expect(leftovers(fx).sort()).toEqual(["1.json", "2.json", "3.json.tmp"]);
@@ -147,7 +146,7 @@ test("an event file that cannot be read is skipped", () => {
 
 test("there is one wait at a time, and a stale pid file does not count", async () => {
   const fx = createFixture();
-  fx.writeContract({ efforts: [effort("feat/a")] });
+  fx.writeContract({ tasks: [task("feat/a")] });
   fx.cli(["orchestrator"]);
   // A process that is alive, but is not a wait.
   writeFileSync(pidFile(fx), `${process.pid}\n`);
@@ -164,14 +163,14 @@ test("there is one wait at a time, and a stale pid file does not count", async (
   expect(loser.code).toBe(0);
   const winner = Number(readFileSync(pidFile(fx), "utf8"));
   expect(together.map((wait) => wait.pid)).toContain(winner);
-  writeEvent(fx.repo, { kind: "done", effort: "feat-a", leg: "plan", pane: "%9" });
+  writeEvent(fx.repo, { kind: "done", task: "feat-a", leg: "plan", pane: "%9" });
   const outputs = await Promise.all(together.map((wait) => wait.done));
   expect(outputs.filter(({ stdout }) => stdout.includes("is done."))).toHaveLength(1);
 });
 
 test("a wait ends when the orchestrator's pane goes, and needs one to start", async () => {
   const fx = createFixture();
-  fx.writeContract({ efforts: [effort("feat/a")] });
+  fx.writeContract({ tasks: [task("feat/a")] });
   const refused = fx.cli(["wait"]);
   expect(refused.code).toBe(1);
   expect(refused.stderr).toContain("/soyer:soyer");
@@ -187,7 +186,7 @@ test("a wait ends when the orchestrator's pane goes, and needs one to start", as
 });
 
 test("a worker that exits is reported once, and again after a relaunch", async () => {
-  const { fx, panes } = await working(effort("feat/a"));
+  const { fx, panes } = await working(task("feat/a"));
   const pane = panes["feat-a"]!;
   const wait = fx.background(["wait"]);
   await waiting(fx, wait.pid);
@@ -214,7 +213,7 @@ test("a worker that exits is reported once, and again after a relaunch", async (
 });
 
 test("a worker whose leg is done can exit without a report", async () => {
-  const { fx, panes } = await working(effort("feat/a", [leg("plan", "sleep 3")]));
+  const { fx, panes } = await working(task("feat/a", [leg("plan", "sleep 3")]));
   const wait = fx.background(["wait"]);
   await waiting(fx, wait.pid);
   await fx.fire(panes["feat-a"]!, "Stop");
@@ -230,7 +229,7 @@ test("a worker whose leg is done can exit without a report", async () => {
 });
 
 test("one permission prompt is one report, however many events it fires", async () => {
-  const { fx, panes } = await working(effort("feat/a"));
+  const { fx, panes } = await working(task("feat/a"));
   const pane = panes["feat-a"]!;
   const wait = fx.background(["wait"]);
   await waiting(fx, wait.pid);
@@ -253,7 +252,7 @@ test("one permission prompt is one report, however many events it fires", async 
 });
 
 test("a prompt after a denied one is reported too", async () => {
-  const { fx, panes } = await working(effort("feat/a"));
+  const { fx, panes } = await working(task("feat/a"));
   const pane = panes["feat-a"]!;
   // Nothing fires between the prompts.
   await fx.fire(pane, "PermissionRequest", { tool_name: "WebFetch" });
@@ -271,8 +270,8 @@ test("a prompt after a denied one is reported too", async () => {
 });
 
 test("a slow check and a worker that never starts are both reported in time", async () => {
-  const slow = effort("feat/slow", [leg("plan", "sleep 25"), leg("build")]);
-  const { fx, panes } = await launched(slow, effort("feat/stuck"));
+  const slow = task("feat/slow", [leg("plan", "sleep 25"), leg("build")]);
+  const { fx, panes } = await launched(slow, task("feat/stuck"));
   const launchedAt = Number(fx.option(panes["feat-stuck"]!, "@soyer_started_at")) * 1000;
   await begin(fx, panes["feat-slow"]!);
   const stoppedAt = Date.now();
@@ -295,10 +294,10 @@ test("a slow check and a worker that never starts are both reported in time", as
 }, 60_000);
 
 test("a check that cannot run, or does not end, needs attention", async () => {
-  const { fx, panes } = await working(effort("feat/a", [leg("plan", "sleep 60")]));
+  const { fx, panes } = await working(task("feat/a", [leg("plan", "sleep 60")]));
   const pane = panes["feat-a"]!;
   const job = {
-    ...{ root: fx.repo, effort: "feat-a", leg: "plan", pane },
+    ...{ root: fx.repo, task: "feat-a", leg: "plan", pane },
     ...{ attempt: "1", turn: fx.option(pane, "@soyer_turn") },
   };
   await settle(job, { checkMs: 300, stillMs: 100 });
@@ -310,7 +309,7 @@ test("a check that cannot run, or does not end, needs attention", async () => {
   writeFileSync(fx.contractPath, "{nope");
   await fx.fire(pane, "Stop");
   await until("there is another event", () => events().length === 3);
-  expect(events()[2]).toMatchObject({ kind: "needs-attention", effort: "feat-a", leg: "plan" });
+  expect(events()[2]).toMatchObject({ kind: "needs-attention", task: "feat-a", leg: "plan" });
   expect(events()[2]!.detail).toContain("not valid JSON");
   expect(fx.cli(["wait"])).toMatchObject({ code: 1 });
   expect(events()).toHaveLength(3);
@@ -332,30 +331,30 @@ exec "${real}" "$@"
 }
 
 test("a result survives a tmux that fails for a moment", async () => {
-  const { fx, panes } = await working(effort("feat/a"));
+  const { fx, panes } = await working(task("feat/a"));
   const pane = panes["feat-a"]!;
   pass(fx, "feat-a");
   const turn = fx.option(pane, "@soyer_turn");
   refuseChanges(fx, 1);
-  await settle({ root: fx.repo, effort: "feat-a", leg: "plan", pane, attempt: "1", turn });
+  await settle({ root: fx.repo, task: "feat-a", leg: "plan", pane, attempt: "1", turn });
   expect(fx.option(pane, "@soyer_state")).toBe("done");
   expect(readEvents(fx.repo).map(({ event }) => event.kind)).toEqual(["done"]);
 });
 
 test("a result that tmux never takes still gets an event, but not that it is done", async () => {
-  const { fx, panes } = await working(effort("feat/a"));
+  const { fx, panes } = await working(task("feat/a"));
   const pane = panes["feat-a"]!;
   pass(fx, "feat-a");
   const turn = fx.option(pane, "@soyer_turn");
   refuseChanges(fx, 100);
-  await settle({ root: fx.repo, effort: "feat-a", leg: "plan", pane, attempt: "1", turn });
+  await settle({ root: fx.repo, task: "feat-a", leg: "plan", pane, attempt: "1", turn });
   const events = readEvents(fx.repo).map(({ event }) => event);
-  expect(events).toMatchObject([{ kind: "needs-attention", effort: "feat-a", leg: "plan" }]);
+  expect(events).toMatchObject([{ kind: "needs-attention", task: "feat-a", leg: "plan" }]);
   expect(events[0]!.detail).toContain("busy");
 });
 
 test("a check whose process died needs attention once it is overdue", async () => {
-  const { fx, panes } = await working(effort("feat/a"), effort("feat/b"));
+  const { fx, panes } = await working(task("feat/a"), task("feat/b"));
   const now = Math.floor(Date.now() / 1000);
   fx.tag(panes["feat-a"]!, { settling: String(now - 3600) });
   fx.tag(panes["feat-b"]!, { settling: String(now - 60) });
@@ -375,30 +374,30 @@ test("a check whose process died needs attention once it is overdue", async () =
 });
 
 test("a check does not count as part of the worker", async () => {
-  const check = 'test -z "$SOYER_EFFORT$SOYER_LEG$SOYER_ROOT"';
-  const { fx, panes } = await working(effort("feat/a", [leg("plan", check)]));
+  const check = 'test -z "$SOYER_TASK$SOYER_LEG$SOYER_ROOT"';
+  const { fx, panes } = await working(task("feat/a", [leg("plan", check)]));
   await fx.fire(panes["feat-a"]!, "Stop");
   expect(fx.cli(["wait"]).stdout).toContain("feat-a/1-plan is done.");
 });
 
 test("a result is kept for a closed pane only if the leg is done", async () => {
-  const { fx, panes } = await working(effort("feat/a"), effort("feat/b"));
+  const { fx, panes } = await working(task("feat/a"), task("feat/b"));
   pass(fx, "feat-a");
   for (const id of ["feat-a", "feat-b"]) {
     const pane = panes[id]!;
     const turn = fx.option(pane, "@soyer_turn");
     fx.tmux("kill-pane", "-t", pane);
-    await settle({ root: fx.repo, effort: id, leg: "plan", pane, attempt: "1", turn });
+    await settle({ root: fx.repo, task: id, leg: "plan", pane, attempt: "1", turn });
   }
   expect(readEvents(fx.repo).map(({ event }) => event)).toMatchObject([
-    { kind: "done", effort: "feat-a" },
+    { kind: "done", task: "feat-a" },
   ]);
 });
 
 test("the worker hooks leave every other session alone", async () => {
-  const { fx, panes } = await working(effort("feat/a"));
+  const { fx, panes } = await working(task("feat/a"));
   const pane = panes["feat-a"]!;
-  const mine = { SOYER_ROOT: fx.repo, SOYER_EFFORT: "feat-a", SOYER_LEG: "plan" };
+  const mine = { SOYER_ROOT: fx.repo, SOYER_TASK: "feat-a", SOYER_LEG: "plan" };
   const silent = { code: 0, stdout: "", stderr: "" };
   const before = fx.option(pane, "@soyer_turn");
   for (const options of [

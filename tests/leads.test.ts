@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Effort } from "../src/contract.ts";
+import type { Task } from "../src/contract.ts";
 import { readEvents, writeEvent } from "../src/events.ts";
 import { ASKING, COMMAND } from "../src/render.ts";
 import {
@@ -9,7 +9,7 @@ import {
   type Background,
   closeAll,
   createFixture,
-  effort,
+  task,
   type Fixture,
   leg,
   openOrchestrator,
@@ -23,9 +23,9 @@ setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
 
 /** A project with a live orchestrator. */
-async function project(...efforts: Effort[]) {
+async function project(...tasks: Task[]) {
   const fx = createFixture();
-  fx.writeContract({ efforts });
+  fx.writeContract({ tasks });
   const soyer = (await openOrchestrator(fx)).pane;
   let cooks = 0;
   /** Runs start or launch as Soyer, or as the cook in another pane. Returns the new cook's pane. */
@@ -44,11 +44,11 @@ async function project(...efforts: Effort[]) {
   return { fx, soyer, launch, refused };
 }
 
-/** The same, with a lead on each effort that has had its first prompt. */
-async function led(...efforts: Effort[]) {
-  const made = await project(...efforts);
+/** The same, with a lead on each task that has had its first prompt. */
+async function led(...tasks: Task[]) {
+  const made = await project(...tasks);
   const leads: Record<string, string> = {};
-  for (const { id } of efforts) leads[id] = (await made.launch(["start", id, "--lead"])).pane;
+  for (const { id } of tasks) leads[id] = (await made.launch(["start", id, "--lead"])).pane;
   await Promise.all(Object.values(leads).map((lead) => begin(made.fx, lead)));
   return { ...made, leads };
 }
@@ -62,7 +62,7 @@ const pass = (fx: Fixture, id: string, legId = "plan") =>
   writeFileSync(join(fx.repo, ".worktrees", id, `${legId}.done`), "");
 const pidFile = (fx: Fixture, id?: string) =>
   join(fx.repo, ".soyer", id ? `wait-${id}.pid` : "wait.pid");
-/** Starts the wait of Soyer, or of an effort's lead. */
+/** Starts the wait of Soyer, or of a task's lead. */
 async function waitIn(fx: Fixture, pane: string, id?: string): Promise<Background> {
   const wait = fx.background(["wait"], { pane });
   const file = pidFile(fx, id);
@@ -83,7 +83,7 @@ function label(fx: Fixture, pane: string): string {
     .trim();
 }
 const ids = (fx: Fixture, pane: string) => fx.geometry(pane).map(({ id }) => id);
-/** The lines of status about one effort. */
+/** The lines of status about one task. */
 function status(fx: Fixture, id: string, pane: string): string {
   const { code, stdout } = fx.cli(["status"], { pane });
   expect(code).toBe(0);
@@ -91,21 +91,21 @@ function status(fx: Fixture, id: string, pane: string): string {
 }
 
 describe("launching", () => {
-  test("an effort starts with a lead instead of its first leg, or without one", async () => {
-    const { fx, soyer, launch } = await project(effort("feat/a"), effort("feat/b"));
+  test("a task starts with a lead instead of its first leg, or without one", async () => {
+    const { fx, soyer, launch } = await project(task("feat/a"), task("feat/b"));
     fx.cli(["apply"], {
       pane: soyer,
       input: JSON.stringify({
         decisions: [
-          { decision: "Use sqlite", why: "It is there", effort: "feat-a" },
-          { decision: "Skip the docs", why: "Later", effort: "feat-b" },
+          { decision: "Use sqlite", why: "It is there", task: "feat-a" },
+          { decision: "Skip the docs", why: "Later", task: "feat-b" },
         ],
         note: "Waiting for Dana",
       }),
     });
     const lead = await launch(["start", "feat-a", "--lead"]);
     expect(lead).toMatchObject({
-      ...{ cwd: join(fx.repo, ".worktrees", "feat-a"), root: fx.repo, effort: "feat-a" },
+      ...{ cwd: join(fx.repo, ".worktrees", "feat-a"), root: fx.repo, task: "feat-a" },
       ...{ leg: "", lead: "1", nesting: "unsetunset" },
     });
     expect(lead.args.slice(0, 2)).toEqual(["--name", "feat-a/lead"]);
@@ -126,7 +126,7 @@ describe("launching", () => {
     for (const text of [brief, fx.cli(["status"], { pane: lead.pane }).stdout])
       expect(text).not.toContain("Waiting for Dana");
     for (const [name, value] of Object.entries({
-      ...{ role: "lead", root: fx.repo, effort: "feat-a", leg: "", attempt: "1" },
+      ...{ role: "lead", root: fx.repo, task: "feat-a", leg: "", attempt: "1" },
       ...{ state: "starting", settling: "", reported: "" },
     }))
       expect([name, fx.option(lead.pane, `@soyer_${name}`)]).toEqual([name, value]);
@@ -141,8 +141,8 @@ describe("launching", () => {
     expect(status(fx, "feat-b", soyer)).not.toContain("Lead");
   });
 
-  test("the effort comes first, and nothing else may follow it than --lead", async () => {
-    const { fx, refused } = await project(effort("feat/a"));
+  test("the task comes first, and nothing else may follow it than --lead", async () => {
+    const { fx, refused } = await project(task("feat/a"));
     for (const command of ["start", "launch"])
       for (const args of [
         ["--lead", "feat-a"],
@@ -150,14 +150,14 @@ describe("launching", () => {
         ["feat-a", "--lead", "x"],
         [],
       ])
-        expect(refused([command, ...args])).toContain(`usage: ${command} <effort> [--lead]`);
-    expect(refused(["finish", "feat-a", "--lead"])).toContain("usage: finish <effort>");
+        expect(refused([command, ...args])).toContain(`usage: ${command} <task> [--lead]`);
+    expect(refused(["finish", "feat-a", "--lead"])).toContain("usage: finish <task>");
     expect(existsSync(join(fx.repo, ".worktrees"))).toBe(false);
   });
 
-  test("while the lead is live, only it launches legs, and only those of its effort", async () => {
-    const [a, b] = [effort("feat/a"), effort("feat/b")];
-    const { fx, soyer, launch, refused } = await project(a, b, effort("feat/c"));
+  test("while the lead is live, only it launches legs, and only those of its task", async () => {
+    const [a, b] = [task("feat/a"), task("feat/b")];
+    const { fx, soyer, launch, refused } = await project(a, b, task("feat/c"));
     const lead = (await launch(["start", "feat-a", "--lead"])).pane;
     const unled = (await launch(["start", "feat-b"])).pane;
     const byHand = (await fx.openCook()).pane;
@@ -186,7 +186,7 @@ describe("launching", () => {
 
     // From the lead's own shell, whose variables must not reach the leg.
     const first = await launch(["launch", "feat-a"], lead);
-    expect(first).toMatchObject({ effort: "feat-a", leg: "plan", lead: "" });
+    expect(first).toMatchObject({ task: "feat-a", leg: "plan", lead: "" });
     expect(fx.option(first.pane, "@soyer_role")).toBe("");
     // The lead is no obstacle, but a live leg is.
     const again = await fx.inside(lead, ["launch", "feat-a"]);
@@ -199,8 +199,8 @@ describe("launching", () => {
     expect((await fx.inside(lead, ["launch", "feat-a"])).stderr).toContain("its PR is merged");
   });
 
-  test("an effort gets a lead later, or another one once it exited, or goes on without", async () => {
-    const { fx, soyer, launch, refused } = await project(effort("feat/a"), effort("feat/b"));
+  test("a task gets a lead later, or another one once it exited, or goes on without", async () => {
+    const { fx, soyer, launch, refused } = await project(task("feat/a"), task("feat/b"));
     const working = (await launch(["start", "feat-a"])).pane;
     await begin(fx, working);
     // A cook that is busy with a leg is no obstacle.
@@ -232,7 +232,7 @@ describe("launching", () => {
   });
 
   test("a lost worktree is recreated, but no second cook runs beside a live lead", async () => {
-    const { fx, launch, refused } = await project(effort("feat/a"));
+    const { fx, launch, refused } = await project(task("feat/a"));
     const lead = (await launch(["start", "feat-a", "--lead"])).pane;
     const worktree = join(fx.repo, ".worktrees", "feat-a");
     fx.git(["worktree", "remove", worktree]);
@@ -248,7 +248,7 @@ describe("launching", () => {
 describe("the lead's states", () => {
   test("a turn that ends is done, idle or needs attention", async () => {
     const names = ["feat/done", "feat/done2", "feat/idle", "feat/late", "feat/stuck", "feat/gone"];
-    const { fx, soyer, leads } = await led(...names.map((name) => effort(name, [leg("plan")])));
+    const { fx, soyer, leads } = await led(...names.map((name) => task(name, [leg("plan")])));
     for (const lead of Object.values(leads)) expect(label(fx, lead)).toBe("lead · working");
     const pane = (name: string) => leads[`feat-${name}`]!;
     pass(fx, "feat-done");
@@ -277,7 +277,7 @@ describe("the lead's states", () => {
     expect(label(fx, pane("stuck"))).toBe("! lead · needs attention");
     expect(
       events(fx)
-        .map(({ kind, effort, leg, lead }) => [effort, kind, leg, lead])
+        .map(({ kind, task, leg, lead }) => [task, kind, leg, lead])
         .sort(),
     ).toEqual([
       ["feat-done", "done", "", true],
@@ -294,7 +294,7 @@ describe("the lead's states", () => {
     expect(status(fx, "feat-done", pane("done"))).toContain("tell the user so, and stop");
 
     const news = fx.cli(["wait"], { pane: soyer }).stdout;
-    expect(news).toContain("feat-done/lead is done: every leg of the effort is done.");
+    expect(news).toContain("feat-done/lead is done: every leg of the task is done.");
     expect(news).toMatch(/feat-stuck\/lead needs attention: .*no wait running/);
     // Once the plan has gone on, the lead has to be told.
     rmSync(join(fx.repo, ".worktrees", "feat-done", "plan.done"));
@@ -303,7 +303,7 @@ describe("the lead's states", () => {
   });
 
   test("questions are news for Soyer, and work is not", async () => {
-    const { fx, soyer, leads } = await led(effort("feat/a"));
+    const { fx, soyer, leads } = await led(task("feat/a"));
     const lead = leads["feat-a"]!;
     expect(events(fx)).toEqual([]);
     for (const [event, input] of [
@@ -312,7 +312,7 @@ describe("the lead's states", () => {
     ] as const) {
       await fx.fire(lead, event, input);
       expect(label(fx, lead)).toBe("! lead · needs attention");
-      expect(events(fx)).toMatchObject([{ kind: "waiting", effort: "feat-a", lead: true }]);
+      expect(events(fx)).toMatchObject([{ kind: "waiting", task: "feat-a", lead: true }]);
       const news = fx.cli(["wait"], { pane: soyer }).stdout;
       expect(news).toContain("feat-a/lead is waiting for an answer");
       expect(news).toContain(lead);
@@ -325,8 +325,8 @@ describe("the lead's states", () => {
     expect(state(fx, lead)).toBe("working");
   });
 
-  test("an effort that cannot be worked out needs attention, even with a wait", async () => {
-    const { fx, leads } = await led(effort("feat/a"));
+  test("a task that cannot be worked out needs attention, even with a wait", async () => {
+    const { fx, leads } = await led(task("feat/a"));
     const lead = leads["feat-a"]!;
     await waitIn(fx, lead, "feat-a");
     writeFileSync(fx.contractPath, "{nope");
@@ -336,22 +336,22 @@ describe("the lead's states", () => {
     expect(events(fx)[0]!.detail).toContain("not valid JSON");
     // It is still briefed, as far as possible.
     const text = told(await fx.fire(lead, "SessionStart", { source: "clear" }))!;
-    expect(text).toContain("You are the lead cook of the effort feat-a");
+    expect(text).toContain("You are the lead cook of the task feat-a");
     expect(text).toContain("not valid JSON");
   });
 });
 
 describe("who hears an event", () => {
-  test("a led effort's legs are the lead's news, whatever happens to them", async () => {
+  test("a led task's legs are the lead's news, whatever happens to them", async () => {
     const names = ["asks", "fails", "exits", "done"] as const;
-    const { fx, soyer, launch, leads } = await led(...names.map((name) => effort(name)));
+    const { fx, soyer, launch, leads } = await led(...names.map((name) => task(name)));
     const legs: Record<string, string> = {};
     for (const name of names) legs[name] = (await launch(["launch", name], leads[name])).pane;
     await Promise.all(names.map((name) => begin(fx, legs[name]!)));
     const soyers = await waitIn(fx, soyer);
     const waits = await Promise.all(names.map((name) => waitIn(fx, leads[name]!, name)));
     expect(fx.cli(["wait"], { pane: leads.asks }).stdout).toContain(
-      "already waiting for this effort",
+      "already waiting for this task",
     );
 
     pass(fx, "done");
@@ -392,8 +392,8 @@ describe("who hears an event", () => {
     expect(readdirSync(join(fx.repo, ".soyer", "events"))).toEqual([]);
   });
 
-  test("an unled effort beside a led one is still Soyer's", async () => {
-    const { fx, soyer, launch } = await project(effort("feat/a"), effort("feat/b"));
+  test("an unled task beside a led one is still Soyer's", async () => {
+    const { fx, soyer, launch } = await project(task("feat/a"), task("feat/b"));
     const lead = (await launch(["start", "feat-a", "--lead"])).pane;
     await begin(fx, lead);
     const plain = (await launch(["start", "feat-b"])).pane;
@@ -408,7 +408,7 @@ describe("who hears an event", () => {
   });
 
   test("a lead's unread news goes to Soyer when it exits, and back when it is relaunched", async () => {
-    const { fx, soyer, launch, leads } = await led(effort("feat/a"));
+    const { fx, soyer, launch, leads } = await led(task("feat/a"));
     const lead = leads["feat-a"]!;
     const leg = (await launch(["launch", "feat-a"], lead)).pane;
     await begin(fx, leg);
@@ -416,24 +416,24 @@ describe("who hears an event", () => {
     await fx.fire(leg, "Stop");
     await until("there is an event", () => events(fx).length === 1);
     // An event in the form of version one, which knew no leads.
-    writeEvent(fx.repo, { kind: "waiting", effort: "gone", leg: "plan", pane: "%99" });
+    writeEvent(fx.repo, { kind: "waiting", task: "gone", leg: "plan", pane: "%99" });
     const all = fx.cli(["status"], { pane: soyer }).stdout;
     expect(all).toContain(`- for the lead in pane ${lead}: feat-a/1-plan is done.`);
     expect(all).toContain("- for Soyer: gone/plan is waiting");
     const wait = await waitIn(fx, lead, "feat-a");
     process.kill(wait.pid, "SIGKILL");
     await wait.done;
-    writeEvent(fx.repo, { kind: "still-checking", effort: "feat-a", leg: "plan", pane: leg });
+    writeEvent(fx.repo, { kind: "still-checking", task: "feat-a", leg: "plan", pane: leg });
 
     expect(fx.cli(["wait"], { pane: soyer }).stdout).not.toContain("feat-a/1-plan");
     await fx.quit(lead);
     const news = fx.cli(["wait"], { pane: soyer }).stdout;
-    expect(news).toContain("feat-a/lead exited before its effort was done.");
+    expect(news).toContain("feat-a/lead exited before its task was done.");
     expect(news).toContain("with launch feat-a --lead, or going on without a lead");
     expect(news).toContain("feat-a/1-plan");
 
-    // Soyer runs the effort now, until there is a lead again.
-    writeEvent(fx.repo, { kind: "done", effort: "feat-a", leg: "plan", pane: leg });
+    // Soyer runs the task now, until there is a lead again.
+    writeEvent(fx.repo, { kind: "done", task: "feat-a", leg: "plan", pane: leg });
     await launch(["launch", "feat-a", "--lead"]);
     const soyers = await waitIn(fx, soyer);
     expect((await fx.background(["wait"], { pane: lead }).done).stdout).toContain(
@@ -444,7 +444,7 @@ describe("who hears an event", () => {
   });
 
   test("a lead's wait ends with the lead, needs no orchestrator, and is not one for a relaunch", async () => {
-    const { fx, soyer, leads } = await led(effort("feat/a"));
+    const { fx, soyer, leads } = await led(task("feat/a"));
     const lead = leads["feat-a"]!;
     fx.tmux("kill-pane", "-t", soyer);
     const wait = await waitIn(fx, lead, "feat-a");
@@ -458,7 +458,7 @@ describe("who hears an event", () => {
   });
 
   test("a lead that never starts, or whose result never came, is reported to Soyer", async () => {
-    const { fx, soyer, launch } = await project(effort("feat/a"), effort("feat/b"));
+    const { fx, soyer, launch } = await project(task("feat/a"), task("feat/b"));
     const stuck = (await launch(["start", "feat-a", "--lead"])).pane;
     const overdue = (await launch(["start", "feat-b", "--lead"])).pane;
     await begin(fx, overdue);
@@ -472,18 +472,18 @@ describe("who hears an event", () => {
 });
 
 test("the lead is briefed again after clear, compact and resume, with what is live", async () => {
-  const { fx, soyer, launch, leads } = await led(effort("feat/a"), effort("feat/b"));
+  const { fx, soyer, launch, leads } = await led(task("feat/a"), task("feat/b"));
   const lead = leads["feat-a"]!;
   const leg = (await launch(["launch", "feat-a"], lead)).pane;
   await begin(fx, leg);
-  writeEvent(fx.repo, { kind: "still-checking", effort: "feat-a", leg: "plan", pane: leg });
-  writeEvent(fx.repo, { kind: "still-checking", effort: "feat-b", leg: "plan", pane: "%99" });
+  writeEvent(fx.repo, { kind: "still-checking", task: "feat-a", leg: "plan", pane: leg });
+  writeEvent(fx.repo, { kind: "still-checking", task: "feat-b", leg: "plan", pane: "%99" });
   fx.cli(["apply"], { pane: soyer, input: JSON.stringify({ note: "Waiting for Dana" }) });
   const brief = async (source: string, input = {}) =>
     told(await fx.fire(lead, "SessionStart", { source, ...input }));
   for (const source of ["clear", "compact", "resume"]) {
     const text = (await brief(source))!;
-    expect(text).toContain("You are the lead cook of one effort");
+    expect(text).toContain("You are the lead cook of one task");
     expect(text).toContain("Never just wait for a cook");
     expect(text).toContain(ASKING);
     expect(text).toContain("leg 1 of 2, plan (The plan leg)");
@@ -500,7 +500,7 @@ test("the lead is briefed again after clear, compact and resume, with what is li
     expect(text).not.toContain("Do not start, launch");
   }
   // The prompt has the brief already.
-  expect(await brief("startup")).not.toContain("You are the lead cook of one effort");
+  expect(await brief("startup")).not.toContain("You are the lead cook of one task");
   expect(await brief("clear", { agent_id: "a1" })).toBeNull();
   for (const { file } of readEvents(fx.repo)) rmSync(file);
   await waitIn(fx, lead, "feat-a");
@@ -514,7 +514,7 @@ test("the lead is briefed again after clear, compact and resume, with what is li
 });
 
 test("a takeover leaves leads and their waits alone, and tells them", async () => {
-  const { fx, leads, soyer } = await led(effort("feat/a"));
+  const { fx, leads, soyer } = await led(task("feat/a"));
   const lead = leads["feat-a"]!;
   const wait = await waitIn(fx, lead, "feat-a");
   const next = (await fx.openCook()).pane;
@@ -533,7 +533,7 @@ test("a takeover leaves leads and their waits alone, and tells them", async () =
 
 test("the lead is above the finished legs, after each launch and after organize", async () => {
   const legs = ["one", "two", "three"].map((id) => leg(id));
-  const { fx, soyer, launch, leads } = await led(effort("feat/a", legs));
+  const { fx, soyer, launch, leads } = await led(task("feat/a", legs));
   const lead = leads["feat-a"]!;
   const panes: string[] = [];
   const focus = () => fx.geometry(lead).find(({ active }) => active)!.id;
@@ -564,8 +564,8 @@ test("the lead is above the finished legs, after each launch and after organize"
 });
 
 test("finish stops while the lead is busy, and closes it with the rest", async () => {
-  const efforts = ["feat/a", "feat/b", "feat/c"].map((name) => effort(name));
-  const { fx, soyer, leads, launch, refused } = await led(...efforts);
+  const tasks = ["feat/a", "feat/b", "feat/c"].map((name) => task(name));
+  const { fx, soyer, leads, launch, refused } = await led(...tasks);
   const lead = leads["feat-a"]!;
   const leg = (await launch(["launch", "feat-a"], lead)).pane;
   fx.tag(leg, { state: "done" });
@@ -588,9 +588,9 @@ test("finish stops while the lead is busy, and closes it with the rest", async (
 });
 
 test("Soyer is told to offer a lead, and how to launch one", async () => {
-  const { fx, soyer } = await project(effort("feat/a"));
+  const { fx, soyer } = await project(task("feat/a"));
   const text = told(await fx.fire(soyer, "SessionStart", { source: "clear" }))!;
   expect(text).toContain("more than one leg, offer a lead and say why");
-  expect(text).toContain(`${COMMAND} start <effort> --lead`);
-  expect(text).toContain(`${COMMAND} launch <effort> --lead`);
+  expect(text).toContain(`${COMMAND} start <task> --lead`);
+  expect(text).toContain(`${COMMAND} launch <task> --lead`);
 });
