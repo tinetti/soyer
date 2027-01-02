@@ -7,6 +7,8 @@ export interface PullRequest {
   number: number;
   state: "OPEN" | "MERGED" | "CLOSED";
   url: string;
+  /** The commit that it ends with. Results saved by an older version lack it. */
+  headRefOid?: string;
 }
 
 /** `service` is what could not be reached. */
@@ -22,7 +24,7 @@ export async function findPr(
   const gitlab = await gitlabHost(root);
   if (gitlab) return findMr(root, gitlab, branch, signal);
   const unknown = (reason: string): PrLookup => ({ pr: "unknown", service: "GitHub", reason });
-  const fields = "number,state,url";
+  const fields = "number,state,url,headRefOid";
   const args = ["--head", branch, "--state", "all", "--limit", "1", "--json", fields];
   const result = await run(["gh", "pr", "list", ...args], { cwd: root, signal });
   if (result.timedOut) return unknown("gh timed out");

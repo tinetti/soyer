@@ -5,7 +5,7 @@ allowed-tools: Bash(bun:*), Bash(echo:*)
 
 # Soyer: status
 
-!`bun "--config=${CLAUDE_PLUGIN_ROOT}/bunfig.toml" "--tsconfig-override=${CLAUDE_PLUGIN_ROOT}/tsconfig.json" "${CLAUDE_PLUGIN_ROOT}/src/cli.ts" status 2>&1 || echo "exited $?"`
+!`bun "--cwd=${CLAUDE_PLUGIN_ROOT}" "--config=${CLAUDE_PLUGIN_ROOT}/bunfig.toml" "${CLAUDE_PLUGIN_ROOT}/src/cli.ts" "from=$PWD" status 2>&1 || echo "exited $?"`
 
 ## Task
 

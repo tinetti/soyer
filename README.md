@@ -292,7 +292,7 @@ Starting an effort and launching its legs do not ask, because they delete nothin
 | -------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `auto-finish-merged` | Once an effort's PR is merged, Soyer finishes it without asking: it removes the worktree and closes its panes |
 
-It is off until you turn it on. Even then, `finish` refuses if the worktree has uncommitted changes or untracked files, or is not on its branch. Commits made after the merge stay on the branch, which is kept.
+It is off until you turn it on. Even then, `finish` refuses if the worktree has uncommitted changes or untracked files, or has no branch checked out (a detached HEAD). Soyer is told to bring a refusal to you, and never to force it. If another branch is checked out there, `finish` closes the panes and leaves the worktree alone. Commits made after the merge stay on the branch, which is kept, and `finish` says how many there are.
 
 **Files that git ignores, such as `.env.local`, are deleted with the worktree, and with this setting on nobody asks you first.**
 

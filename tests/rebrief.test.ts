@@ -49,6 +49,13 @@ describe("SessionStart", () => {
     }
   });
 
+  test("tells the orchestrator never to force a finish that refuses", () => {
+    const text = rebrief(promoted().fx);
+    expect(text).toContain("If finish refuses, tell the user why");
+    expect(text).toContain("Never force it, and never delete the worktree another way");
+    expect(text).toContain("allows the finish command and nothing else");
+  });
+
   test("tells the orchestrator to find other work instead of only waiting for a cook", () => {
     const text = rebrief(promoted().fx);
     expect(text).toContain("Never just wait for a cook");

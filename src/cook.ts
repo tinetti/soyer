@@ -354,7 +354,7 @@ async function launch(
 ): Promise<Started> {
   const item: EffortView = {
     ...{ effort, phase: "not-started", current: null, legs: [] },
-    ...{ pr: lookup.pr, worktree: null },
+    ...{ pr: lookup.pr, worktree: null, uncommitted: false },
   };
   const all = { ...view, efforts: [...view.efforts, item] };
   const { path: worktree, warnings } = await prepareWorktree(root, all, item, base);
