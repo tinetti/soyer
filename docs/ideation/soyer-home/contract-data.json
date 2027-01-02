@@ -1,0 +1,313 @@
+{
+  "projectName": "Soyer Home",
+  "slug": "soyer-home",
+  "date": "2027-01-01",
+  "status": "Approved",
+  "gates": {
+    "dimensions": [
+      {
+        "key": "problem",
+        "label": "Problem Clarity",
+        "status": "ready",
+        "evidence": "The user named three costs: work tickets that span repos don't fit in a plan, unrelated work shares one plan, and a second Soyer on a repo ends the first even from another tmux session; findRivals in src/orchestrator.ts confirms the last one."
+      },
+      {
+        "key": "goals",
+        "label": "Goal Definition",
+        "status": "ready",
+        "evidence": "Each goal names an observable change: two Soyers live on one repo, no .soyer folder created in a repo, a plan that follows a renamed session, and one plan with tasks in several repos."
+      },
+      {
+        "key": "criteria",
+        "label": "Success Criteria",
+        "status": "ready",
+        "evidence": "Every goal has at least one test file that runs against real tmux and git."
+      },
+      {
+        "key": "scope",
+        "label": "Scope Boundaries",
+        "status": "ready",
+        "evidence": "The approved kitchen tree design names these two phases as steps 3 and 5 of its order of work, and gives the later steps plans of their own. The user also confirmed three exclusions: a board across Soyers, two Soyers in one tmux session, and cleaning up old plans."
+      },
+      {
+        "key": "consistency",
+        "label": "Consistency",
+        "status": "ready",
+        "evidence": "Amended on 2027-01-02 to match the kitchen tree design, the rename of effort to task and the code of 0.7.0. Reversals of earlier contracts are recorded as decisions, and a test on tmux 3.6b showed that a mark on the session survives a rename."
+      }
+    ]
+  },
+  "problem": [
+    "Soyer keeps its state in .soyer/ in a repo's main checkout, and that checkout's path is also Soyer's identity and the folder where git and gh run. So a repo can have only one Soyer, and a Soyer only one repo.",
+    "For the user, work tickets that need changes in several repos can't be held in one plan. In a single repo, unrelated lines of work share one plan, note and context. Starting a second Soyer on a repo ends the first one, even from another tmux session."
+  ],
+  "goals": [
+    "Two Soyers can work on the same repo at the same time, each in its own tmux session with its own plan, and starting one never ends the other.",
+    "All of Soyer's state is under ~/.soyer/, and Soyer never creates a .soyer folder in a repo.",
+    "After a tmux session is renamed, its plan and running cooks carry on, and the plan's folder takes the new name at the next Soyer command or hook.",
+    "One plan can span several repos: each of its tasks is one branch in one repo, with its own worktree and PR, and is started, shown and finished on its own."
+  ],
+  "successCriteria": [
+    {
+      "criterion": "Two Soyers in two tmux sessions on one repo are both alive after the second starts, each with its own plan, status, wait and board count; finishing a task or replacing Soyer in one session changes nothing in the other",
+      "check": {
+        "cmd": "bun test tests/two-soyers.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "An unfinished task's branch is refused to another plan in the same repo, also when both plans are saved at once, and the refusal names the other plan's folder; a finished task blocks nothing; tasks of two plans that list the same file in one repo give a warning",
+      "check": {
+        "cmd": "bun test tests/across-plans.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "Everything Soyer writes, including settings, /soyer:cook orders, handoffs and the board's saved progress, lands under ~/.soyer/, and the repo has no .soyer folder afterwards; the tests use their own home folder and leave the real ~/.soyer/ untouched",
+      "check": {
+        "cmd": "bun test tests/home.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "After a session is renamed while a cook runs and a wait is open, the next Soyer command moves the folder to the new name, and the cook's result still wakes Soyer; if the new name already has a plan, nothing moves and Soyer says so",
+      "check": {
+        "cmd": "bun test tests/rename.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "After tmux restarts, /soyer:soyer in a session with the same name opens the same plan; in a session whose name is only a number it changes nothing and asks for a name; names with a slash, or that differ only in upper and lower case, never share a folder",
+      "check": {
+        "cmd": "bun test tests/plan-lookup.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "The plan file has the shape of the kitchen tree design, version 3; a task's id is its own and need not match its branch; groups, after and dropped are refused until they work",
+      "check": {
+        "cmd": "bun test tests/contract.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "A plan with the same branch name in two repos starts, shows and finishes both tasks on their own; each cook can read the other repo without an approval, and is told to change nothing there; if one repo's folder is gone, the other's task still works",
+      "check": {
+        "cmd": "bun test tests/multi-repo.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "/soyer:cook starts its work in the repo where it is typed, and adds that repo to the plan if it is missing; typed in a session without a Soyer, it uses the only live Soyer that has the repo, and refuses with their names if there are several",
+      "check": {
+        "cmd": "bun test tests/cook-repo.test.ts",
+        "expect": "exits 0"
+      }
+    },
+    {
+      "criterion": "Types, lint, formatting and the whole test suite pass",
+      "check": {
+        "cmd": "bun run check",
+        "expect": "exits 0"
+      }
+    }
+  ],
+  "scope": {
+    "mvp": [
+      {
+        "item": "Plans in ~/.soyer/, one folder per tmux session, found by a mark on the session and then by its name",
+        "reason": "The user asked for it, and both other goals depend on it"
+      },
+      {
+        "item": "Settings move to ~/.soyer/settings.json",
+        "reason": "The user asked for all state in ~/.soyer/"
+      },
+      {
+        "item": "Several Soyers per repo, one per tmux session",
+        "reason": "First half of the request; only the one-per-project rule goes"
+      },
+      {
+        "item": "The plan's folder follows a session rename at the next use",
+        "reason": "Without it, keying by session name loses plans"
+      },
+      {
+        "item": "Refuse a branch that an unfinished task of another plan uses in the same repo",
+        "reason": "Two Soyers would otherwise share one worktree"
+      },
+      {
+        "item": "Warn when tasks of two plans list the same file in one repo",
+        "reason": "The user chose it, to learn of clashes before the merge"
+      },
+      {
+        "item": "The plan file gets the shape of the kitchen tree design, limited to one repo and without groups, after or dropped tasks",
+        "reason": "Plans made after the first release keep working in later ones"
+      },
+      {
+        "item": "A task gets an id of its own, and its worktree is named after the branch",
+        "reason": "A ticket often uses one branch name in several repos"
+      }
+    ],
+    "full": [
+      {
+        "item": "Several repos in one plan, one per task",
+        "reason": "Second half of the request: work tickets span repos"
+      },
+      {
+        "item": "/soyer:cook works in the repo where it is typed, and adds that repo to the plan if needed",
+        "reason": "With several repos in a plan, the command has to choose one"
+      },
+      {
+        "item": "Each cook can read the other repos of its plan",
+        "reason": "Work in one repo of a ticket often depends on the others"
+      }
+    ],
+    "outOfScope": [
+      {
+        "item": "One pane per task",
+        "reason": "Step 4 of the kitchen tree design, with a plan of its own. It is merged between phase 1 and phase 2"
+      },
+      {
+        "item": "Order between tasks (after), groups and chefs",
+        "reason": "Step 6 of the kitchen tree design, with a plan of its own. Phase 1 refuses these fields until then"
+      },
+      {
+        "item": "Dropped tasks",
+        "reason": "Part of the kitchen tree design, which names no step for them. Phase 1 refuses the field until they work"
+      },
+      {
+        "item": "GitLab",
+        "reason": "PR #30 already added it, in 0.7.0. See the decisions"
+      },
+      {
+        "item": "A board across all Soyers",
+        "reason": "The user left it out; each board shows its own session's Soyer"
+      },
+      {
+        "item": "Two Soyers in one tmux session",
+        "reason": "The user left it out; the session name is the key"
+      },
+      {
+        "item": "Listing or deleting old plans",
+        "reason": "The user left it out; delete the folder by hand"
+      },
+      {
+        "item": "Migrating .soyer/ or ~/.config/soyer/settings.json",
+        "reason": "The user chose to start afresh, and wants no compatibility code before 1.x"
+      }
+    ],
+    "future": [
+      "A view of every plan in ~/.soyer/, possible once all plans are in one place"
+    ],
+    "stretch": []
+  },
+  "decisions": [
+    {
+      "decision": "A plan belongs to a tmux session, in ~/.soyer/<session name>/",
+      "rejected": "A plan with a name the user chooses, or a folder per repo and name",
+      "reason": "The user chose to always use the session name. A folder per repo would give a multi-repo plan an arbitrary home"
+    },
+    {
+      "decision": "The folder follows a session rename at the next Soyer command or hook",
+      "rejected": "A tmux session-renamed hook, keeping the first name, or a rename command",
+      "reason": "Nothing has to be installed in tmux. Accepted gap: a rename followed by a tmux restart before Soyer runs leaves the plan under the old name"
+    },
+    {
+      "decision": "Each plan has a fixed random id, which marks the session and its panes; the folder name is only for finding the plan after a tmux restart",
+      "rejected": "Marking panes with the session name or the folder path",
+      "reason": "A rename would make the marks of running cooks and background checks wrong"
+    },
+    {
+      "decision": "A session whose name is only a number has to be named first",
+      "rejected": "Using 0, 1 and so on as plan names",
+      "reason": "tmux gives those to unnamed sessions and reuses them, so an unrelated session could open an old plan"
+    },
+    {
+      "decision": "All state moves out of the repo, settings included",
+      "rejected": "The earlier contracts: .soyer/ in the main checkout, and the work plan in the main work repo",
+      "reason": "The user now needs several Soyers per repo and several repos per Soyer"
+    },
+    {
+      "decision": "One Soyer per tmux session, and any number per repo",
+      "rejected": "The soyer-cooks rule of one per project",
+      "reason": "That rule protected a plan from two writers; the plan no longer belongs to the project"
+    },
+    {
+      "decision": "A task has one repo, and a plan can have tasks in several",
+      "rejected": "One task with a worktree and a PR in each of several repos, as this contract said before it was amended",
+      "reason": "The user's choice in the kitchen tree design: each cook gets a branch of its own. Accepted cost: nothing in the plan says that two tasks are one change in two repos"
+    },
+    {
+      "decision": "A task has an id of its own. Its worktree is still named after the branch",
+      "rejected": "An id made from the branch, as today",
+      "reason": "Tasks in several repos often have the same branch name, and ids name windows, so they must differ"
+    },
+    {
+      "decision": "The plan file gets the shape of the kitchen tree design in phase 1: version 3, a list of repos, and a repo on each task. Phase 1 accepts one repo only, and refuses groups, after and dropped until they work",
+      "rejected": "Adding each field when it is needed, or accepting fields that do nothing yet",
+      "reason": "Plans made after the first release keep working in later ones without migration"
+    },
+    {
+      "decision": "There is no GitLab phase. It was phase 3 of this contract, and was dropped when PR #30 was merged",
+      "rejected": "Building GitLab support a second time, through glab api",
+      "reason": "Since 0.7.0, Soyer reads merge requests with glab mr list. Each lookup runs in a repo, so a plan can have repos on GitHub and on GitLab"
+    },
+    {
+      "decision": "The plan stores no host type",
+      "rejected": "A host field for each repo, which the user gives if its name does not tell",
+      "reason": "The code works it out from the repo's remotes at each use, since PR #30"
+    },
+    {
+      "decision": "Start afresh, without migration",
+      "rejected": "Moving the current plan by hand",
+      "reason": "Soyer is before 1.0, so it has no compatibility code. The user chose to start afresh"
+    },
+    {
+      "decision": "finish works on one task and its one worktree, also before its PR is merged. Soyer proposes it, or runs it automatically, only once the PR is merged",
+      "rejected": "Refusing finish until the PR is merged",
+      "reason": "finish only tells what it found about the PR, and it is the only way to clean up an abandoned task. Found in review"
+    },
+    {
+      "decision": "/soyer:cook uses the Soyer of its own tmux session, or the cook's own plan. Without one, it uses the only live Soyer that has the repo in its plan, and refuses if there are several",
+      "rejected": "Finding Soyer by repo alone, as today",
+      "reason": "A repo can now have several Soyers; the fallback keeps the command usable from other sessions. Found in review"
+    },
+    {
+      "decision": "Waits, checks, hooks and the board look up the plan's folder by plan id at each use",
+      "rejected": "Passing the folder's path to them once",
+      "reason": "The folder can move while they run. Found in review"
+    },
+    {
+      "decision": "One lock in ~/.soyer/ covers checking for a branch clash and saving the plan",
+      "rejected": "Only the lock that each plan has",
+      "reason": "Two Soyers could otherwise both take the same branch. Found in review"
+    },
+    {
+      "decision": "Cooks and leads get the other repos' main checkouts through claude's --add-dir, with their worktrees inside, and are told to change nothing there",
+      "rejected": "Only telling them the paths",
+      "reason": "Every read outside their folder would otherwise need an approval"
+    }
+  ],
+  "execution": {
+    "strategy": "Sequential, one phase at a time, with a PR for each. Do not run both phases in one go with autopilot or the goal command: step 4 of the kitchen tree design, one pane per task, has a plan of its own and is merged between them. The rename of effort to task (step 2) is merged before phase 1",
+    "phases": [
+      {
+        "title": "Plans by session in ~/.soyer",
+        "risk": "high",
+        "blocking": true,
+        "specPath": "docs/ideation/soyer-home/spec-phase-1.md",
+        "notes": "Step 3 of the kitchen tree design; starts once the rename of effort to task is merged. First step: give the tests their own home folder and a session name that is not a number. Then the plan id and marks replace the repo path as Soyer's identity, the plan file gets version 3, state and settings move, renames, several Soyers per repo, clashes across plans, and how /soyer:cook finds its Soyer. High risk: it changes how every command and hook finds its plan. Release it together with the rename, and finish the live Soyer's cooks before installing that release."
+      },
+      {
+        "title": "Several repos in one plan",
+        "risk": "medium",
+        "blocking": false,
+        "prereqs": [
+          "Plans by session in ~/.soyer"
+        ],
+        "specPath": "docs/ideation/soyer-home/spec-phase-2.md",
+        "notes": "Step 5 of the kitchen tree design. Do not start right after phase 1: step 4, one pane per task, comes first and has a plan of its own. Git is read per repo, /soyer:cook chooses a repo, and cooks can read the plan's other repos."
+      }
+    ]
+  },
+  "approvedOn": "2027-01-01"
+}
