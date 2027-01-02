@@ -49,7 +49,7 @@ test("a cook opened after the orchestrator hears its place at its first prompt, 
   expect(text).toContain(`the Claude session in pane ${soyer.pane} (window Soyer)`);
   expect(text).toContain("You are a cook: Soyer > opened by hand.");
   expect(text).toContain("no longer applies");
-  expect(text).toEndWith("src/cli.ts status");
+  expect(text).toEndWith('src/cli.ts "from=$PWD" status');
   expect(text.length).toBeLessThan(1000);
   expect(fx.option(cook.pane, "@soyer_cook")).toBe(String(cook.pid));
   expect(await prompted(fx, cook.pane)).toBeNull();

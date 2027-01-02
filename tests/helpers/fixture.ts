@@ -18,12 +18,13 @@ import type { Contract, Effort, Leg } from "../../src/contract.ts";
 
 export const PLUGIN_ROOT = dirname(dirname(import.meta.dir));
 export const TEST_TIMEOUT = 30_000;
-/** How the shipped commands start the CLI. */
-export const CLI = [
+/** How the shipped commands start the CLI, from a folder. */
+export const cliFrom = (folder: string) => [
   "bun",
+  `--cwd=${PLUGIN_ROOT}`,
   `--config=${join(PLUGIN_ROOT, "bunfig.toml")}`,
-  `--tsconfig-override=${join(PLUGIN_ROOT, "tsconfig.json")}`,
   join(PLUGIN_ROOT, "src", "cli.ts"),
+  `from=${folder}`,
 ];
 
 // The suite may itself run inside tmux. Nothing here may ever reach that server.
@@ -536,9 +537,9 @@ export function createFixture(name = "demo"): Fixture {
       process.env.PATH = only;
     },
     exec,
-    cli: (args, options) => exec([...CLI, ...args], options),
+    cli: (args, options) => exec([...cliFrom(options?.cwd ?? repo), ...args], options),
     background(args, options = {}) {
-      const [command, ...rest] = [...CLI, ...args];
+      const [command, ...rest] = [...cliFrom(options.cwd ?? repo), ...args];
       const child = spawn(command!, rest, {
         cwd: options.cwd ?? repo,
         env: { ...process.env, ...(options.pane && { TMUX_PANE: options.pane }) },
@@ -652,7 +653,7 @@ export function createFixture(name = "demo"): Fixture {
     inside(target, args, input = "") {
       const file = join(stub, `fired-${++fired}`);
       writeFileSync(`${file}.in`, input);
-      const command = [...CLI, ...args].map(shellQuote).join(" ");
+      const command = [...cliFrom(repo), ...args].map(shellQuote).join(" ");
       const streams = `> ${shellQuote(`${file}.out`)} 2> ${shellQuote(`${file}.err`)}`;
       return collect(target, args.join(" "), file, [
         `${command} < ${shellQuote(`${file}.in`)} ${streams} || code=$?`,

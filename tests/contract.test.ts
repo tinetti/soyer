@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { apply, load, locate, save, update, validate, type Contract } from "../src/contract.ts";
-import { CLI, closeAll, createFixture, effort, leg, TEST_TIMEOUT } from "./helpers/fixture.ts";
+import { cliFrom, closeAll, createFixture, effort, leg, TEST_TIMEOUT } from "./helpers/fixture.ts";
 
 setDefaultTimeout(TEST_TIMEOUT);
 afterEach(closeAll);
@@ -251,8 +251,11 @@ describe("apply", () => {
       names.map((decision) => {
         const change = JSON.stringify({ decisions: [{ decision, why: "x" }] });
         const env = { ...process.env };
-        return Bun.spawn([...CLI, "apply"], { cwd: fx.repo, env, stdin: Buffer.from(change) })
-          .exited;
+        return Bun.spawn([...cliFrom(fx.repo), "apply"], {
+          cwd: fx.repo,
+          env,
+          stdin: Buffer.from(change),
+        }).exited;
       }),
     );
     expect(codes).toEqual(names.map(() => 0));
