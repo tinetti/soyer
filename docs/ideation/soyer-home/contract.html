@@ -2156,7 +2156,7 @@ body {
             </button>
           </div>
         </div>
-        <p class="masthead-lede"><strong>3 build phases</strong> across 3 dependency waves, delivering 10 committed scope items. Completion is decided by <strong>9 of 9</strong> criteria a machine can check.</p>
+        <p class="masthead-lede"><strong>2 build phases</strong> across 2 dependency waves, delivering 11 committed scope items. Completion is decided by <strong>9 of 9</strong> criteria a machine can check.</p>
         <div class="flightstrip">
           <div class="fs-cell">
             <span class="kicker">gates</span>
@@ -2166,8 +2166,8 @@ body {
           </div>
           <div class="fs-cell">
             <span class="kicker">phases</span>
-            <span class="fs-figure"><span class="num">03</span></span>
-            <span class="fs-note">3 dependency waves · 3 expected to commit</span>
+            <span class="fs-figure"><span class="num">02</span></span>
+            <span class="fs-note">2 dependency waves · 2 expected to commit</span>
           </div>
           <div class="fs-cell">
             <span class="kicker">checkable</span>
@@ -2177,14 +2177,14 @@ body {
           </div>
           <div class="fs-cell">
             <span class="kicker">scope</span>
-            <span class="fs-figure"><span class="num">10</span></span>
-            <span class="fs-note">7 MVP · 3 full · 0 stretch · 6 refused</span>
+            <span class="fs-figure"><span class="num">11</span></span>
+            <span class="fs-note">8 MVP · 3 full · 0 stretch · 8 refused</span>
           </div>
           <div class="fs-cell">
             <span class="kicker">risk</span>
-            <span class="fs-figure"><span class="num">2</span><span class="fs-of">high</span></span>
-            <span class="fs-note">of 3 phases · 2 high · 1 medium</span>
-            <div class="riskbar" aria-hidden="true"><i class="r-high" style="width:66.7%"></i><i class="r-medium" style="width:33.3%"></i></div>
+            <span class="fs-figure"><span class="num">1</span><span class="fs-of">high</span></span>
+            <span class="fs-note">of 2 phases · 1 high · 1 medium</span>
+            <div class="riskbar" aria-hidden="true"><i class="r-high" style="width:50.0%"></i><i class="r-medium" style="width:50.0%"></i></div>
           </div>
         </div>
       </div>
@@ -2209,22 +2209,22 @@ body {
         <div class="gate">
           <span class="gate-mark is-go" aria-hidden="true">✓</span>
           <span class="gate-name">Goal Definition <span class="sr-only">— ready</span></span>
-          <span class="gate-ev">Each goal names an observable change: two Soyers live on one repo, one effort with a PR in each of several repos, MR states read from GitLab, and no .soyer folder created in a repo.</span>
+          <span class="gate-ev">Each goal names an observable change: two Soyers live on one repo, no .soyer folder created in a repo, a plan that follows a renamed session, and one plan with tasks in several repos.</span>
         </div>
         <div class="gate">
           <span class="gate-mark is-go" aria-hidden="true">✓</span>
           <span class="gate-name">Success Criteria <span class="sr-only">— ready</span></span>
-          <span class="gate-ev">Every goal has at least one test file that runs against real tmux and git; the user chose a stand-in glab as sufficient proof for GitLab.</span>
+          <span class="gate-ev">Every goal has at least one test file that runs against real tmux and git.</span>
         </div>
         <div class="gate">
           <span class="gate-mark is-go" aria-hidden="true">✓</span>
           <span class="gate-name">Scope Boundaries <span class="sr-only">— ready</span></span>
-          <span class="gate-ev">The user chose three PRs in a set order and confirmed four exclusions: a board across Soyers, two Soyers in one tmux session, order between efforts, and cleaning up old plans.</span>
+          <span class="gate-ev">The approved kitchen tree design names these two phases as steps 3 and 5 of its order of work, and gives the later steps plans of their own. The user also confirmed three exclusions: a board across Soyers, two Soyers in one tmux session, and cleaning up old plans.</span>
         </div>
         <div class="gate">
           <span class="gate-mark is-go" aria-hidden="true">✓</span>
           <span class="gate-name">Consistency <span class="sr-only">— ready</span></span>
-          <span class="gate-ev">The reversals of earlier contracts are recorded as decisions, and a test on tmux 3.6b showed that a mark on the session survives a rename, so a plan keyed by session name can follow one.</span>
+          <span class="gate-ev">Amended on 2027-01-02 to match the kitchen tree design, the rename of effort to task and the code of 0.7.0. Reversals of earlier contracts are recorded as decisions, and a test on tmux 3.6b showed that a mark on the session survives a rename.</span>
         </div>
       </div>
 
@@ -2233,7 +2233,7 @@ body {
           <span class="stamp is-caution">watch</span>
           <span class="advice-mode">Stay at the desk</span>
           <span class="advice-gloss">Something here needs a human at the failure gate. Run it, but do not leave the session — a green result would not mean what you want it to mean.</span>
-          <span class="meta">RUNMODE soyer-home: watch  phases=3 cmd=9 judgment=0 risk=high</span>
+          <span class="meta">RUNMODE soyer-home: watch  phases=2 cmd=9 judgment=0 risk=high</span>
         </div>
         <ul class="advice-reasons">
           <li><span class="r-mark m-no" aria-hidden="true">✗</span><span><span class="sr-only">Against: </span>phase &quot;Plans by session in ~/.soyer&quot; is risk=high — be present for the failure gate</span></li>
@@ -2264,20 +2264,19 @@ body {
       <div class="split">
         <div class="prose">
           <p>Soyer keeps its state in .soyer/ in a repo's main checkout, and that checkout's path is also Soyer's identity and the folder where git and gh run. So a repo can have only one Soyer, and a Soyer only one repo.</p>
-          <p>For the user, work tickets that need changes in several repos can't be held in one plan, and some work repos are on GitLab, which Soyer can't read at all. In a single repo, unrelated lines of work share one plan, note and context. Starting a second Soyer on a repo ends the first one, even from another tmux session.</p>
+          <p>For the user, work tickets that need changes in several repos can't be held in one plan. In a single repo, unrelated lines of work share one plan, note and context. Starting a second Soyer on a repo ends the first one, even from another tmux session.</p>
         </div>
         <div>
           <div class="tier-hd">
             <h3>Goals</h3>
             <span class="hrule"></span>
-            <span class="sec-count">×5</span>
+            <span class="sec-count">×4</span>
           </div>
           <ol class="goals">
             <li>Two Soyers can work on the same repo at the same time, each in its own tmux session with its own plan, and starting one never ends the other.</li>
             <li>All of Soyer's state is under ~/.soyer/, and Soyer never creates a .soyer folder in a repo.</li>
             <li>After a tmux session is renamed, its plan and running cooks carry on, and the plan's folder takes the new name at the next Soyer command or hook.</li>
-            <li>One effort can span several repos, with one branch name and a worktree and PR in each, and counts as finished only when every one of those PRs is merged.</li>
-            <li>Efforts in GitLab repos are tracked from start to finish as they are in GitHub repos, and one effort can use both.</li>
+            <li>One plan can span several repos: each of its tasks is one branch in one repo, with its own worktree and PR, and is started, shown and finished on its own.</li>
           </ol>
         </div>
       </div>
@@ -2291,14 +2290,14 @@ body {
           <h2 id="scope-h">What is in, and what was refused</h2>
           <p class="sec-sub">MVP nests inside Full nests inside Stretch — each ring contains the one before it. Select a ring to isolate its items.</p>
         </div>
-        <span class="sec-count">10 committed · 6 refused</span>
+        <span class="sec-count">11 committed · 8 refused</span>
       </div>
       <div class="scope">
         <div>
           <div class="nest">
             <button type="button" class="nest-ring nest-stretch" data-tier="stretch" aria-pressed="false"><span class="nest-label">Stretch ×0</span></button>
             <button type="button" class="nest-ring nest-full" data-tier="full" aria-pressed="false"><span class="nest-label">Full ×3</span></button>
-            <button type="button" class="nest-ring nest-mvp" data-tier="mvp" aria-pressed="false"><span class="nest-label">MVP ×7</span></button>
+            <button type="button" class="nest-ring nest-mvp" data-tier="mvp" aria-pressed="false"><span class="nest-label">MVP ×8</span></button>
           </div>
           <p class="nest-caption">Cutting to the inner ring is always a legal move. Adding a ring is not — that is a new revision that supersedes this one.</p>
         </div>
@@ -2307,16 +2306,17 @@ body {
             <div class="tier-hd">
               <h3>MVP — must ship</h3>
               <span class="hrule"></span>
-              <span class="sec-count">×7</span>
+              <span class="sec-count">×8</span>
             </div>
             <ul class="items">
               <li><strong>Plans in ~/.soyer/, one folder per tmux session, found by a mark on the session and then by its name</strong> <span class="why">— The user asked for it, and both other goals depend on it</span></li>
               <li><strong>Settings move to ~/.soyer/settings.json</strong> <span class="why">— The user asked for all state in ~/.soyer/</span></li>
               <li><strong>Several Soyers per repo, one per tmux session</strong> <span class="why">— First half of the request; only the one-per-project rule goes</span></li>
               <li><strong>The plan's folder follows a session rename at the next use</strong> <span class="why">— Without it, keying by session name loses plans</span></li>
-              <li><strong>Refuse a branch that an unfinished effort of another plan uses in the same repo</strong> <span class="why">— Two Soyers would otherwise share one worktree</span></li>
-              <li><strong>Warn when efforts of two plans list the same file in one repo</strong> <span class="why">— The user chose it, to learn of clashes before the merge</span></li>
-              <li><strong>The plan file already has its final multi-repo shape, limited to one repo</strong> <span class="why">— Plans made after the first release keep working in the later two</span></li>
+              <li><strong>Refuse a branch that an unfinished task of another plan uses in the same repo</strong> <span class="why">— Two Soyers would otherwise share one worktree</span></li>
+              <li><strong>Warn when tasks of two plans list the same file in one repo</strong> <span class="why">— The user chose it, to learn of clashes before the merge</span></li>
+              <li><strong>The plan file gets the shape of the kitchen tree design, limited to one repo and without groups, after or dropped tasks</strong> <span class="why">— Plans made after the first release keep working in later ones</span></li>
+              <li><strong>A task gets an id of its own, and its worktree is named after the branch</strong> <span class="why">— A ticket often uses one branch name in several repos</span></li>
             </ul>
           </div>
           <div class="tier-group" data-tier="full">
@@ -2326,9 +2326,9 @@ body {
               <span class="sec-count">×3</span>
             </div>
             <ul class="items">
-              <li><strong>Efforts over several repos, where each leg names one repo</strong> <span class="why">— Second half of the request: work tickets span repos</span></li>
+              <li><strong>Several repos in one plan, one per task</strong> <span class="why">— Second half of the request: work tickets span repos</span></li>
               <li><strong>/soyer:cook works in the repo where it is typed, and adds that repo to the plan if needed</strong> <span class="why">— With several repos in a plan, the command has to choose one</span></li>
-              <li><strong>GitLab merge requests through glab, chosen per repo</strong> <span class="why">— The user's work repos are a mix of GitHub and GitLab</span></li>
+              <li><strong>Each cook can read the other repos of its plan</strong> <span class="why">— Work in one repo of a ticket often depends on the others</span></li>
             </ul>
           </div>
 
@@ -2339,12 +2339,14 @@ body {
         <div class="bound bound-out">
           <h3>Out of scope — refused on purpose</h3>
           <ul>
+            <li><span class="struck">One pane per task</span> — Step 4 of the kitchen tree design, with a plan of its own. It is merged between phase 1 and phase 2</li>
+            <li><span class="struck">Order between tasks (after), groups and chefs</span> — Step 6 of the kitchen tree design, with a plan of its own. Phase 1 refuses these fields until then</li>
+            <li><span class="struck">Dropped tasks</span> — Part of the kitchen tree design, which names no step for them. Phase 1 refuses the field until they work</li>
+            <li><span class="struck">GitLab</span> — PR #30 already added it, in 0.7.0. See the decisions</li>
             <li><span class="struck">A board across all Soyers</span> — The user left it out; each board shows its own session's Soyer</li>
             <li><span class="struck">Two Soyers in one tmux session</span> — The user left it out; the session name is the key</li>
-            <li><span class="struck">Order between efforts</span> — The user left it out; legs inside an effort stay in order</li>
             <li><span class="struck">Listing or deleting old plans</span> — The user left it out; delete the folder by hand</li>
             <li><span class="struck">Migrating .soyer/ or ~/.config/soyer/settings.json</span> — The user chose to start afresh, and wants no compatibility code before 1.x</li>
-            <li><span class="struck">Hosts other than GitHub and GitLab</span> — None of the user's repos need one</li>
           </ul>
         </div>
         <div class="bound">
@@ -2362,16 +2364,15 @@ body {
       <div class="sec-head">
         <div>
           <h2 id="plan-h">What gets built, in what order</h2>
-          <p class="sec-sub">Sequential. Columns are dependency waves — nothing in a column waits on anything else in it, but two phases naming the same file are still serialised, so a column is an upper bound on concurrency rather than a promise of it.</p>
+          <p class="sec-sub">Sequential, one phase at a time, with a PR for each. Do not run both phases in one go with autopilot or the goal command: step 4 of the kitchen tree design, one pane per task, has a plan of its own and is merged between them. The rename of effort to task (step 2) is merged before phase 1. Columns are dependency waves — nothing in a column waits on anything else in it, but two phases naming the same file are still serialised, so a column is an upper bound on concurrency rather than a promise of it.</p>
         </div>
-        <span class="sec-count">3 phases</span>
+        <span class="sec-count">2 phases</span>
       </div>
-      <div class="graph" id="graph" data-edges="[[0,1],[1,2]]">
-        <div class="graph-grid" aria-label="Phase dependency graph: 01 Plans by session in ~/.soyer (wave 1); 02 Efforts over several repos (wave 2); 03 GitLab (wave 3)" style="grid-template-columns: repeat(3, max-content)">
+      <div class="graph" id="graph" data-edges="[[0,1]]">
+        <div class="graph-grid" aria-label="Phase dependency graph: 01 Plans by session in ~/.soyer (wave 1); 02 Several repos in one plan (wave 2)" style="grid-template-columns: repeat(2, max-content)">
           <svg class="graph-edges" aria-hidden="true"></svg>
           <div class="wave-label" style="grid-column:1">wave 1</div>
           <div class="wave-label" style="grid-column:2">wave 2</div>
-          <div class="wave-label" style="grid-column:3">wave 3</div>
           <button type="button" class="pnode" data-phase="0" data-risk="high" aria-pressed="false"
             style="grid-column:1; grid-row:2">
             <span class="pnode-top">
@@ -2383,23 +2384,12 @@ body {
               <span class="chip chip-danger">high risk</span>
             </span>
           </button>
-          <button type="button" class="pnode" data-phase="1" data-risk="high" aria-pressed="false"
+          <button type="button" class="pnode" data-phase="1" data-risk="medium" aria-pressed="false"
             style="grid-column:2; grid-row:2">
             <span class="pnode-top">
               <span class="pnode-n">02</span>
             </span>
-            <span class="pnode-title">Efforts over several repos</span>
-            <span class="pnode-foot">
-              <span class="chip">blocking</span>
-              <span class="chip chip-danger">high risk</span>
-            </span>
-          </button>
-          <button type="button" class="pnode" data-phase="2" data-risk="medium" aria-pressed="false"
-            style="grid-column:3; grid-row:2">
-            <span class="pnode-top">
-              <span class="pnode-n">03</span>
-            </span>
-            <span class="pnode-title">GitLab</span>
+            <span class="pnode-title">Several repos in one plan</span>
             <span class="pnode-foot">
               <span class="chip chip-caution">medium risk</span>
             </span>
@@ -2423,43 +2413,25 @@ body {
             </div>
           </div>
           <div class="lrow-body">
-            First step: give the tests their own home folder and a session name that is not a number. Then the plan id and marks replace the repo path as Soyer's identity, state and settings move, renames, several Soyers per repo, clashes across plans, and how /soyer:cook finds its Soyer. High risk: it changes how every command and hook finds its plan. Finish the live Soyer's cooks before installing the release that contains it.
-            <div style="margin-top: var(--s2)">If this fails, 2 downstream phases are skipped, not attempted: Efforts over several repos, GitLab.</div>
+            Step 3 of the kitchen tree design; starts once the rename of effort to task is merged. First step: give the tests their own home folder and a session name that is not a number. Then the plan id and marks replace the repo path as Soyer's identity, the plan file gets version 3, state and settings move, renames, several Soyers per repo, clashes across plans, and how /soyer:cook finds its Soyer. High risk: it changes how every command and hook finds its plan. Release it together with the rename, and finish the live Soyer's cooks before installing that release.
+            <div style="margin-top: var(--s2)">If this fails, 1 downstream phase is skipped, not attempted: Several repos in one plan.</div>
             <span class="spec">docs/ideation/soyer-home/spec-phase-1.md</span>
           </div>
         </div>
         <div class="lrow" id="phase-1" data-phase="1">
           <div class="lrow-n">02</div>
           <div class="lrow-head">
-            <h3>Efforts over several repos</h3>
+            <h3>Several repos in one plan</h3>
             <div class="lrow-tags">
               <span class="chip">phase</span>
-              <span class="chip chip-caution">blocking</span>
-              <span class="chip chip-danger">high risk</span>
+              <span class="chip chip-caution">medium risk</span>
               <span class="chip">wave 2</span>
             </div>
           </div>
           <div class="lrow-body">
-            Git, worktrees, PRs, checks and finish run per repo of an effort. /soyer:cook chooses a repo. Cooks and leads get access to the effort's other worktrees.
+            Step 5 of the kitchen tree design. Do not start right after phase 1: step 4, one pane per task, comes first and has a plan of its own. Git is read per repo, /soyer:cook chooses a repo, and cooks can read the plan's other repos.
             <div style="margin-top: var(--s2)">Waits for <strong>Plans by session in ~/.soyer</strong>.</div>
-            <div style="margin-top: var(--s2)">If this fails, 1 downstream phase is skipped, not attempted: GitLab.</div>
             <span class="spec">docs/ideation/soyer-home/spec-phase-2.md</span>
-          </div>
-        </div>
-        <div class="lrow" id="phase-2" data-phase="2">
-          <div class="lrow-n">03</div>
-          <div class="lrow-head">
-            <h3>GitLab</h3>
-            <div class="lrow-tags">
-              <span class="chip">phase</span>
-              <span class="chip chip-caution">medium risk</span>
-              <span class="chip">wave 3</span>
-            </div>
-          </div>
-          <div class="lrow-body">
-            Merge requests through glab api, glab's form of the default leg check, a warning when glab is missing and a plan has a GitLab repo, and a stand-in glab in the tests.
-            <div style="margin-top: var(--s2)">Waits for <strong>Efforts over several repos</strong>.</div>
-            <span class="spec">docs/ideation/soyer-home/spec-phase-3.md</span>
           </div>
         </div>
       </div>
@@ -2528,15 +2500,15 @@ body {
         <div class="rules">
           <div class="rule">
             <h3>Waves, not a queue</h3>
-            <p>Phases are grouped into 3 waves from their declared prerequisites. A wave dispatches together; the next one waits for all of it. No phase here declares <code>files</code>, but autopilot derives them from each spec&rsquo;s File Changes tables before dispatch, so colliding phases can still be serialised. A phase whose spec has no readable File Changes section is treated as parallel-safe, and the engine logs a warning saying so.</p>
+            <p>Phases are grouped into 2 waves from their declared prerequisites. A wave dispatches together; the next one waits for all of it. No phase here declares <code>files</code>, but autopilot derives them from each spec&rsquo;s File Changes tables before dispatch, so colliding phases can still be serialised. A phase whose spec has no readable File Changes section is treated as parallel-safe, and the engine logs a warning saying so.</p>
           </div>
           <div class="rule">
             <h3>Failure strands, it does not retry</h3>
-            <p>A failed phase is not retried, and everything downstream of it is marked <code>SKIPPED</code> rather than attempted. Here that means <strong>Plans by session in ~/.soyer</strong> failing costs 2 more phases, and <strong>Efforts over several repos</strong> failing costs 1 more phase.</p>
+            <p>A failed phase is not retried, and everything downstream of it is marked <code>SKIPPED</code> rather than attempted. Here that means <strong>Plans by session in ~/.soyer</strong> failing costs 1 more phase.</p>
           </div>
           <div class="rule">
             <h3>Resume is a git question</h3>
-            <p>Re-running skips any phase whose spec path already appears in a commit body — which is why the commit stage writes it there. 3 build phases are expected to leave one.</p>
+            <p>Re-running skips any phase whose spec path already appears in a commit body — which is why the commit stage writes it there. 2 build phases are expected to leave one.</p>
           </div>
           <div class="rule">
             <h3>Non-strict: it degrades loudly</h3>
@@ -2561,7 +2533,7 @@ body {
           <span class="kicker">completion predicate</span>
           <div class="score-figure"><span class="num">9</span><span class="of">/9</span></div>
           <p class="score-label">Every criterion is machine-checkable. A green run means what it says.</p>
-          <div class="verify-line"><span class="vk">VERIFY</span> soyer-home: commits=<span class="vg">3/3</span> pass=<span class="vg">9</span> fail=<span class="vg">0</span> judgment=0</div>
+          <div class="verify-line"><span class="vk">VERIFY</span> soyer-home: commits=<span class="vg">2/2</span> pass=<span class="vg">9</span> fail=<span class="vg">0</span> judgment=0</div>
           <p class="verify-cap">The line this contract is finished on, as <code>verify.mjs</code> will print it. Anything else is not done.</p>
           <div class="cmd">
             <span class="cmd-text" id="cmd-verify">node ${CLAUDE_PLUGIN_ROOT}/scripts/verify.mjs docs/ideation/soyer-home/contract-data.json</span>
@@ -2574,15 +2546,15 @@ body {
         <ul class="crits">
           <li class="crit">
             <span class="crit-n">01</span>
-            <span class="crit-text">Two Soyers in two tmux sessions on one repo are both alive after the second starts, each with its own plan, status, wait and board count; finishing an effort or replacing Soyer in one session changes nothing in the other<code class="crit-check">bun test tests/two-soyers.test.ts</code></span>
+            <span class="crit-text">Two Soyers in two tmux sessions on one repo are both alive after the second starts, each with its own plan, status, wait and board count; finishing a task or replacing Soyer in one session changes nothing in the other<code class="crit-check">bun test tests/two-soyers.test.ts</code></span>
           </li>
           <li class="crit">
             <span class="crit-n">02</span>
-            <span class="crit-text">An unfinished effort's branch is refused to another plan in the same repo, also when both plans are saved at once, and the refusal names the other plan's folder; a finished effort blocks nothing; efforts of two plans that list the same file in one repo give a warning<code class="crit-check">bun test tests/across-plans.test.ts</code></span>
+            <span class="crit-text">An unfinished task's branch is refused to another plan in the same repo, also when both plans are saved at once, and the refusal names the other plan's folder; a finished task blocks nothing; tasks of two plans that list the same file in one repo give a warning<code class="crit-check">bun test tests/across-plans.test.ts</code></span>
           </li>
           <li class="crit">
             <span class="crit-n">03</span>
-            <span class="crit-text">Everything Soyer writes, including settings, /soyer:cook tasks, handoffs and the board's saved progress, lands under ~/.soyer/, and the repo has no .soyer folder afterwards; the tests use their own home folder and leave the real ~/.soyer/ untouched<code class="crit-check">bun test tests/home.test.ts</code></span>
+            <span class="crit-text">Everything Soyer writes, including settings, /soyer:cook orders, handoffs and the board's saved progress, lands under ~/.soyer/, and the repo has no .soyer folder afterwards; the tests use their own home folder and leave the real ~/.soyer/ untouched<code class="crit-check">bun test tests/home.test.ts</code></span>
           </li>
           <li class="crit">
             <span class="crit-n">04</span>
@@ -2594,15 +2566,15 @@ body {
           </li>
           <li class="crit">
             <span class="crit-n">06</span>
-            <span class="crit-text">An effort over two repos gets a worktree in each, runs each leg and its check in that leg's repo, and is finished only once both PRs are merged; until then Soyer does not propose or automatically run finish, and an explicit finish removes every worktree or none<code class="crit-check">bun test tests/multi-repo.test.ts</code></span>
+            <span class="crit-text">The plan file has the shape of the kitchen tree design, version 3; a task's id is its own and need not match its branch; groups, after and dropped are refused until they work<code class="crit-check">bun test tests/contract.test.ts</code></span>
           </li>
           <li class="crit">
             <span class="crit-n">07</span>
-            <span class="crit-text">/soyer:cook starts its work in the repo where it is typed, and adds that repo to the plan if it is missing; typed in a session without a Soyer, it uses the only live Soyer that has the repo, and refuses with their names if there are several<code class="crit-check">bun test tests/cook-repo.test.ts</code></span>
+            <span class="crit-text">A plan with the same branch name in two repos starts, shows and finishes both tasks on their own; each cook can read the other repo without an approval, and is told to change nothing there; if one repo's folder is gone, the other's task still works<code class="crit-check">bun test tests/multi-repo.test.ts</code></span>
           </li>
           <li class="crit">
             <span class="crit-n">08</span>
-            <span class="crit-text">In a GitLab repo, opened, merged, closed, missing and unreachable merge requests each give the same status as their GitHub counterpart; a /soyer:cook leg passes its check once its merge request is open or merged; an effort over one GitHub and one GitLab repo finishes when both are merged; an unknown host is refused until its type is given<code class="crit-check">bun test tests/gitlab.test.ts</code></span>
+            <span class="crit-text">/soyer:cook starts its work in the repo where it is typed, and adds that repo to the plan if it is missing; typed in a session without a Soyer, it uses the only live Soyer that has the repo, and refuses with their names if there are several<code class="crit-check">bun test tests/cook-repo.test.ts</code></span>
           </li>
           <li class="crit">
             <span class="crit-n">09</span>
@@ -2623,7 +2595,7 @@ body {
           <h2 id="decisions-h">What was considered and turned down</h2>
           <p class="sec-sub">A rejected alternative is evidence, not an oversight. Before proposing one of these, read why it lost.</p>
         </div>
-        <span class="sec-count">×18</span>
+        <span class="sec-count">×17</span>
       </div>
       <ul class="decisions">
         <li class="decision">
@@ -2651,36 +2623,32 @@ body {
           <p><span class="rejected">Instead of</span> The soyer-cooks rule of one per project. That rule protected a plan from two writers; the plan no longer belongs to the project</p>
         </li>
         <li class="decision">
-          <h3>One effort spans several repos, with one branch name</h3>
-          <p><span class="rejected">Instead of</span> One effort per repo, with or without an enforced order. The user's choice: it matches a work ticket</p>
+          <h3>A task has one repo, and a plan can have tasks in several</h3>
+          <p><span class="rejected">Instead of</span> One task with a worktree and a PR in each of several repos, as this contract said before it was amended. The user's choice in the kitchen tree design: each cook gets a branch of its own. Accepted cost: nothing in the plan says that two tasks are one change in two repos</p>
         </li>
         <li class="decision">
-          <h3>Each leg names exactly one repo, and its cook is told where the effort's other worktrees are</h3>
-          <p><span class="rejected">Instead of</span> Legs that cover several repos. Cook, check and worktree stay one to one, as they are now</p>
+          <h3>A task has an id of its own. Its worktree is still named after the branch</h3>
+          <p><span class="rejected">Instead of</span> An id made from the branch, as today. Tasks in several repos often have the same branch name, and ids name windows, so they must differ</p>
         </li>
         <li class="decision">
-          <h3>The plan file gets its final shape in phase 1: a list of repos with their host type, a repo on each leg, files by repo. Phase 1 accepts one repo only</h3>
-          <p><span class="rejected">Instead of</span> Adding the repo fields in phase 2. Plans made after the first release keep working in the second without migration</p>
+          <h3>The plan file gets the shape of the kitchen tree design in phase 1: version 3, a list of repos, and a repo on each task. Phase 1 accepts one repo only, and refuses groups, after and dropped until they work</h3>
+          <p><span class="rejected">Instead of</span> Adding each field when it is needed, or accepting fields that do nothing yet. Plans made after the first release keep working in later ones without migration</p>
         </li>
         <li class="decision">
-          <h3>Read GitLab through glab api and its documented REST fields</h3>
-          <p><span class="rejected">Instead of</span> glab mr list --output json. Its docs don't say which JSON fields it prints, and no real GitLab is used to check the stand-in</p>
+          <h3>There is no GitLab phase. It was phase 3 of this contract, and was dropped when PR #30 was merged</h3>
+          <p><span class="rejected">Instead of</span> Building GitLab support a second time, through glab api. Since 0.7.0, Soyer reads merge requests with glab mr list. Each lookup runs in a repo, so a plan can have repos on GitHub and on GitLab</p>
         </li>
         <li class="decision">
-          <h3>A repo's host type is stored in the plan. It is worked out from origin if the host's name contains github or gitlab, and has to be given for any other</h3>
-          <p><span class="rejected">Instead of</span> Asking gh and glab which hosts they are logged in to. The result doesn't depend on logins, and the exit codes for unknown hosts are not documented</p>
-        </li>
-        <li class="decision">
-          <h3>GitLab is proven with a stand-in glab only</h3>
-          <p><span class="rejected">Instead of</span> A trial at work before release, or a scratch project on gitlab.com. The user's choice; a difference from the real glab would show up at work</p>
+          <h3>The plan stores no host type</h3>
+          <p><span class="rejected">Instead of</span> A host field for each repo, which the user gives if its name does not tell. The code works it out from the repo's remotes at each use, since PR #30</p>
         </li>
         <li class="decision">
           <h3>Start afresh, without migration</h3>
-          <p><span class="rejected">Instead of</span> Moving the current plan by hand. All three efforts in it are merged</p>
+          <p><span class="rejected">Instead of</span> Moving the current plan by hand. Soyer is before 1.0, so it has no compatibility code. The user chose to start afresh</p>
         </li>
         <li class="decision">
-          <h3>An explicit finish still works before the PRs are merged, and removes every worktree of the effort or none. Soyer proposes finish, or runs it automatically, only once all PRs are merged</h3>
-          <p><span class="rejected">Instead of</span> Refusing finish until every PR is merged (the draft's wording). finish does not look at PRs today, and it is the only way to clean up an abandoned effort. Found in review</p>
+          <h3>finish works on one task and its one worktree, also before its PR is merged. Soyer proposes it, or runs it automatically, only once the PR is merged</h3>
+          <p><span class="rejected">Instead of</span> Refusing finish until the PR is merged. finish only tells what it found about the PR, and it is the only way to clean up an abandoned task. Found in review</p>
         </li>
         <li class="decision">
           <h3>/soyer:cook uses the Soyer of its own tmux session, or the cook's own plan. Without one, it uses the only live Soyer that has the repo in its plan, and refuses if there are several</h3>
@@ -2695,8 +2663,8 @@ body {
           <p><span class="rejected">Instead of</span> Only the lock that each plan has. Two Soyers could otherwise both take the same branch. Found in review</p>
         </li>
         <li class="decision">
-          <h3>Cooks get the effort's other worktrees through claude's --add-dir, and a lead starts in the worktree of the first leg's repo</h3>
-          <p><span class="rejected">Instead of</span> Only telling them the paths. Every read outside their folder would otherwise need an approval. Found in review</p>
+          <h3>Cooks and leads get the other repos' main checkouts through claude's --add-dir, with their worktrees inside, and are told to change nothing there</h3>
+          <p><span class="rejected">Instead of</span> Only telling them the paths. Every read outside their folder would otherwise need an approval</p>
         </li>
       </ul>
       </div>
@@ -2735,14 +2703,14 @@ body {
 3. Then run the ideation plugin's `scripts/verify.mjs` against `docs/ideation/soyer-home/contract-data.json` and leave its VERIFY line in the conversation. Resolve the plugin's install directory first — `${CLAUDE_PLUGIN_ROOT}/scripts/verify.mjs` is a placeholder, not a shell variable, and bash will not expand it. That line is the only evidence this goal is judged on.
 4. If anything failed, fix the spec or the implementation and go back to step 1. Autopilot skips phases that already have commits.
 
-Done when the most recent VERIFY line reads fail=0 and commits=3/3 — or when two consecutive VERIFY lines are identical and still failing, in which case name the failing checks and stop, because a contract whose checks have rotted must not trap the run.</span>
+Done when the most recent VERIFY line reads fail=0 and commits=2/2 — or when two consecutive VERIFY lines are identical and still failing, in which case name the failing checks and stop, because a contract whose checks have rotted must not trap the run.</span>
             <button type="button" class="copy" data-copy="cmd-goal">copy</button>
           </div>
         </div>
       </details>
 
       <details class="fold">
-        <summary>One phase at a time (3)</summary>
+        <summary>One phase at a time (2)</summary>
         <div class="fold-body">
           <p>No orchestration, no failure gating, no resume — you are the scheduler. Start with <strong>Plans by session in ~/.soyer</strong>.</p>
           <div class="phase-cmds">
@@ -2756,18 +2724,10 @@ Done when the most recent VERIFY line reads fail=0 and commits=3/3 — or when t
             </div>
             <div class="phase-cmd">
               <span class="n">02</span>
-              <span class="t">Efforts over several repos</span>
+              <span class="t">Several repos in one plan</span>
               <div class="cmd">
             <span class="cmd-text" id="cmd-2">/ideation:execute-spec docs/ideation/soyer-home/spec-phase-2.md</span>
             <button type="button" class="copy" data-copy="cmd-2">copy</button>
-          </div>
-            </div>
-            <div class="phase-cmd">
-              <span class="n">03</span>
-              <span class="t">GitLab</span>
-              <div class="cmd">
-            <span class="cmd-text" id="cmd-3">/ideation:execute-spec docs/ideation/soyer-home/spec-phase-3.md</span>
-            <button type="button" class="copy" data-copy="cmd-3">copy</button>
           </div>
             </div>
           </div>
@@ -2782,7 +2742,7 @@ Done when the most recent VERIFY line reads fail=0 and commits=3/3 — or when t
           <div>
             <span class="kicker">the commitment</span>
             <h2 id="close-h">This plan is what was agreed.</h2>
-            <p>3 phases · Sequential. Scope changes mean a new revision that supersedes this document — not silent drift.</p>
+            <p>2 phases · Sequential, one phase at a time, with a PR for each. Do not run both phases in one go with autopilot or the goal command: step 4 of the kitchen tree design, one pane per task, has a plan of its own and is merged between them. The rename of effort to task (step 2) is merged before phase 1. Scope changes mean a new revision that supersedes this document — not silent drift.</p>
           </div>
           <div class="close-meta">
             <span class="stamp is-go">approved</span>

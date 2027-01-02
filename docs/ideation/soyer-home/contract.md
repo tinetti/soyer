@@ -10,26 +10,25 @@
 
 Soyer keeps its state in .soyer/ in a repo's main checkout, and that checkout's path is also Soyer's identity and the folder where git and gh run. So a repo can have only one Soyer, and a Soyer only one repo.
 
-For the user, work tickets that need changes in several repos can't be held in one plan, and some work repos are on GitLab, which Soyer can't read at all. In a single repo, unrelated lines of work share one plan, note and context. Starting a second Soyer on a repo ends the first one, even from another tmux session.
+For the user, work tickets that need changes in several repos can't be held in one plan. In a single repo, unrelated lines of work share one plan, note and context. Starting a second Soyer on a repo ends the first one, even from another tmux session.
 
 ## Goals
 
 1. Two Soyers can work on the same repo at the same time, each in its own tmux session with its own plan, and starting one never ends the other.
 2. All of Soyer's state is under ~/.soyer/, and Soyer never creates a .soyer folder in a repo.
 3. After a tmux session is renamed, its plan and running cooks carry on, and the plan's folder takes the new name at the next Soyer command or hook.
-4. One effort can span several repos, with one branch name and a worktree and PR in each, and counts as finished only when every one of those PRs is merged.
-5. Efforts in GitLab repos are tracked from start to finish as they are in GitHub repos, and one effort can use both.
+4. One plan can span several repos: each of its tasks is one branch in one repo, with its own worktree and PR, and is started, shown and finished on its own.
 
 ## Success Criteria
 
-- [ ] Two Soyers in two tmux sessions on one repo are both alive after the second starts, each with its own plan, status, wait and board count; finishing an effort or replacing Soyer in one session changes nothing in the other — check: `bun test tests/two-soyers.test.ts` → exits 0
-- [ ] An unfinished effort's branch is refused to another plan in the same repo, also when both plans are saved at once, and the refusal names the other plan's folder; a finished effort blocks nothing; efforts of two plans that list the same file in one repo give a warning — check: `bun test tests/across-plans.test.ts` → exits 0
-- [ ] Everything Soyer writes, including settings, /soyer:cook tasks, handoffs and the board's saved progress, lands under ~/.soyer/, and the repo has no .soyer folder afterwards; the tests use their own home folder and leave the real ~/.soyer/ untouched — check: `bun test tests/home.test.ts` → exits 0
+- [ ] Two Soyers in two tmux sessions on one repo are both alive after the second starts, each with its own plan, status, wait and board count; finishing a task or replacing Soyer in one session changes nothing in the other — check: `bun test tests/two-soyers.test.ts` → exits 0
+- [ ] An unfinished task's branch is refused to another plan in the same repo, also when both plans are saved at once, and the refusal names the other plan's folder; a finished task blocks nothing; tasks of two plans that list the same file in one repo give a warning — check: `bun test tests/across-plans.test.ts` → exits 0
+- [ ] Everything Soyer writes, including settings, /soyer:cook orders, handoffs and the board's saved progress, lands under ~/.soyer/, and the repo has no .soyer folder afterwards; the tests use their own home folder and leave the real ~/.soyer/ untouched — check: `bun test tests/home.test.ts` → exits 0
 - [ ] After a session is renamed while a cook runs and a wait is open, the next Soyer command moves the folder to the new name, and the cook's result still wakes Soyer; if the new name already has a plan, nothing moves and Soyer says so — check: `bun test tests/rename.test.ts` → exits 0
 - [ ] After tmux restarts, /soyer:soyer in a session with the same name opens the same plan; in a session whose name is only a number it changes nothing and asks for a name; names with a slash, or that differ only in upper and lower case, never share a folder — check: `bun test tests/plan-lookup.test.ts` → exits 0
-- [ ] An effort over two repos gets a worktree in each, runs each leg and its check in that leg's repo, and is finished only once both PRs are merged; until then Soyer does not propose or automatically run finish, and an explicit finish removes every worktree or none — check: `bun test tests/multi-repo.test.ts` → exits 0
+- [ ] The plan file has the shape of the kitchen tree design, version 3; a task's id is its own and need not match its branch; groups, after and dropped are refused until they work — check: `bun test tests/contract.test.ts` → exits 0
+- [ ] A plan with the same branch name in two repos starts, shows and finishes both tasks on their own; each cook can read the other repo without an approval, and is told to change nothing there; if one repo's folder is gone, the other's task still works — check: `bun test tests/multi-repo.test.ts` → exits 0
 - [ ] /soyer:cook starts its work in the repo where it is typed, and adds that repo to the plan if it is missing; typed in a session without a Soyer, it uses the only live Soyer that has the repo, and refuses with their names if there are several — check: `bun test tests/cook-repo.test.ts` → exits 0
-- [ ] In a GitLab repo, opened, merged, closed, missing and unreachable merge requests each give the same status as their GitHub counterpart; a /soyer:cook leg passes its check once its merge request is open or merged; an effort over one GitHub and one GitLab repo finishes when both are merged; an unknown host is refused until its type is given — check: `bun test tests/gitlab.test.ts` → exits 0
 - [ ] Types, lint, formatting and the whole test suite pass — check: `bun run check` → exits 0
 
 ## Scope Boundaries
@@ -40,21 +39,24 @@ For the user, work tickets that need changes in several repos can't be held in o
 - Settings move to ~/.soyer/settings.json — The user asked for all state in ~/.soyer/
 - Several Soyers per repo, one per tmux session — First half of the request; only the one-per-project rule goes
 - The plan's folder follows a session rename at the next use — Without it, keying by session name loses plans
-- Refuse a branch that an unfinished effort of another plan uses in the same repo — Two Soyers would otherwise share one worktree
-- Warn when efforts of two plans list the same file in one repo — The user chose it, to learn of clashes before the merge
-- The plan file already has its final multi-repo shape, limited to one repo — Plans made after the first release keep working in the later two
-- Efforts over several repos, where each leg names one repo — Second half of the request: work tickets span repos
+- Refuse a branch that an unfinished task of another plan uses in the same repo — Two Soyers would otherwise share one worktree
+- Warn when tasks of two plans list the same file in one repo — The user chose it, to learn of clashes before the merge
+- The plan file gets the shape of the kitchen tree design, limited to one repo and without groups, after or dropped tasks — Plans made after the first release keep working in later ones
+- A task gets an id of its own, and its worktree is named after the branch — A ticket often uses one branch name in several repos
+- Several repos in one plan, one per task — Second half of the request: work tickets span repos
 - /soyer:cook works in the repo where it is typed, and adds that repo to the plan if needed — With several repos in a plan, the command has to choose one
-- GitLab merge requests through glab, chosen per repo — The user's work repos are a mix of GitHub and GitLab
+- Each cook can read the other repos of its plan — Work in one repo of a ticket often depends on the others
 
 ### Out of Scope
 
+- One pane per task — Step 4 of the kitchen tree design, with a plan of its own. It is merged between phase 1 and phase 2
+- Order between tasks (after), groups and chefs — Step 6 of the kitchen tree design, with a plan of its own. Phase 1 refuses these fields until then
+- Dropped tasks — Part of the kitchen tree design, which names no step for them. Phase 1 refuses the field until they work
+- GitLab — PR #30 already added it, in 0.7.0. See the decisions
 - A board across all Soyers — The user left it out; each board shows its own session's Soyer
 - Two Soyers in one tmux session — The user left it out; the session name is the key
-- Order between efforts — The user left it out; legs inside an effort stay in order
 - Listing or deleting old plans — The user left it out; delete the folder by hand
 - Migrating .soyer/ or ~/.config/soyer/settings.json — The user chose to start afresh, and wants no compatibility code before 1.x
-- Hosts other than GitHub and GitLab — None of the user's repos need one
 
 ### Future Considerations
 
@@ -68,18 +70,17 @@ For the user, work tickets that need changes in several repos can't be held in o
 - **A session whose name is only a number has to be named first** — rejected: Using 0, 1 and so on as plan names. tmux gives those to unnamed sessions and reuses them, so an unrelated session could open an old plan
 - **All state moves out of the repo, settings included** — rejected: The earlier contracts: .soyer/ in the main checkout, and the work plan in the main work repo. The user now needs several Soyers per repo and several repos per Soyer
 - **One Soyer per tmux session, and any number per repo** — rejected: The soyer-cooks rule of one per project. That rule protected a plan from two writers; the plan no longer belongs to the project
-- **One effort spans several repos, with one branch name** — rejected: One effort per repo, with or without an enforced order. The user's choice: it matches a work ticket
-- **Each leg names exactly one repo, and its cook is told where the effort's other worktrees are** — rejected: Legs that cover several repos. Cook, check and worktree stay one to one, as they are now
-- **The plan file gets its final shape in phase 1: a list of repos with their host type, a repo on each leg, files by repo. Phase 1 accepts one repo only** — rejected: Adding the repo fields in phase 2. Plans made after the first release keep working in the second without migration
-- **Read GitLab through glab api and its documented REST fields** — rejected: glab mr list --output json. Its docs don't say which JSON fields it prints, and no real GitLab is used to check the stand-in
-- **A repo's host type is stored in the plan. It is worked out from origin if the host's name contains github or gitlab, and has to be given for any other** — rejected: Asking gh and glab which hosts they are logged in to. The result doesn't depend on logins, and the exit codes for unknown hosts are not documented
-- **GitLab is proven with a stand-in glab only** — rejected: A trial at work before release, or a scratch project on gitlab.com. The user's choice; a difference from the real glab would show up at work
-- **Start afresh, without migration** — rejected: Moving the current plan by hand. All three efforts in it are merged
-- **An explicit finish still works before the PRs are merged, and removes every worktree of the effort or none. Soyer proposes finish, or runs it automatically, only once all PRs are merged** — rejected: Refusing finish until every PR is merged (the draft's wording). finish does not look at PRs today, and it is the only way to clean up an abandoned effort. Found in review
+- **A task has one repo, and a plan can have tasks in several** — rejected: One task with a worktree and a PR in each of several repos, as this contract said before it was amended. The user's choice in the kitchen tree design: each cook gets a branch of its own. Accepted cost: nothing in the plan says that two tasks are one change in two repos
+- **A task has an id of its own. Its worktree is still named after the branch** — rejected: An id made from the branch, as today. Tasks in several repos often have the same branch name, and ids name windows, so they must differ
+- **The plan file gets the shape of the kitchen tree design in phase 1: version 3, a list of repos, and a repo on each task. Phase 1 accepts one repo only, and refuses groups, after and dropped until they work** — rejected: Adding each field when it is needed, or accepting fields that do nothing yet. Plans made after the first release keep working in later ones without migration
+- **There is no GitLab phase. It was phase 3 of this contract, and was dropped when PR #30 was merged** — rejected: Building GitLab support a second time, through glab api. Since 0.7.0, Soyer reads merge requests with glab mr list. Each lookup runs in a repo, so a plan can have repos on GitHub and on GitLab
+- **The plan stores no host type** — rejected: A host field for each repo, which the user gives if its name does not tell. The code works it out from the repo's remotes at each use, since PR #30
+- **Start afresh, without migration** — rejected: Moving the current plan by hand. Soyer is before 1.0, so it has no compatibility code. The user chose to start afresh
+- **finish works on one task and its one worktree, also before its PR is merged. Soyer proposes it, or runs it automatically, only once the PR is merged** — rejected: Refusing finish until the PR is merged. finish only tells what it found about the PR, and it is the only way to clean up an abandoned task. Found in review
 - **/soyer:cook uses the Soyer of its own tmux session, or the cook's own plan. Without one, it uses the only live Soyer that has the repo in its plan, and refuses if there are several** — rejected: Finding Soyer by repo alone, as today. A repo can now have several Soyers; the fallback keeps the command usable from other sessions. Found in review
 - **Waits, checks, hooks and the board look up the plan's folder by plan id at each use** — rejected: Passing the folder's path to them once. The folder can move while they run. Found in review
 - **One lock in ~/.soyer/ covers checking for a branch clash and saving the plan** — rejected: Only the lock that each plan has. Two Soyers could otherwise both take the same branch. Found in review
-- **Cooks get the effort's other worktrees through claude's --add-dir, and a lead starts in the worktree of the first leg's repo** — rejected: Only telling them the paths. Every read outside their folder would otherwise need an approval. Found in review
+- **Cooks and leads get the other repos' main checkouts through claude's --add-dir, with their worktrees inside, and are told to change nothing there** — rejected: Only telling them the paths. Every read outside their folder would otherwise need an approval
 
 ## Execution Plan
 
@@ -89,8 +90,7 @@ _Added during Phase 5 handoff. Pick up this contract cold and know exactly how t
 
 ```
 Plans by session in ~/.soyer
-  └── Efforts over several repos  (blocked by Plans by session in ~/.soyer)
-        └── GitLab  (blocked by Efforts over several repos)
+  └── Several repos in one plan  (blocked by Plans by session in ~/.soyer)
 ```
 
 ### Execution Steps
@@ -111,12 +111,12 @@ Plans by session in ~/.soyer
 3. Then run the ideation plugin's `scripts/verify.mjs` against `docs/ideation/soyer-home/contract-data.json` and leave its VERIFY line in the conversation. Resolve the plugin's install directory first — `${CLAUDE_PLUGIN_ROOT}/scripts/verify.mjs` is a placeholder, not a shell variable, and bash will not expand it. That line is the only evidence this goal is judged on.
 4. If anything failed, fix the spec or the implementation and go back to step 1. Autopilot skips phases that already have commits.
 
-Done when the most recent VERIFY line reads fail=0 and commits=3/3 — or when two consecutive VERIFY lines are identical and still failing, in which case name the failing checks and stop, because a contract whose checks have rotted must not trap the run.
+Done when the most recent VERIFY line reads fail=0 and commits=2/2 — or when two consecutive VERIFY lines are identical and still failing, in which case name the failing checks and stop, because a contract whose checks have rotted must not trap the run.
 ```
 
 **Or run phases manually** in dependency order:
 
-**Strategy**: Sequential
+**Strategy**: Sequential, one phase at a time, with a PR for each. Do not run both phases in one go with autopilot or the goal command: step 4 of the kitchen tree design, one pane per task, has a plan of its own and is merged between them. The rename of effort to task (step 2) is merged before phase 1
 
 1. **Phase 1** — Plans by session in ~/.soyer _(blocking)_
 
@@ -124,16 +124,10 @@ Done when the most recent VERIFY line reads fail=0 and commits=3/3 — or when t
    /ideation:execute-spec docs/ideation/soyer-home/spec-phase-1.md
    ```
 
-2. **Phase 2** — Efforts over several repos _(blocking)_
+2. **Phase 2** — Several repos in one plan _(blocked by Plans by session in ~/.soyer)_
 
    ```bash
    /ideation:execute-spec docs/ideation/soyer-home/spec-phase-2.md
-   ```
-
-3. **Phase 3** — GitLab _(blocked by Efforts over several repos)_
-
-   ```bash
-   /ideation:execute-spec docs/ideation/soyer-home/spec-phase-3.md
    ```
 
 ---
